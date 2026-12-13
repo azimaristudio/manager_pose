@@ -1053,8 +1053,18 @@ export async function createPublicTalentFromFichaOnline({
   profilePhotoFile = null,
   galleryItems = [],
   unit = 'ÉVORA MODELS',
+  inviteToken,
+  inviteRecipientName = '',
+  inviteNameMismatch = false,
   onProgress,
 }) {
+  const cleanInviteToken = String(inviteToken || '').trim();
+  if (!cleanInviteToken) {
+    throw new Error(
+      'Convite exclusivo ausente ou inválido. Solicite um novo link à agência.'
+    );
+  }
+
   const trimmedUnit = String(unit || '').trim() || 'ÉVORA MODELS';
   const [unitFirst, ...unitRest] = trimmedUnit.split(' ');
   const officeName = unitFirst || 'ÉVORA';
@@ -1153,6 +1163,9 @@ export async function createPublicTalentFromFichaOnline({
     officeSubtitle,
     status: 'Stand by',
     source: 'ficha_online',
+    inviteToken: cleanInviteToken,
+    inviteRecipientName: String(inviteRecipientName || '').trim(),
+    inviteNameMismatch: Boolean(inviteNameMismatch),
     overview: {
       ...fieldsWithoutId.overview,
       info: {
@@ -1167,17 +1180,36 @@ export async function createPublicTalentFromFichaOnline({
     updatedAt: serverTimestamp(),
   };
 
-  const docRef = await addDoc(collection(db, 'talents'), docPayload);
-  await logActivity({
-    action: 'ficha_online',
-    talentId: docRef.id,
-    talentName: docPayload.stageName || docPayload.fullName || 'Novo Talento',
-    talentCode: docPayload.code || '',
-    talentPhoto: docPayload.photoUrl || null,
-    details: 'Enviou cadastro pela Ficha Online',
-    actorOverride: 'Ficha Online (Público)',
+  const newTalentRef = doc(collection(db, 'talents'));
+  const submittedFullName =
+    String(docPayload.fullName || docPayload.stageName || '').trim() ||
+    'Novo Talento';
+
+  const batch = writeBatch(db);
+  batch.set(newTalentRef, docPayload);
+  batch.update(doc(db, 'talent_invites', cleanInviteToken), {
+    status: 'used',
+    usedAt: serverTimestamp(),
+    usedByTalentId: newTalentRef.id,
+    submittedName: submittedFullName,
   });
-  return { id: docRef.id, ...docPayload };
+  await batch.commit();
+
+  try {
+    await logActivity({
+      action: 'ficha_online',
+      talentId: newTalentRef.id,
+      talentName: docPayload.stageName || docPayload.fullName || 'Novo Talento',
+      talentCode: docPayload.code || '',
+      talentPhoto: docPayload.photoUrl || null,
+      details: 'Enviou cadastro pela Ficha Online',
+      actorOverride: 'Ficha Online (Público)',
+    });
+  } catch {
+    // Audit log failure must never break public submission
+  }
+
+  return { id: newTalentRef.id, ...docPayload };
 }
 
 function normalizeCsvText(value) {

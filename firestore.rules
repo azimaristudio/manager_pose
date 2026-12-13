@@ -47,8 +47,30 @@ service cloud.firestore {
         || (
           request.resource.data.source == 'ficha_online'
           && request.resource.data.status == 'Stand by'
+          && request.resource.data.inviteToken is string
+          && exists(/databases/$(database)/documents/talent_invites/$(request.resource.data.inviteToken))
+          && get(/databases/$(database)/documents/talent_invites/$(request.resource.data.inviteToken)).data.status == 'pending'
+          && get(/databases/$(database)/documents/talent_invites/$(request.resource.data.inviteToken)).data.expiresAt > request.time
+          && getAfter(/databases/$(database)/documents/talent_invites/$(request.resource.data.inviteToken)).data.status == 'used'
         );
       allow delete: if isAdmin();
+    }
+
+    match /talent_invites/{token} {
+      allow get: if true;
+      allow list, create, delete: if request.auth != null;
+      allow update: if request.auth != null
+        || (
+          resource.data.status == 'pending'
+          && resource.data.expiresAt > request.time
+          && request.resource.data.status == 'used'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status',
+            'usedAt',
+            'usedByTalentId',
+            'submittedName'
+          ])
+        );
     }
 
     match /talent_updates/{updateId} {

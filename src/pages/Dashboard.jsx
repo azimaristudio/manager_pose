@@ -12,6 +12,7 @@ import {
   Clock,
   Copy,
   Layers,
+  Link2,
   MessageCircle,
   Plus,
   Sparkles,
@@ -20,6 +21,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { OnlineInfosheetModal } from '../components/talent-form/OnlineInfosheetModal';
 import { auth, db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { useMediaTrash } from '../context/MediaTrashContext';
@@ -365,14 +367,12 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
   const [reviewTalentId, setReviewTalentId] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
   const [loadError, setLoadError] = useState('');
-  const [copiedFichaLink, setCopiedFichaLink] = useState(false);
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
 
-  const copyTimerRef = useRef(null);
   const toastTimerRef = useRef(null);
 
   useEffect(() => {
     return () => {
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -638,30 +638,6 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
     }
   };
 
-  const handleCopyFichaOnline = async () => {
-    if (typeof window === 'undefined') return;
-    const url = `${window.location.origin}/ficha-online`;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url);
-      } else {
-        const textarea = document.createElement('textarea');
-        textarea.value = url;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-      }
-      setCopiedFichaLink(true);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setCopiedFichaLink(false), 2500);
-    } catch (err) {
-      console.error('Erro ao copiar link da Ficha Online:', err);
-    }
-  };
-
   const greetingName = useMemo(() => {
     const raw =
       user?.displayName ||
@@ -769,20 +745,11 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
 
             <button
               type="button"
-              onClick={handleCopyFichaOnline}
+              onClick={() => setIsInviteModalOpen(true)}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#141417] border border-[#27272A] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
             >
-              {copiedFichaLink ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-emerald-400">Link copiado!</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5 text-[#A1A1AA]" />
-                  <span>Copiar Ficha Online</span>
-                </>
-              )}
+              <Link2 className="w-3.5 h-3.5 text-[#A1A1AA]" />
+              <span>Convite Ficha Online</span>
             </button>
 
             <button
@@ -1524,6 +1491,12 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
         onClose={() => setReviewTalentId(null)}
         onCancelDeletion={handleCancelDeletion}
         onConfirmDeletion={handleConfirmDeletion}
+      />
+
+      <OnlineInfosheetModal
+        isOpen={isInviteModalOpen}
+        onClose={() => setIsInviteModalOpen(false)}
+        unit={workspaceName}
       />
 
       {toastMessage && (

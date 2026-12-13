@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Loader2,
   Plus,
   RotateCcw,
@@ -87,6 +88,11 @@ import {
   fetchAddressByCep,
 } from '../constants/locations';
 import { createPublicTalentFromFichaOnline } from '../services/talentsService';
+import {
+  formatInviteDateTime,
+  getInviteByToken,
+  hasInviteNameMismatch,
+} from '../services/talentInvitesService';
 import NumericCombobox from '../components/ui/NumericCombobox';
 
 const INPUT_CLASS =
@@ -193,7 +199,59 @@ function lookupLabelByValue(options, value) {
 
 export default function FichaOnline() {
   const [searchParams] = useSearchParams();
-  const unit = searchParams.get('unidade')?.trim() || 'ÉVORA MODELS';
+  const inviteToken = searchParams.get('convite')?.trim() || '';
+  const [inviteState, setInviteState] = useState({
+    loading: true,
+    valid: false,
+    reason: null,
+    invite: null,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    setInviteState({
+      loading: true,
+      valid: false,
+      reason: null,
+      invite: null,
+    });
+
+    getInviteByToken(inviteToken)
+      .then((res) => {
+        if (!cancelled) {
+          setInviteState({
+            loading: false,
+            valid: Boolean(res?.valid),
+            reason: res?.reason || null,
+            invite: res?.invite || null,
+          });
+        }
+      })
+      .catch((err) => {
+        console.error('Erro ao validar convite:', err);
+        if (!cancelled) {
+          setInviteState({
+            loading: false,
+            valid: false,
+            reason: inviteToken ? 'not_found' : 'missing',
+            invite: null,
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [inviteToken]);
+
+  const unit =
+    inviteState.invite?.agencyUnit?.trim() ||
+    searchParams.get('unidade')?.trim() ||
+    'ÉVORA MODELS';
+  const lockedExpectedEmail =
+    inviteState.valid && inviteState.invite?.expectedEmail
+      ? String(inviteState.invite.expectedEmail).trim().toLowerCase()
+      : '';
   const todayIso = useMemo(() => getTodayIsoLocal(), []);
 
   const profileInputRef = useRef(null);
@@ -335,7 +393,8 @@ export default function FichaOnline() {
     () => ({
       currentStep,
       maxVisitedStep,
-      stageName,
+      lockedExpectedEmail,
+    stageName,
       fullName,
       birthDate,
       gender,
@@ -388,7 +447,8 @@ export default function FichaOnline() {
     [
       currentStep,
       maxVisitedStep,
-      stageName,
+      lockedExpectedEmail,
+    stageName,
       fullName,
       birthDate,
       gender,
@@ -482,7 +542,7 @@ export default function FichaOnline() {
     setStreetNumber(restored.streetNumber ?? '');
     setNeighborhood(restored.neighborhood ?? '');
     setComplement(restored.complement ?? '');
-    setEmail(restored.email ?? '');
+    setEmail(lockedExpectedEmail || (restored.email ?? ''));
     setPhone(formatPhoneBR(restored.phone ?? ''));
     setInstagram(sanitizeSocialHandle(restored.instagram ?? ''));
     setTiktok(sanitizeSocialHandle(restored.tiktok ?? ''));
@@ -547,14 +607,28 @@ export default function FichaOnline() {
         )
         : [createEmptyEmergencyContact(1)]
     );
-  }, []);
+  }, [lockedExpectedEmail]);
+
+  const draftStorageKey = inviteToken
+    ? `ficha_online_draft_${inviteToken}`
+    : '';
 
   const { hasRestoredDraft, lastSavedAt, clearDraft } = useFormDraft(
-    'pose_draft_ficha_online',
+    draftStorageKey,
     draftData,
     applyDraftData,
-    { enabled: !isSubmitted, debounceMs: 400 }
+    {
+      enabled:
+        inviteState.valid && !isSubmitted && Boolean(draftStorageKey),
+      debounceMs: 400,
+    }
   );
+
+  useEffect(() => {
+    if (lockedExpectedEmail) {
+      setEmail(lockedExpectedEmail);
+    }
+  }, [lockedExpectedEmail]);
 
   useEffect(() => {
     return () => {
@@ -870,7 +944,7 @@ export default function FichaOnline() {
     setCepError('');
     setLanguages([{ id: 1, language: 'PT', level: 'native' }]);
     setLanguageWarning('');
-    setEmail('');
+    setEmail(lockedExpectedEmail || '');
     setPhone('');
     setInstagram('');
     setTiktok('');
@@ -1004,7 +1078,14 @@ export default function FichaOnline() {
 
     // 3. Contato & Redes (TikTok e Portfólio / Links são opcionais)
     const emailErr = validateEmailField(email);
-    if (emailErr) errs.email = emailErr;
+    if (emailErr) {
+      errs.email = emailErr;
+    } else if (
+      lockedExpectedEmail &&
+      String(email || '').trim().toLowerCase() !== lockedExpectedEmail
+    ) {
+      errs.email = 'Este convite está vinculado a um e-mail específico.';
+    }
 
     const phoneErr = validatePhoneField(phone, { required: true });
     if (phoneErr) errs.phone = phoneErr;
@@ -1141,6 +1222,7 @@ export default function FichaOnline() {
 
     return errs;
   }, [
+    lockedExpectedEmail,
     stageName,
     fullName,
     birthDate,
@@ -1600,6 +1682,7 @@ export default function FichaOnline() {
     };
   }, [
     profilePhotoPreview,
+    lockedExpectedEmail,
     stageName,
     fullName,
     birthDate,
@@ -1914,11 +1997,21 @@ export default function FichaOnline() {
 
     setIsSubmitting(true);
     try {
+      const inviteRecipientName =
+        inviteState.invite?.recipientName || '';
+      const inviteNameMismatch = hasInviteNameMismatch(
+        inviteRecipientName,
+        fullName.trim()
+      );
+
       await createPublicTalentFromFichaOnline({
         formData: deepStripEmojis(formData),
         profilePhotoFile,
         galleryItems: [],
         unit,
+        inviteToken,
+        inviteRecipientName,
+        inviteNameMismatch,
         onProgress: setUploadProgress,
       });
 
@@ -1931,10 +2024,34 @@ export default function FichaOnline() {
     } catch (err) {
       console.error('Erro ao enviar ficha online:', err);
       setIsReviewModalOpen(false);
-      setSubmitError(
-        err?.message ||
-        'Não foi possível enviar sua ficha no momento. Verifique sua conexão e tente novamente.'
-      );
+      const isPermissionDenied =
+        err?.code === 'permission-denied' ||
+        /permission/i.test(String(err?.message || ''));
+
+      if (isPermissionDenied) {
+        try {
+          const refreshed = await getInviteByToken(inviteToken);
+          if (!refreshed.valid) {
+            setInviteState({
+              loading: false,
+              valid: false,
+              reason: refreshed.reason || 'expired',
+              invite: refreshed.invite || null,
+            });
+          }
+        } catch {
+          // ignore refresh error
+        }
+        const expiredMsg =
+          'Este convite já foi utilizado ou expirou. Solicite um novo link à agência.';
+        setSubmitError(expiredMsg);
+        showValidationToast(expiredMsg);
+      } else {
+        setSubmitError(
+          err?.message ||
+            'Não foi possível enviar sua ficha no momento. Verifique sua conexão e tente novamente.'
+        );
+      }
       if (typeof window !== 'undefined') {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
@@ -1942,6 +2059,77 @@ export default function FichaOnline() {
       setIsSubmitting(false);
     }
   };
+
+  if (inviteState.loading) {
+    return (
+      <div className="min-h-screen bg-[#09090B] text-[#F4F4F5] flex items-center justify-center px-4 py-12 relative">
+        <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
+          <ThemeToggle />
+        </div>
+        <div className="max-w-md w-full bg-[#141417] border border-[#27272A] ring-1 ring-inset ring-white/[0.06] rounded-2xl p-8 text-center space-y-4 shadow-2xl">
+          <img
+            src="/Management.svg"
+            alt="Pose Manager"
+            className="w-[150px] h-auto mx-auto select-none"
+          />
+          <div className="flex items-center justify-center gap-2 text-xs sm:text-sm text-zinc-300 pt-2">
+            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+            <span>Validando convite exclusivo...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!inviteState.valid && !isSubmitted) {
+    const isUsed = inviteState.reason === 'used';
+    const isExpiredOrRevoked =
+      inviteState.reason === 'expired' || inviteState.reason === 'revoked';
+
+    const blockedTitle = isUsed
+      ? 'Este convite já foi utilizado'
+      : isExpiredOrRevoked
+      ? 'Este convite expirou ou foi cancelado'
+      : 'Acesso exclusivo para talentos convidados';
+
+    const blockedBody = isUsed
+      ? 'Cada link de cadastro permite apenas um envio. Caso precise corrigir alguma informação, fale com a equipe da agência.'
+      : isExpiredOrRevoked
+      ? 'Solicite um novo link exclusivo ao seu booker para realizar o cadastro.'
+      : 'O cadastro na agência funciona apenas através de um link pessoal e intransferível enviado pelo seu booker.';
+
+    return (
+      <div className="min-h-screen bg-[#09090B] text-[#F4F4F5] flex items-center justify-center px-4 py-12 relative">
+        <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
+          <ThemeToggle />
+        </div>
+        <div className="max-w-lg w-full bg-[#141417] border border-[#27272A] ring-1 ring-inset ring-white/[0.06] rounded-2xl p-8 sm:p-10 text-center space-y-5 shadow-2xl animate-content-fade">
+          <img
+            src="/Management.svg"
+            alt="Pose Manager"
+            className="w-[150px] h-auto mx-auto select-none"
+          />
+
+          <div className="w-14 h-14 rounded-2xl bg-[#09090B] border border-[#27272A] flex items-center justify-center mx-auto text-[#F4F4F5]">
+            {isUsed || isExpiredOrRevoked ? (
+              <ShieldAlert className="w-6 h-6" />
+            ) : (
+              <Lock className="w-6 h-6" />
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[#F4F4F5] tracking-tight">
+              {blockedTitle}
+            </h1>
+            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              {blockedBody}
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (isSubmitted) {
     return (
@@ -1971,15 +2159,10 @@ export default function FichaOnline() {
             </p>
           </div>
 
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={handleResetForm}
-              className="inline-flex items-center justify-center px-5 py-2.5 rounded-lg bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
-            >
-              Enviar outra ficha
-            </button>
-          </div>
+          <p className="text-[11px] text-zinc-400 pt-1">
+            Este convite de uso único foi concluído com segurança. Você já pode
+            fechar esta página.
+          </p>
         </div>
       </div>
     );
@@ -2138,6 +2321,24 @@ export default function FichaOnline() {
             Preencha suas informações, medidas e envie sua foto de perfil para
             avaliação da agência.
           </p>
+          {inviteState.invite && (
+            <div className="pt-1 flex flex-col items-center gap-1">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-medium text-emerald-400">
+                <Lock className="w-3 h-3 shrink-0" />
+                <span>
+                  Convite exclusivo para {inviteState.invite.recipientName} •
+                  Uso único
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] text-zinc-400">
+                <Clock className="w-3 h-3 shrink-0" />
+                <span>
+                  Válido até{' '}
+                  {formatInviteDateTime(inviteState.invite.expiresAt)}
+                </span>
+              </span>
+            </div>
+          )}
         </header>
 
         {(hasRestoredDraft || lastSavedAt) && (
@@ -2824,17 +3025,32 @@ export default function FichaOnline() {
                     <input
                       type="email"
                       required
+                      readOnly={Boolean(lockedExpectedEmail)}
+                      data-locked-input={lockedExpectedEmail ? 'true' : undefined}
                       data-field-invalid={Boolean(getFieldError('email'))}
                       value={email}
-                      onChange={(e) =>
-                        setEmail(stripEmojis(e.target.value).replace(/\s+/g, ''))
-                      }
+                      onChange={(e) => {
+                        if (lockedExpectedEmail) return;
+                        setEmail(
+                          stripEmojis(e.target.value).replace(/\s+/g, '')
+                        );
+                      }}
                       onBlur={() => markFieldTouched('email')}
                       placeholder="seuemail@exemplo.com"
-                      className={
+                      className={`${
                         getFieldError('email') ? INPUT_ERROR_CLASS : INPUT_CLASS
-                      }
+                      } ${
+                        lockedExpectedEmail
+                          ? 'opacity-75 cursor-not-allowed bg-[#141417]'
+                          : ''
+                      }`}
                     />
+                    {lockedExpectedEmail && (
+                      <p className="inline-flex items-center gap-1 text-[11px] text-zinc-400 mt-1.5">
+                        <Lock className="w-3 h-3 shrink-0" />
+                        <span>E-mail vinculado ao convite</span>
+                      </p>
+                    )}
                     {getFieldError('email') && (
                       <p className="text-xs text-red-400 mt-1.5">
                         {getFieldError('email')}

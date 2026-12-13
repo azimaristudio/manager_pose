@@ -120,6 +120,20 @@ export const ACTIVITY_ACTION_META = {
     iconName: 'Plus',
     badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
   },
+  invite_created: {
+    label: 'Convite',
+    filterGroup: 'created',
+    variant: 'positive',
+    iconName: 'Plus',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+  },
+  invite_revoked: {
+    label: 'Convite cancelado',
+    filterGroup: 'deleted',
+    variant: 'neutral',
+    iconName: 'Pencil',
+    badgeClass: 'bg-zinc-800/70 text-zinc-300 border border-zinc-700',
+  },
   approved: {
     label: 'Aprovado',
     filterGroup: 'status',

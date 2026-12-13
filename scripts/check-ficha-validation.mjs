@@ -12,6 +12,7 @@ import {
   deepStripEmojis,
   sanitizeSocialHandle,
   formatPixKeyByType,
+  hasInviteNameMismatch,
 } from '../src/utils/fichaValidation.js';
 
 // normalizePhoneForComparison
@@ -134,5 +135,13 @@ assert.equal(formatPixKeyByType('abc-123!@#😀', 'Chave Aleatória'), 'abc-123'
 // Social handle sanitization
 assert.equal(sanitizeSocialHandle('@modelo.evora_1 😀'), 'modelo.evora_1');
 assert.equal(sanitizeSocialHandle('https://instagram.com/evora.models/?hl=pt-br'), 'evora.models');
+
+// Invite name mismatch detection
+assert.equal(hasInviteNameMismatch('João Paulo', 'Joao Paulo Silva'), false);
+assert.equal(hasInviteNameMismatch('Maria Clara', 'Clara Mendes'), false);
+assert.equal(hasInviteNameMismatch('Maria Clara Silva', 'Pedro Henrique Costa'), true);
+assert.equal(hasInviteNameMismatch('Ana de Souza', 'Pedro de Lima'), true);
+assert.equal(hasInviteNameMismatch('', 'Pedro Henrique'), false);
+assert.equal(hasInviteNameMismatch('Maria Clara', ''), false);
 
 console.log('fichaValidation checks passed');

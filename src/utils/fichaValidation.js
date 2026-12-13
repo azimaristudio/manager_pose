@@ -349,3 +349,47 @@ export function getPixKeyInputProps(keyType = 'CPF / CNPJ') {
     placeholder: 'Chave aleatória (letras, números e hífens)',
   };
 }
+
+const INVITE_NAME_CONNECTORS = new Set(['de', 'da', 'do', 'dos', 'das', 'e']);
+
+function normalizeInviteNameForComparison(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Returns true when the submitted full name appears unrelated to the invited
+ * recipient name (helping bookers spot forwarded single-use invite links).
+ */
+export function hasInviteNameMismatch(recipientName, submittedName) {
+  const normRecipient = normalizeInviteNameForComparison(recipientName);
+  const normSubmitted = normalizeInviteNameForComparison(submittedName);
+  if (!normRecipient || !normSubmitted) return false;
+  if (normRecipient === normSubmitted) return false;
+
+  const recipientTokens = normRecipient
+    .split(' ')
+    .filter((token) => token && !INVITE_NAME_CONNECTORS.has(token));
+  const submittedTokens = normSubmitted
+    .split(' ')
+    .filter((token) => token && !INVITE_NAME_CONNECTORS.has(token));
+
+  if (recipientTokens.length === 0 || submittedTokens.length === 0) {
+    return false;
+  }
+
+  if (recipientTokens[0] === submittedTokens[0]) {
+    return false;
+  }
+
+  const submittedSet = new Set(submittedTokens);
+  const hasMeaningfulOverlap = recipientTokens.some(
+    (token) => token.length >= 3 && submittedSet.has(token)
+  );
+  return !hasMeaningfulOverlap;
+}

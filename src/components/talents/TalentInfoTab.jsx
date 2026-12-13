@@ -3,6 +3,7 @@ import {
   User,
   Ruler,
   ShieldAlert,
+  AlertTriangle,
   MapPin,
   AtSign,
   PhoneCall,
@@ -625,8 +626,34 @@ export default function TalentInfoTab({
     return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR');
   })();
 
+  const isStandByStatus =
+    String(talent.status || mergedInfo?.status || '').toLowerCase() ===
+    'stand by';
+  const showInviteMismatchBanner =
+    isStandByStatus &&
+    Boolean(talent.inviteNameMismatch) &&
+    Boolean(talent.inviteRecipientName);
+
   return (
     <div className="space-y-6">
+      {showInviteMismatchBanner && (
+        <div
+          role="alert"
+          className="bg-amber-500/10 border border-amber-500/40 rounded-xl p-3.5 flex items-start gap-2.5 text-xs text-amber-300"
+        >
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            <strong className="font-semibold">
+              Atenção — possível repasse de link:
+            </strong>{' '}
+            este convite foi gerado para &ldquo;{talent.inviteRecipientName}
+            &rdquo;, mas o cadastro foi enviado por &ldquo;
+            {talent.fullName || talent.nomeCompleto || fullName || displayName}
+            &rdquo;.
+          </p>
+        </div>
+      )}
+
       {/* 1. Dados Pessoais & Agência */}
       <section className="space-y-3">
         <SectionHeading icon={User} title="Dados Pessoais & Agência" />
