@@ -926,3 +926,14 @@ html[data-theme='light'] #root [data-combobox-option='idle'] {
 html[data-theme='light'] #root [data-combobox-option] svg {
   color: #09090b !important;
 }
+
+/* react-easy-crop: protect touch-action & media sizing from global resets */
+.reactEasyCrop_Container {
+  touch-action: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.reactEasyCrop_Image {
+  max-width: unset !important;
+}

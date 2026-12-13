@@ -224,7 +224,7 @@ export default function MediaUploadForm({
           <input
             ref={profileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp,image/*"
             onChange={handleProfileFileChange}
             className="hidden"
           />

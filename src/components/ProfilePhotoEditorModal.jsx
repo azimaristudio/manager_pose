@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Cropper from 'react-easy-crop';
+import 'react-easy-crop/react-easy-crop.css';
 import {
   AlertCircle,
   Check,
@@ -54,6 +55,98 @@ function normalizeFileName(rawName) {
     .replace(/[^a-zA-Z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
   return `${base || 'foto-perfil'}.jpg`;
+}
+
+const MAX_PREVIEW_DIMENSION = 2000;
+const PREVIEW_DECODE_ERROR_MSG =
+  'Não foi possível carregar a prévia desta imagem. Tente enviar em formato JPG, PNG ou WebP.';
+
+async function preparePreviewImage(rawSrc) {
+  const srcStr = String(rawSrc || '').trim();
+  if (!srcStr) {
+    throw new Error(PREVIEW_DECODE_ERROR_MSG);
+  }
+
+  // Remote HTTP(S) URLs are passed directly (CORS rules apply at export time)
+  if (/^https?:\/\//i.test(srcStr)) {
+    return { url: srcStr, isManaged: false };
+  }
+
+  let bitmap = null;
+  let fallbackImg = null;
+  let width = 0;
+  let height = 0;
+
+  try {
+    if (typeof createImageBitmap === 'function') {
+      const response = await fetch(srcStr);
+      const blob = await response.blob();
+      try {
+        bitmap = await createImageBitmap(blob, {
+          imageOrientation: 'from-image',
+        });
+      } catch {
+        bitmap = await createImageBitmap(blob);
+      }
+      width = bitmap.width;
+      height = bitmap.height;
+    }
+  } catch {
+    bitmap = null;
+  }
+
+  if (!bitmap) {
+    fallbackImg = await createImage(srcStr);
+    width = fallbackImg.naturalWidth || fallbackImg.width || 0;
+    height = fallbackImg.naturalHeight || fallbackImg.height || 0;
+  }
+
+  if (!width || !height) {
+    if (bitmap && typeof bitmap.close === 'function') bitmap.close();
+    throw new Error(PREVIEW_DECODE_ERROR_MSG);
+  }
+
+  const maxSide = Math.max(width, height);
+  if (maxSide <= MAX_PREVIEW_DIMENSION) {
+    if (bitmap && typeof bitmap.close === 'function') bitmap.close();
+    return { url: srcStr, isManaged: false };
+  }
+
+  const scale = MAX_PREVIEW_DIMENSION / maxSide;
+  const targetWidth = Math.max(1, Math.round(width * scale));
+  const targetHeight = Math.max(1, Math.round(height * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetWidth;
+  canvas.height = targetHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    if (bitmap && typeof bitmap.close === 'function') bitmap.close();
+    return { url: srcStr, isManaged: false };
+  }
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, targetWidth, targetHeight);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bitmap || fallbackImg, 0, 0, targetWidth, targetHeight);
+
+  if (bitmap && typeof bitmap.close === 'function') {
+    bitmap.close();
+  }
+
+  const downscaledBlob = await new Promise((resolve) => {
+    canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.92);
+  });
+
+  if (!downscaledBlob) {
+    return { url: srcStr, isManaged: false };
+  }
+
+  return {
+    url: URL.createObjectURL(downscaledBlob),
+    isManaged: true,
+  };
 }
 
 export async function getCroppedImg(
@@ -177,16 +270,117 @@ export default function ProfilePhotoEditorModal({
   const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [previewStatus, setPreviewStatus] = useState('loading'); // 'loading' | 'ready' | 'error'
+  const [resolvedImageSrc, setResolvedImageSrc] = useState('');
+  const [stageReady, setStageReady] = useState(false);
+
+  const stageRef = useRef(null);
+  const managedBlobUrlRef = useRef(null);
+
+  const revokeManagedPreviewUrl = useCallback(() => {
+    if (managedBlobUrlRef.current) {
+      try {
+        URL.revokeObjectURL(managedBlobUrlRef.current);
+      } catch {
+        // ignore
+      }
+      managedBlobUrlRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
-    if (!isOpen) return;
+    return () => {
+      revokeManagedPreviewUrl();
+    };
+  }, [revokeManagedPreviewUrl]);
+
+  useEffect(() => {
+    if (!isOpen || !imageSrc) {
+      setResolvedImageSrc('');
+      setPreviewStatus('loading');
+      setStageReady(false);
+      revokeManagedPreviewUrl();
+      return undefined;
+    }
+
+    let cancelled = false;
     setCrop({ x: 0, y: 0 });
     setZoom(1);
     setRotation(0);
     setCroppedAreaPixels(null);
     setIsExporting(false);
     setErrorMsg('');
-  }, [isOpen, imageSrc]);
+    setPreviewStatus('loading');
+    setResolvedImageSrc('');
+
+    preparePreviewImage(imageSrc)
+      .then(({ url, isManaged }) => {
+        if (cancelled) {
+          if (isManaged && url) {
+            try {
+              URL.revokeObjectURL(url);
+            } catch {
+              // ignore
+            }
+          }
+          return;
+        }
+        revokeManagedPreviewUrl();
+        if (isManaged) {
+          managedBlobUrlRef.current = url;
+        }
+        setResolvedImageSrc(url);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setPreviewStatus('error');
+        setErrorMsg(err?.message || PREVIEW_DECODE_ERROR_MSG);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, imageSrc, revokeManagedPreviewUrl]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setStageReady(false);
+      return undefined;
+    }
+
+    const node = stageRef.current;
+    if (!node) return undefined;
+
+    let rafId = null;
+    const syncStageSize = () => {
+      const rect = node.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageReady(true);
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          window.dispatchEvent(new Event('resize'));
+        });
+      }
+    };
+
+    syncStageSize();
+
+    if (typeof ResizeObserver === 'undefined') {
+      return () => {
+        if (rafId) cancelAnimationFrame(rafId);
+      };
+    }
+
+    const observer = new ResizeObserver(() => {
+      syncStageSize();
+    });
+    observer.observe(node);
+
+    return () => {
+      observer.disconnect();
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -220,14 +414,27 @@ export default function ProfilePhotoEditorModal({
     });
   };
 
+  const handleMediaError = useCallback(() => {
+    setPreviewStatus('error');
+    setErrorMsg(PREVIEW_DECODE_ERROR_MSG);
+  }, []);
+
   const handleApplyCrop = async () => {
-    if (!imageSrc || !croppedAreaPixels || isExporting) return;
+    const activeSrc = resolvedImageSrc || imageSrc;
+    if (
+      !activeSrc ||
+      previewStatus !== 'ready' ||
+      !croppedAreaPixels ||
+      isExporting
+    ) {
+      return;
+    }
     setIsExporting(true);
     setErrorMsg('');
 
     try {
       const result = await getCroppedImg(
-        imageSrc,
+        activeSrc,
         croppedAreaPixels,
         rotation,
         { fileName }
@@ -256,7 +463,7 @@ export default function ProfilePhotoEditorModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-[#141417] border border-[#27272A] rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        className="w-[calc(100vw-2rem)] sm:w-full max-w-lg min-w-0 max-h-[92dvh] overflow-y-auto bg-[#141417] border border-[#27272A] rounded-2xl shadow-2xl flex flex-col"
       >
         {/* Cabeçalho */}
         <div className="px-5 py-3.5 bg-[#141417] border-b border-[#27272A] flex items-center justify-between gap-3">
@@ -284,23 +491,50 @@ export default function ProfilePhotoEditorModal({
         </div>
 
         {/* Área do Cropper (sempre escura #09090B para contraste fotográfico nos 2 temas) */}
-        <div className="theme-dark-preserve relative w-full h-[320px] sm:h-[360px] bg-[#09090B] border-b border-[#27272A] overflow-hidden">
-          <Cropper
-            image={imageSrc}
-            crop={crop}
-            zoom={zoom}
-            rotation={rotation}
-            aspect={3 / 4}
-            minZoom={1}
-            maxZoom={3}
-            zoomSpeed={0.15}
-            showGrid={true}
-            onCropChange={setCrop}
-            onZoomChange={setZoom}
-            onRotationChange={setRotation}
-            onCropComplete={handleCropComplete}
-            onMediaLoaded={() => setErrorMsg('')}
-          />
+        <div
+          ref={stageRef}
+          className="theme-dark-preserve relative w-full h-[300px] sm:h-[360px] shrink-0 bg-[#09090B] border-b border-[#27272A] overflow-hidden touch-none select-none"
+        >
+          {stageReady && resolvedImageSrc && previewStatus !== 'error' && (
+            <Cropper
+              image={resolvedImageSrc}
+              crop={crop}
+              zoom={zoom}
+              rotation={rotation}
+              aspect={3 / 4}
+              minZoom={1}
+              maxZoom={3}
+              zoomSpeed={0.15}
+              showGrid={true}
+              mediaProps={{ onError: handleMediaError }}
+              onCropChange={setCrop}
+              onZoomChange={setZoom}
+              onRotationChange={setRotation}
+              onCropComplete={handleCropComplete}
+              onMediaLoaded={() => {
+                setPreviewStatus('ready');
+                setErrorMsg('');
+              }}
+            />
+          )}
+
+          {previewStatus === 'loading' && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#09090B]/90 text-[#A1A1AA]">
+              <Loader2 className="w-6 h-6 animate-spin text-[#FAFAFA]" />
+              <span className="text-xs font-medium">Carregando prévia...</span>
+            </div>
+          )}
+
+          {previewStatus === 'error' && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 px-6 text-center bg-[#09090B]">
+              <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/25 flex items-center justify-center text-red-400">
+                <AlertCircle className="w-5 h-5" />
+              </div>
+              <p className="text-xs text-[#F4F4F5] font-medium leading-relaxed max-w-xs">
+                {errorMsg || PREVIEW_DECODE_ERROR_MSG}
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Controles Monocromáticos */}
@@ -417,9 +651,11 @@ export default function ProfilePhotoEditorModal({
           </button>
           <button
             type="button"
-            disabled={isExporting}
+            disabled={
+              isExporting || previewStatus !== 'ready' || !croppedAreaPixels
+            }
             onClick={handleApplyCrop}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 disabled:opacity-60 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 disabled:opacity-60 disabled:cursor-not-allowed text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
           >
             {isExporting ? (
               <>
