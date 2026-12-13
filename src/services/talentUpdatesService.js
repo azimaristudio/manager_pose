@@ -130,6 +130,29 @@ export function buildPolasShareUrl({ talent = null, unit = 'ÉVORA MODELS' } = {
   return `${origin}${basePath}${qs ? `?${qs}` : ''}`;
 }
 
+function extractTalentWhatsappDigits(talent) {
+  if (!talent || typeof talent !== 'object') return '';
+  const candidates = [];
+
+  if (Array.isArray(talent.personal?.phones)) {
+    talent.personal.phones.forEach((p) => {
+      if (p?.number) candidates.push(`${p.ddi || ''}${p.number}`);
+    });
+  }
+  if (talent.attributes?.phone) candidates.push(talent.attributes.phone);
+  if (talent.overview?.info?.telefone) candidates.push(talent.overview.info.telefone);
+  if (talent.phone) candidates.push(talent.phone);
+
+  for (let i = 0; i < candidates.length; i += 1) {
+    const digits = String(candidates[i] || '').replace(/\D/g, '');
+    if (digits.length < 8) continue;
+    return digits.startsWith('55') && digits.length >= 12
+      ? digits
+      : `55${digits}`;
+  }
+  return '';
+}
+
 export function buildPolasWhatsappUrl({
   talent = null,
   unit = 'ÉVORA MODELS',
@@ -141,7 +164,10 @@ export function buildPolasWhatsappUrl({
     ? `Olá, ${rawName.trim()}!`
     : 'Olá!';
   const text = `${greeting} Para manter seu material atualizado na agência, envie suas medidas recentes e Polas da semana pelo link abaixo:\n\n${shareUrl}`;
-  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  const phoneDigits = extractTalentWhatsappDigits(talent);
+  return phoneDigits
+    ? `https://wa.me/${phoneDigits}?text=${encodeURIComponent(text)}`
+    : `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
 export async function submitTalentPolasUpdate({

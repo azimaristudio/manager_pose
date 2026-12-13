@@ -22,6 +22,8 @@ import { useAuth } from '../context/AuthContext';
 import { usePendingActions } from '../context/PendingActionsContext';
 import { useMediaTrash } from '../context/MediaTrashContext';
 
+const LAUNCH_ENABLED_MODULES = new Set(['Dashboard', 'Talentos']);
+
 const NAV_ITEMS = [
   { label: 'Dashboard', path: '/dashboard' },
   { label: 'Talentos', path: '/talentos' },
@@ -156,18 +158,27 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
 
           <nav className="hidden md:flex items-center gap-1 overflow-x-auto">
             {NAV_ITEMS.map((item) => {
-              const active = isNavActive(item.label);
+              const isEnabled = LAUNCH_ENABLED_MODULES.has(item.label);
+              const active = isEnabled && isNavActive(item.label);
               const showBadge =
-                item.label === 'Talentos' && totalPendingCount > 0;
+                isEnabled && item.label === 'Talentos' && totalPendingCount > 0;
               return (
                 <button
                   key={item.label}
                   type="button"
-                  onClick={() => navigateWithTransition(item.path)}
-                  className={`px-2.5 lg:px-3 py-1.5 rounded-lg text-xs lg:text-[13px] whitespace-nowrap transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                    active
-                      ? 'bg-[#27272A] text-white font-medium'
-                      : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417] font-normal'
+                  disabled={!isEnabled}
+                  aria-disabled={!isEnabled || undefined}
+                  title={!isEnabled ? `${item.label} — Em breve` : undefined}
+                  onClick={() => {
+                    if (!isEnabled) return;
+                    navigateWithTransition(item.path);
+                  }}
+                  className={`px-2.5 lg:px-3 py-1.5 rounded-lg text-xs lg:text-[13px] whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
+                    !isEnabled
+                      ? 'opacity-45 text-[#71717A] cursor-not-allowed'
+                      : active
+                      ? 'bg-[#27272A] text-white font-medium cursor-pointer'
+                      : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417] font-normal cursor-pointer'
                   }`}
                 >
                   <span>{item.label}</span>
@@ -363,35 +374,60 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
       {isMobileMenuOpen && (
         <nav className="md:hidden bg-[#09090B] border-b border-[#27272A] px-4 py-3 flex flex-col gap-1 shadow-2xl">
           {NAV_ITEMS.map((item) => {
-            const active = isNavActive(item.label);
+            const isEnabled = LAUNCH_ENABLED_MODULES.has(item.label);
+            const active = isEnabled && isNavActive(item.label);
             const showBadge =
-              item.label === 'Talentos' && totalPendingCount > 0;
+              isEnabled && item.label === 'Talentos' && totalPendingCount > 0;
             return (
               <button
                 key={item.label}
                 type="button"
+                disabled={!isEnabled}
+                aria-disabled={!isEnabled || undefined}
                 onClick={() => {
+                  if (!isEnabled) return;
                   setIsMobileMenuOpen(false);
                   navigateWithTransition(item.path);
                 }}
-                className={`w-full px-3.5 py-2.5 rounded-lg text-left text-sm transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                  active
-                    ? 'bg-[#27272A] text-white font-medium'
-                    : 'text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5] font-normal'
+                className={`w-full px-3.5 py-2.5 rounded-lg text-left text-sm transition-colors flex items-center justify-between gap-2 ${
+                  !isEnabled
+                    ? 'opacity-50 text-[#71717A] cursor-not-allowed'
+                    : active
+                    ? 'bg-[#27272A] text-white font-medium cursor-pointer'
+                    : 'text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5] font-normal cursor-pointer'
                 }`}
               >
                 <span>{item.label}</span>
-                {showBadge && (
-                  <span
-                    data-nav-pending-badge="true"
-                    className="theme-dark-preserve inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-amber-500 text-[#09090B] text-[10px] font-bold leading-none tabular-nums"
-                  >
-                    {totalPendingCount}
+                {!isEnabled ? (
+                  <span className="px-2 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[10px] font-medium text-[#71717A]">
+                    Em breve
                   </span>
+                ) : (
+                  showBadge && (
+                    <span
+                      data-nav-pending-badge="true"
+                      className="theme-dark-preserve inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-amber-500 text-[#09090B] text-[10px] font-bold leading-none tabular-nums"
+                    >
+                      {totalPendingCount}
+                    </span>
+                  )
                 )}
               </button>
             );
           })}
+
+          {onOpenCompoMake && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                onOpenCompoMake();
+              }}
+              className="w-full px-3.5 py-2.5 rounded-lg text-left text-sm text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5] transition-colors cursor-pointer flex items-center justify-between gap-2"
+            >
+              <span>CompoMake</span>
+            </button>
+          )}
 
           <button
             type="button"

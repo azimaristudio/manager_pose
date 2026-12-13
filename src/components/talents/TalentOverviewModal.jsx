@@ -894,7 +894,7 @@ export default function TalentOverviewModal({
           )}
 
         {/* Barra de Navegação das Seções */}
-        <div className="px-4 py-2.5 bg-[#141417]/70 border-b border-[#27272A] flex items-center gap-1.5 overflow-x-auto shrink-0">
+        <div className="px-4 py-2.5 bg-[#141417]/70 border-b border-[#27272A] flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full max-w-full min-w-0 shrink-0">
           {OVERVIEW_SECTIONS.map((sec) => {
             const Icon = sec.icon;
             const isActive = sec.id === activeTab;
@@ -1193,17 +1193,17 @@ export default function TalentOverviewModal({
         </div>
 
         {/* Rodapé */}
-        <div className="px-5 py-3 bg-[#141417] border-t border-[#27272A] flex flex-wrap items-center justify-between gap-3">
+        <div className="px-4 sm:px-5 py-3 bg-[#141417] border-t border-[#27272A] flex flex-wrap items-center justify-between gap-3">
           <span className="text-[11px] text-[#A1A1AA]">
             Última atualização: {talent.updatedAtLabel || 'Recente'}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto">
             {!isSoftDeleted && onRequestDelete && (
               <button
                 type="button"
                 data-drawer-footer-btn="danger"
                 onClick={() => onRequestDelete(talent)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20 text-xs font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20 text-xs font-medium transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Excluir</span>
@@ -1214,7 +1214,7 @@ export default function TalentOverviewModal({
                 type="button"
                 data-drawer-footer-btn="outline"
                 onClick={() => onEditTalent(talent)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
               >
                 <Pencil className="w-3.5 h-3.5 text-[#A1A1AA]" />
                 <span>Editar</span>
@@ -1225,7 +1225,7 @@ export default function TalentOverviewModal({
                 type="button"
                 data-drawer-footer-btn="outline"
                 onClick={() => onSharePolas(talent)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
               >
                 <Camera className="w-3.5 h-3.5 text-[#A1A1AA]" />
                 <span>Pedir Polas / Medidas</span>
@@ -1236,7 +1236,7 @@ export default function TalentOverviewModal({
                 type="button"
                 data-drawer-footer-btn="outline"
                 onClick={() => onOpenCompoMake(talent)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
               >
                 <ExternalLink className="w-3.5 h-3.5 text-[#A1A1AA]" />
                 <span>CompoMake</span>
@@ -1245,7 +1245,7 @@ export default function TalentOverviewModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-medium transition-colors cursor-pointer"
+              className="px-4 py-2 sm:py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-medium transition-colors cursor-pointer"
             >
               Fechar
             </button>

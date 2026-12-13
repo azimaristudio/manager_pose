@@ -647,12 +647,13 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
   }, [user]);
 
   const todayFormatted = useMemo(() => {
-    return new Date().toLocaleDateString('pt-BR', {
+    const raw = new Date().toLocaleDateString('pt-BR', {
       weekday: 'long',
       day: '2-digit',
       month: 'long',
       year: 'numeric',
     });
+    return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : '';
   }, []);
 
   const kpiCards = [
@@ -713,15 +714,15 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
     pendingUpdates.length > 0 || standbyList.length > 0;
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-[#F4F4F5] pb-12">
+    <div className="min-h-screen bg-[#09090B] text-[#F4F4F5] pb-12 overflow-x-clip">
       <div className="max-w-[1600px] mx-auto px-4 md:px-6 lg:px-8 py-6 space-y-6">
         {/* Header & Quick Actions Bar */}
         <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-2">
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-[11px] uppercase tracking-widest text-[#71717A] font-medium">
               <span>{workspaceName}</span>
               <span>•</span>
-              <span className="capitalize">{todayFormatted}</span>
+              <span className="normal-case">{todayFormatted}</span>
             </div>
             <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[#FAFAFA]">
               Olá, {greetingName}
@@ -773,20 +774,22 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
         {/* Top KPI Row */}
         <section
           aria-label="Indicadores do Elenco"
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5"
+          className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-3.5"
         >
           {isLoading
             ? Array.from({ length: 5 }).map((_, idx) => (
                 <KpiCardSkeleton key={idx} />
               ))
-            : kpiCards.map((card) => {
+            : kpiCards.map((card, idx) => {
                 const Icon = card.icon;
                 return (
                   <button
                     key={card.id}
                     type="button"
                     onClick={() => navigate(card.targetUrl)}
-                    className={`group text-left rounded-xl p-5 border transition-colors cursor-pointer ${
+                    className={`group text-left rounded-xl p-4 sm:p-5 border transition-colors cursor-pointer min-w-0 ${
+                      idx === 4 ? 'col-span-2 lg:col-span-1' : ''
+                    } ${
                       card.highlightAmber
                         ? 'bg-[#141417] border-amber-500/40 hover:border-amber-400/70'
                         : 'bg-[#141417] border-[#27272A] hover:border-zinc-500'
@@ -830,9 +833,9 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
         </section>
 
         {/* Main Content Grid (2 Columns on Desktop) */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
           {/* Left Column — Pendências & Avaliações + Aniversariantes do Mês */}
-          <div className="lg:col-span-7 space-y-5">
+          <div className="lg:col-span-7 space-y-5 min-w-0">
             <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-5">
               <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#27272A]">
                 <div>
@@ -1172,7 +1175,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
           </div>
 
           {/* Right Column — Elenco & Distribuição */}
-          <div className="lg:col-span-5 space-y-5">
+          <div className="lg:col-span-5 space-y-5 min-w-0">
             {/* Distribuição por Categoria */}
             <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#27272A]">
@@ -1266,7 +1269,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                   ))}
                 </div>
               ) : activityLogs.length > 0 ? (
-                <div className="divide-y divide-[#27272A]">
+                <div className="divide-y divide-[#27272A] max-h-[460px] overflow-y-auto pr-1 pb-4">
                   {activityLogs.slice(0, 7).map((log) => {
                     const meta = getActivityActionMeta(log.action);
                     const target = resolveActivityLogTarget(
@@ -1372,7 +1375,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                               );
                             }
                           }}
-                          className="w-full py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3 text-left hover:opacity-90 transition-opacity cursor-pointer"
+                          className="w-full py-3 first:pt-1 last:pb-2 flex items-center justify-between gap-3 text-left hover:opacity-90 transition-opacity cursor-pointer"
                         >
                           {rowInner}
                         </button>
@@ -1387,7 +1390,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                             ? 'Exclusão definitiva concluída'
                             : undefined
                         }
-                        className="w-full py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3 text-left opacity-85"
+                        className="w-full py-3 first:pt-1 last:pb-2 flex items-center justify-between gap-3 text-left opacity-85"
                       >
                         {rowInner}
                       </div>

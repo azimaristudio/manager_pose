@@ -236,7 +236,7 @@ export function OnlineInfosheetModal({
                   id="share-ficha-title"
                   className="font-serif text-xl font-medium text-[#F4F4F5] tracking-tight"
                 >
-                  Links Públicos para Talentos
+                  Convites &amp; Links de Talentos
                 </h2>
                 <p className="text-xs text-[#A1A1AA] mt-0.5 leading-relaxed">
                   Gere convites únicos para novos cadastros ou compartilhe o link

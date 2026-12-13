@@ -54,7 +54,7 @@ export default function SharePolasModal({
       aria-labelledby="share-polas-title"
     >
       <div
-        className="w-full max-w-lg bg-[#141417] border border-[#27272A] ring-1 ring-inset ring-white/[0.06] rounded-2xl p-6 shadow-2xl space-y-5"
+        className="w-[calc(100vw-2rem)] sm:w-full max-w-lg min-w-0 bg-[#141417] border border-[#27272A] ring-1 ring-inset ring-white/[0.06] rounded-2xl p-5 sm:p-6 shadow-2xl space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -95,8 +95,8 @@ export default function SharePolasModal({
           <label className="block text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
             Link personalizado
           </label>
-          <div className="bg-[#09090B] border border-[#27272A] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
-            <span className="text-xs font-mono text-[#F4F4F5] truncate select-all">
+          <div className="bg-[#09090B] border border-[#27272A] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+            <span className="text-xs font-mono text-[#F4F4F5] truncate select-all min-w-0">
               {shareUrl}
             </span>
           </div>
