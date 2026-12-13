@@ -897,3 +897,30 @@ html[data-theme='light'] #root [data-activity-badge] svg,
 html[data-theme='light'] #root [data-activity-badge] span {
   color: inherit !important;
 }
+
+/* NumericCombobox Popover: Light Mode Parity */
+html[data-theme='light'] #root [data-combobox-popover='true'] {
+  background-color: #ffffff !important;
+  border-color: #e4e4e7 !important;
+  box-shadow: 0 12px 30px rgba(9, 9, 11, 0.12) !important;
+}
+
+html[data-theme='light'] #root [data-combobox-option='active'] {
+  background-color: #f4f4f5 !important;
+  color: #09090b !important;
+}
+
+html[data-theme='light'] #root [data-combobox-option='selected'] {
+  background-color: #f4f4f5 !important;
+  color: #09090b !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme='light'] #root [data-combobox-option='idle'] {
+  background-color: transparent !important;
+  color: #27272a !important;
+}
+
+html[data-theme='light'] #root [data-combobox-option] svg {
+  color: #09090b !important;
+}
