@@ -324,17 +324,17 @@ function drawFrontPage(
     officeSubtitle || 'MODELS'
   ).toUpperCase()}`.trim();
 
-  // Logo SVG centralizado no topo
-  drawBrandHeader(ctx, logoImg, width, 96, {
-    logoH: 102,
+  // Logo SVG centralizado no topo (480x240 box -> ~384x134 marca visível = 32% da largura)
+  drawBrandHeader(ctx, logoImg, width, 146, {
+    logoH: 240,
     fallbackBrand: agencyTitle,
   });
 
   if (layout.id === 'high_fashion_minimal') {
-    const photoW = 1000;
-    const photoH = 1200;
+    const photoW = 980;
+    const photoH = 1140;
     const photoX = (width - photoW) / 2;
-    const photoY = 162;
+    const photoY = 236;
 
     drawSlotOnCanvas(
       ctx,
@@ -352,7 +352,7 @@ function drawFrontPage(
       ctx,
       String(talentName || '').toUpperCase(),
       width / 2,
-      1444,
+      1466,
       8
     );
 
@@ -361,7 +361,7 @@ function drawFrontPage(
       ctx.fillStyle = '#52525B';
       ctx.font =
         '500 21px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText(AGENCY_CONTACT.formattedLine, width / 2, 1520);
+      ctx.fillText(AGENCY_CONTACT.formattedLine, width / 2, 1538);
     }
 
     ctx.restore();
@@ -369,10 +369,10 @@ function drawFrontPage(
   }
 
   if (layout.id === 'editorial_asymmetric') {
-    const photoW = 880;
-    const photoH = 1120;
+    const photoW = 860;
+    const photoH = 1080;
     const photoX = (width - photoW) / 2;
-    const photoY = 164;
+    const photoY = 236;
 
     drawSlotOnCanvas(
       ctx,
@@ -389,20 +389,20 @@ function drawFrontPage(
     ctx.font =
       '600 56px "Cormorant Garamond", Georgia, "Times New Roman", serif';
     const fittedName = fitTextToMaxWidth(ctx, talentName, photoW - 20);
-    ctx.fillText(fittedName, photoX, 1368);
+    ctx.fillText(fittedName, photoX, 1400);
 
     if (showAgencyContact) {
       ctx.strokeStyle = '#E4E4E7';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(photoX, 1418);
-      ctx.lineTo(photoX + photoW, 1418);
+      ctx.moveTo(photoX, 1448);
+      ctx.lineTo(photoX + photoW, 1448);
       ctx.stroke();
 
       ctx.fillStyle = '#52525B';
       ctx.font =
         '500 22px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText(AGENCY_CONTACT.formattedLine, photoX, 1468);
+      ctx.fillText(AGENCY_CONTACT.formattedLine, photoX, 1498);
     }
 
     ctx.restore();
@@ -410,10 +410,10 @@ function drawFrontPage(
   }
 
   if (layout.id === 'commercial_grid') {
-    const photoW = 860;
-    const photoH = 1090;
+    const photoW = 840;
+    const photoH = 1050;
     const photoX = (width - photoW) / 2;
-    const photoY = 164;
+    const photoY = 236;
 
     drawSlotOnCanvas(
       ctx,
@@ -429,24 +429,24 @@ function drawFrontPage(
     ctx.font =
       '700 46px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     const fittedName = fitTextToMaxWidth(ctx, talentName, width - 160);
-    ctx.fillText(fittedName, width / 2, 1336);
+    ctx.fillText(fittedName, width / 2, 1368);
 
     if (showAgencyContact) {
       ctx.strokeStyle = '#E4E4E7';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(width / 2 - 90, 1384);
-      ctx.lineTo(width / 2 + 90, 1384);
+      ctx.moveTo(width / 2 - 90, 1414);
+      ctx.lineTo(width / 2 + 90, 1414);
       ctx.stroke();
 
       ctx.fillStyle = '#52525B';
       ctx.font =
         '500 23px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText(AGENCY_CONTACT.phone, width / 2, 1432);
+      ctx.fillText(AGENCY_CONTACT.phone, width / 2, 1460);
       ctx.fillText(
         `${AGENCY_CONTACT.email}  •  ${AGENCY_CONTACT.instagram}`,
         width / 2,
-        1474
+        1502
       );
     }
 
@@ -456,10 +456,10 @@ function drawFrontPage(
 
   if (layout.id === 'digitals_polaroid') {
     // Moldura polaroid sutil
-    const matW = 840;
-    const matH = 1110;
+    const matW = 820;
+    const matH = 1068;
     const matX = (width - matW) / 2;
-    const matY = 162;
+    const matY = 234;
 
     ctx.save();
     ctx.fillStyle = '#FFFFFF';
@@ -470,10 +470,10 @@ function drawFrontPage(
     ctx.stroke();
     ctx.restore();
 
-    const photoW = 776;
-    const photoH = 980;
-    const photoX = matX + 32;
-    const photoY = matY + 32;
+    const photoW = 760;
+    const photoH = 948;
+    const photoX = matX + 30;
+    const photoY = matY + 30;
 
     drawSlotOnCanvas(
       ctx,
@@ -488,19 +488,19 @@ function drawFrontPage(
     ctx.fillStyle = '#71717A';
     ctx.font =
       '600 18px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    drawSpacedText(ctx, 'DIGITALS', width / 2, matY + matH - 48, 6);
+    drawSpacedText(ctx, 'DIGITALS', width / 2, matY + matH - 42, 6);
 
     ctx.fillStyle = '#111111';
     ctx.font =
       '600 50px "Cormorant Garamond", Georgia, "Times New Roman", serif';
     const fittedName = fitTextToMaxWidth(ctx, talentName, width - 160);
-    ctx.fillText(fittedName, width / 2, 1346);
+    ctx.fillText(fittedName, width / 2, 1384);
 
     if (showAgencyContact) {
       ctx.fillStyle = '#52525B';
       ctx.font =
         '500 22px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText(AGENCY_CONTACT.formattedLine, width / 2, 1418);
+      ctx.fillText(AGENCY_CONTACT.formattedLine, width / 2, 1456);
     }
 
     ctx.restore();
@@ -508,10 +508,10 @@ function drawFrontPage(
   }
 
   // editorial_classic (padrão clássico)
-  const photoW = 792;
-  const photoH = 1056;
+  const photoW = 762;
+  const photoH = 1016;
   const photoX = (width - photoW) / 2;
-  const photoY = 168;
+  const photoY = 236;
 
   drawSlotOnCanvas(
     ctx,
@@ -521,7 +521,7 @@ function drawFrontPage(
     officeName
   );
 
-  let cursorY = 1326;
+  let cursorY = 1342;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#111111';
@@ -667,20 +667,20 @@ function drawBackPage(
     officeSubtitle || 'MODELS'
   ).toUpperCase()}`.trim();
 
-  // Logo SVG centralizado também no topo do Verso
-  drawBrandHeader(ctx, logoImg, width, 92, {
-    logoH: 96,
+  // Logo SVG centralizado também no topo do Verso (480x240 box -> ~384x134 marca visível = 32% da largura)
+  drawBrandHeader(ctx, logoImg, width, 146, {
+    logoH: 240,
     fallbackBrand: agencyTitle,
   });
 
-  const gridTop = 162;
+  const gridTop = 236;
 
   if (layout.id === 'high_fashion_minimal') {
     const gap = 36;
     const marginX = 110;
     const totalW = width - marginX * 2;
     const cellW = (totalW - gap) / 2;
-    const cellH = 1140;
+    const cellH = 1090;
 
     for (let i = 0; i < 2; i += 1) {
       drawSlotOnCanvas(
@@ -692,7 +692,7 @@ function drawBackPage(
       );
     }
 
-    const dividerY = gridTop + cellH + 46;
+    const dividerY = gridTop + cellH + 42;
     ctx.strokeStyle = '#E4E4E7';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -702,7 +702,7 @@ function drawBackPage(
 
     drawInlineCenteredStatsFooter(ctx, selectedSpecs, {
       width,
-      startY: dividerY + 56,
+      startY: dividerY + 54,
       maxWidth: totalW,
     });
 
@@ -714,7 +714,7 @@ function drawBackPage(
     const gap = 26;
     const marginX = 96;
     const totalW = width - marginX * 2;
-    const gridH = 1136;
+    const gridH = 1076;
     const leftW = Math.round((totalW - gap) * 0.55);
     const rightW = totalW - gap - leftW;
     const rightCellH = (gridH - gap) / 2;
@@ -745,7 +745,7 @@ function drawBackPage(
       officeName
     );
 
-    const dividerY = gridTop + gridH + 44;
+    const dividerY = gridTop + gridH + 38;
     ctx.strokeStyle = '#E4E4E7';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -759,7 +759,7 @@ function drawBackPage(
       leftX: marginX,
       rightX: marginX + colW + colGap,
       colW,
-      startY: dividerY + 48,
+      startY: dividerY + 44,
       maxBottomY: height - 56,
     });
 
@@ -768,10 +768,10 @@ function drawBackPage(
   }
 
   if (layout.id === 'commercial_grid') {
-    const gap = 22;
+    const gap = 20;
     const marginX = 110;
     const totalW = width - marginX * 2;
-    const heroH = 310;
+    const heroH = 290;
 
     // Banner horizontal no topo
     drawSlotOnCanvas(
@@ -784,7 +784,7 @@ function drawBackPage(
 
     // Grade 2x2 abaixo
     const cellW = (totalW - gap) / 2;
-    const cellH = 398;
+    const cellH = 380;
     const subTop = gridTop + heroH + gap;
 
     for (let i = 0; i < 4; i += 1) {
@@ -806,7 +806,7 @@ function drawBackPage(
     }
 
     const gridBottom = subTop + cellH * 2 + gap;
-    const dividerY = gridBottom + 36;
+    const dividerY = gridBottom + 34;
     ctx.strokeStyle = '#E4E4E7';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -820,8 +820,8 @@ function drawBackPage(
       leftX: marginX + 12,
       rightX: marginX + colW + colGap + 12,
       colW,
-      startY: dividerY + 44,
-      maxBottomY: height - 54,
+      startY: dividerY + 42,
+      maxBottomY: height - 56,
     });
 
     ctx.restore();
@@ -829,10 +829,10 @@ function drawBackPage(
   }
 
   if (layout.id === 'digitals_polaroid') {
-    const gap = 28;
-    const cellW = 420;
-    const frameH = 548;
-    const photoH = showDigitalCaptions ? 496 : 520;
+    const gap = 24;
+    const cellW = 408;
+    const frameH = 524;
+    const photoH = showDigitalCaptions ? 474 : 496;
     const gridTotalW = cellW * 2 + gap;
     const gridLeft = (width - gridTotalW) / 2;
     const defaultCaptions = ['FRONT', 'PROFILE', '3/4 VIEW', 'FULL BODY'];
@@ -905,8 +905,8 @@ function drawBackPage(
       leftX: gridLeft + 16,
       rightX: gridLeft + colW + colGap + 16,
       colW,
-      startY: dividerY + 44,
-      maxBottomY: height - 54,
+      startY: dividerY + 42,
+      maxBottomY: height - 56,
     });
 
     ctx.restore();
@@ -914,9 +914,9 @@ function drawBackPage(
   }
 
   // editorial_classic (2x2 simétrico)
-  const gap = 28;
-  const cellW = 414;
-  const cellH = 552; // 3:4
+  const gap = 26;
+  const cellW = 390;
+  const cellH = 520; // 3:4
   const gridTotalW = cellW * 2 + gap;
   const gridLeft = (width - gridTotalW) / 2;
   const gridBottom = gridTop + cellH * 2 + gap;
@@ -939,7 +939,7 @@ function drawBackPage(
     );
   }
 
-  const dividerY = gridBottom + 38;
+  const dividerY = gridBottom + 36;
   ctx.strokeStyle = '#E4E4E7';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -953,8 +953,8 @@ function drawBackPage(
     leftX: gridLeft + 20,
     rightX: gridLeft + colW + colGap + 20,
     colW,
-    startY: dividerY + 46,
-    maxBottomY: height - 54,
+    startY: dividerY + 44,
+    maxBottomY: height - 56,
   });
 
   ctx.restore();

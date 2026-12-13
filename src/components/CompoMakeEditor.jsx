@@ -170,15 +170,15 @@ function CompositeSlotImage({ slot, fixedRatio = null, className = '' }) {
 
 function CardBrandLogo({ size = 'mini' }) {
   return (
-    <div className="flex items-center justify-center shrink-0">
+    <div className="flex items-center justify-center shrink-0 overflow-hidden">
       <img
         src="/evora_models.svg"
         alt="Évora Models"
         draggable={false}
         className={
           size === 'modal'
-            ? 'h-10 sm:h-11 w-auto object-contain select-none'
-            : 'h-6 w-auto object-contain select-none'
+            ? 'w-[42%] max-w-[196px] aspect-[2/1] object-contain mx-auto -my-2.5 sm:-my-3 select-none'
+            : 'w-[52%] min-w-[82px] max-w-[132px] aspect-[2/1] object-contain mx-auto -my-1.5 select-none'
         }
       />
     </div>
@@ -2329,7 +2329,7 @@ export default function CompoMakeEditor({ talents = [] }) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Página 1 — Frente (Capa) */}
               <div className="bg-white text-[#111111] border border-zinc-200 rounded-xl p-6 sm:p-8 flex flex-col justify-between shadow-lg">
-                <div className="pb-4">
+                <div className="pt-1 pb-3">
                   <CardBrandLogo size="modal" />
                 </div>
 
@@ -2407,7 +2407,7 @@ export default function CompoMakeEditor({ talents = [] }) {
 
               {/* Página 2 — Verso */}
               <div className="bg-white text-[#111111] border border-zinc-200 rounded-xl p-6 sm:p-8 flex flex-col justify-between shadow-lg">
-                <div className="pb-4">
+                <div className="pt-1 pb-3">
                   <CardBrandLogo size="modal" />
                 </div>
 
