@@ -15,12 +15,27 @@ import {
 import { auth, db } from '../firebase';
 import { uploadMediaToR2 } from '../services/storageService';
 import { useAuth } from '../context/AuthContext';
+import { sanitizeSocialHandle, stripEmojis } from '../utils/fichaValidation';
 
 const INPUT_CLASS =
-  'w-full px-3 py-2 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors';
+  'w-full min-w-0 px-3 py-2 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors';
 
 const SELECT_CLASS =
-  'w-full h-10 px-3 pr-8 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-sm text-[#F4F4F5] appearance-none outline-none cursor-pointer transition-colors';
+  'w-full min-w-0 h-10 px-3 pr-8 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] appearance-none outline-none cursor-pointer transition-colors';
+
+function formatAccountPhoneBR(raw = '') {
+  const digits = String(raw || '').replace(/\D/g, '').slice(0, 11);
+  if (!digits) return '';
+  if (digits.length <= 2) return `(${digits}`;
+  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+  if (digits.length <= 10) {
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  }
+  return `(${digits.slice(0, 2)}) ${digits.slice(2, 3)} ${digits.slice(
+    3,
+    7
+  )}-${digits.slice(7, 11)}`;
+}
 
 function getInitials(name, email) {
   const source = (name || email || 'U').trim();
@@ -45,14 +60,17 @@ export default function MyAccount() {
     userProfile?.defaultSection || 'Dashboard'
   );
 
-  const [phone, setPhone] = useState(userProfile?.phone || '');
-  const [mobile, setMobile] = useState(userProfile?.mobile || '');
-  const [skype, setSkype] = useState(userProfile?.socialLinks?.skype || '');
-  const [facebook, setFacebook] = useState(
-    userProfile?.socialLinks?.facebook || ''
+  const [phone, setPhone] = useState(() =>
+    formatAccountPhoneBR(userProfile?.phone || '')
   );
-  const [twitter, setTwitter] = useState(
-    userProfile?.socialLinks?.twitter || ''
+  const [mobile, setMobile] = useState(() =>
+    formatAccountPhoneBR(userProfile?.mobile || '')
+  );
+  const [instagram, setInstagram] = useState(() =>
+    sanitizeSocialHandle(userProfile?.socialLinks?.instagram || '')
+  );
+  const [tiktok, setTiktok] = useState(() =>
+    sanitizeSocialHandle(userProfile?.socialLinks?.tiktok || '')
   );
 
   const [avatarFile, setAvatarFile] = useState(null);
@@ -101,7 +119,9 @@ export default function MyAccount() {
       if (cancelled) return;
 
       setDisplayName(
-        firestoreData.displayName ?? current.displayName ?? user?.displayName ?? ''
+        stripEmojis(
+          firestoreData.displayName ?? current.displayName ?? user?.displayName ?? ''
+        )
       );
       setPhotoURL(
         firestoreData.photoURL ?? current.photoURL ?? user?.photoURL ?? ''
@@ -112,11 +132,14 @@ export default function MyAccount() {
       setRole(firestoreData.role || 'Booker');
       setDepartment(firestoreData.department || '');
       setDefaultSection(firestoreData.defaultSection || 'Dashboard');
-      setPhone(firestoreData.phone || '');
-      setMobile(firestoreData.mobile || '');
-      setSkype(firestoreData.socialLinks?.skype || '');
-      setFacebook(firestoreData.socialLinks?.facebook || '');
-      setTwitter(firestoreData.socialLinks?.twitter || '');
+      setPhone(formatAccountPhoneBR(firestoreData.phone || ''));
+      setMobile(formatAccountPhoneBR(firestoreData.mobile || ''));
+      setInstagram(
+        sanitizeSocialHandle(firestoreData.socialLinks?.instagram || '')
+      );
+      setTiktok(
+        sanitizeSocialHandle(firestoreData.socialLinks?.tiktok || '')
+      );
       setIsLoadingProfile(false);
     };
 
@@ -184,7 +207,7 @@ export default function MyAccount() {
       return;
     }
 
-    const trimmedName = displayName.trim();
+    const trimmedName = stripEmojis(displayName).trim();
     if (!trimmedName) {
       showToast({
         type: 'error',
@@ -206,26 +229,24 @@ export default function MyAccount() {
         photoURL: finalPhotoURL || null,
       });
 
+      const cleanPhone = formatAccountPhoneBR(phone);
+      const cleanMobile = formatAccountPhoneBR(mobile);
       const socialLinks = {
-        skype: skype.trim(),
-        facebook: facebook.trim(),
-        twitter: twitter.trim(),
+        instagram: sanitizeSocialHandle(instagram),
+        tiktok: sanitizeSocialHandle(tiktok),
       };
 
-      const effectiveRole = isAdmin
-        ? role.trim()
-        : userProfile?.role || 'Booker';
-
+      const trimmedRole = stripEmojis(role).trim();
       const firestorePayload = {
         displayName: trimmedName,
         photoURL: finalPhotoURL || null,
         email: currentUser.email || email,
         birthDate,
         gender,
-        role: effectiveRole,
+        ...(isAdmin ? { role: trimmedRole } : {}),
         department,
-        phone: phone.trim(),
-        mobile: mobile.trim(),
+        phone: cleanPhone,
+        mobile: cleanMobile,
         socialLinks,
         defaultSection,
         updatedAt: serverTimestamp(),
@@ -240,10 +261,10 @@ export default function MyAccount() {
         photoURL: finalPhotoURL || '',
         birthDate,
         gender,
-        role: effectiveRole,
+        ...(isAdmin ? { role: trimmedRole } : {}),
         department,
-        phone: phone.trim(),
-        mobile: mobile.trim(),
+        phone: cleanPhone,
+        mobile: cleanMobile,
         socialLinks,
         defaultSection,
       });
@@ -433,7 +454,7 @@ export default function MyAccount() {
                     type="text"
                     required
                     value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
+                    onChange={(e) => setDisplayName(stripEmojis(e.target.value))}
                     placeholder="Seu nome"
                     className={INPUT_CLASS}
                   />
@@ -451,7 +472,7 @@ export default function MyAccount() {
                   />
                 </div>
 
-                <div>
+                <div className="min-w-0 w-full overflow-hidden">
                   <label className="block text-xs font-medium text-zinc-400 mb-1.5">
                     Data de nascimento
                   </label>
@@ -459,7 +480,7 @@ export default function MyAccount() {
                     type="date"
                     value={birthDate}
                     onChange={(e) => setBirthDate(e.target.value)}
-                    className={`${INPUT_CLASS} [color-scheme:dark]`}
+                    className={`${INPUT_CLASS} block w-full min-w-0 max-w-full box-border appearance-none [color-scheme:dark]`}
                   />
                 </div>
 
@@ -491,7 +512,7 @@ export default function MyAccount() {
                     value={role}
                     disabled={!isAdmin}
                     onChange={(e) => {
-                      if (isAdmin) setRole(e.target.value);
+                      if (isAdmin) setRole(stripEmojis(e.target.value));
                     }}
                     placeholder="Ex: Booker, Diretor(a), Produtor(a)"
                     className={`${INPUT_CLASS} ${
@@ -568,9 +589,11 @@ export default function MyAccount() {
                   </label>
                   <input
                     type="tel"
+                    inputMode="numeric"
+                    maxLength={16}
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="(11) 3000-0000"
+                    onChange={(e) => setPhone(formatAccountPhoneBR(e.target.value))}
+                    placeholder="(99) 9999-9999"
                     className={INPUT_CLASS}
                   />
                 </div>
@@ -581,50 +604,53 @@ export default function MyAccount() {
                   </label>
                   <input
                     type="tel"
+                    inputMode="numeric"
+                    maxLength={16}
                     value={mobile}
-                    onChange={(e) => setMobile(e.target.value)}
-                    placeholder="(11) 99999-9999"
+                    onChange={(e) => setMobile(formatAccountPhoneBR(e.target.value))}
+                    placeholder="(99) 9 9999-9999"
                     className={INPUT_CLASS}
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                    Skype
+                    Instagram
                   </label>
-                  <input
-                    type="text"
-                    value={skype}
-                    onChange={(e) => setSkype(e.target.value)}
-                    placeholder="@usuario"
-                    className={INPUT_CLASS}
-                  />
+                  <div className="flex items-center bg-[#09090B] border border-[#27272A] focus-within:border-zinc-400 rounded-lg overflow-hidden transition-colors">
+                    <span className="px-3 py-2 bg-[#141417] border-r border-[#27272A] text-sm font-semibold text-zinc-300 select-none shrink-0">
+                      @
+                    </span>
+                    <input
+                      type="text"
+                      value={instagram}
+                      onChange={(e) =>
+                        setInstagram(sanitizeSocialHandle(e.target.value))
+                      }
+                      placeholder="usuario"
+                      className="w-full min-w-0 px-3 py-2 bg-transparent text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none"
+                    />
+                  </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                    Facebook
+                    TikTok
                   </label>
-                  <input
-                    type="text"
-                    value={facebook}
-                    onChange={(e) => setFacebook(e.target.value)}
-                    placeholder="facebook.com/usuario"
-                    className={INPUT_CLASS}
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                    Twitter / X
-                  </label>
-                  <input
-                    type="text"
-                    value={twitter}
-                    onChange={(e) => setTwitter(e.target.value)}
-                    placeholder="@usuario"
-                    className={INPUT_CLASS}
-                  />
+                  <div className="flex items-center bg-[#09090B] border border-[#27272A] focus-within:border-zinc-400 rounded-lg overflow-hidden transition-colors">
+                    <span className="px-3 py-2 bg-[#141417] border-r border-[#27272A] text-sm font-semibold text-zinc-300 select-none shrink-0">
+                      @
+                    </span>
+                    <input
+                      type="text"
+                      value={tiktok}
+                      onChange={(e) =>
+                        setTiktok(sanitizeSocialHandle(e.target.value))
+                      }
+                      placeholder="usuario"
+                      className="w-full min-w-0 px-3 py-2 bg-transparent text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none"
+                    />
+                  </div>
                 </div>
               </div>
             </section>
