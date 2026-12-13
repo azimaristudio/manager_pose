@@ -33,10 +33,11 @@ import {
 } from '../components/talents/TalentCard';
 import { CATEGORY_OPTIONS } from '../data/talentFormOptions';
 import ActivityLogModal from '../components/dashboard/ActivityLogModal';
+import ActivityActionBadge from '../components/dashboard/ActivityActionBadge';
 import TalentOverviewModal from '../components/talents/TalentOverviewModal';
 import {
-  ACTIVITY_ACTION_META,
   formatActivityDateTime,
+  getActivityActionMeta,
   resolveActivityLogTarget,
   subscribeToRecentActivityLogs,
 } from '../services/auditLogService';
@@ -1290,9 +1291,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
               ) : activityLogs.length > 0 ? (
                 <div className="divide-y divide-[#27272A]">
                   {activityLogs.slice(0, 7).map((log) => {
-                    const meta =
-                      ACTIVITY_ACTION_META[log.action] ||
-                      ACTIVITY_ACTION_META.updated;
+                    const meta = getActivityActionMeta(log.action);
                     const target = resolveActivityLogTarget(
                       log,
                       allTalentsById
@@ -1344,11 +1343,12 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                               >
                                 {displayName}
                               </span>
-                              <span
-                                className={`px-2 py-0.5 rounded-full border text-[10px] font-medium shrink-0 ${meta.badgeClass}`}
-                              >
-                                {badgeLabel}
-                              </span>
+                              <ActivityActionBadge
+                                action={
+                                  isReviewDeletion ? 'deleted' : log.action
+                                }
+                                label={badgeLabel}
+                              />
                             </div>
                             <p className="text-xs text-[#A1A1AA] truncate">
                               {log.details}

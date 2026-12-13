@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { History, Search, Trash2, X } from 'lucide-react';
 import {
-  ACTIVITY_ACTION_META,
   formatActivityDateTime,
+  getActivityActionMeta,
   resolveActivityLogTarget,
 } from '../../services/auditLogService';
+import ActivityActionBadge from './ActivityActionBadge';
 import { formatTitleCase, getTalentInitials } from '../talents/TalentCard';
 
 const FILTER_OPTIONS = [
@@ -48,8 +49,7 @@ export default function ActivityLogModal({
   const filteredLogs = useMemo(() => {
     const queryText = searchQuery.trim().toLowerCase();
     return logs.filter((log) => {
-      const meta =
-        ACTIVITY_ACTION_META[log.action] || ACTIVITY_ACTION_META.updated;
+      const meta = getActivityActionMeta(log.action);
       if (filterGroup !== 'all' && meta.filterGroup !== filterGroup) {
         return false;
       }
@@ -174,8 +174,7 @@ export default function ActivityLogModal({
             </div>
           ) : (
             filteredLogs.map((log) => {
-              const meta =
-                ACTIVITY_ACTION_META[log.action] || ACTIVITY_ACTION_META.updated;
+              const meta = getActivityActionMeta(log.action);
               const target = resolveActivityLogTarget(log, talentsById);
               const isReviewDeletion = target.mode === 'review_deletion';
               const isPurged = target.mode === 'purged';
@@ -224,11 +223,10 @@ export default function ActivityLogModal({
                             {log.talentCode}
                           </span>
                         )}
-                        <span
-                          className={`px-2 py-0.5 rounded-full border text-[10px] font-medium ${meta.badgeClass}`}
-                        >
-                          {badgeLabel}
-                        </span>
+                        <ActivityActionBadge
+                          action={isReviewDeletion ? 'deleted' : log.action}
+                          label={badgeLabel}
+                        />
                       </div>
 
                       <p className="text-xs text-[#A1A1AA] leading-snug">

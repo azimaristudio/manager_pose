@@ -12,62 +12,149 @@ import { auth, db } from '../firebase';
 import { normalizeEthnicity } from '../constants/ethnicityOptions';
 
 export const ACTIVITY_ACTION_META = {
-  deleted: {
-    label: 'Excluído',
-    filterGroup: 'deleted',
-    badgeClass: 'bg-red-500/10 border-red-500/30 text-red-400',
-  },
-  restored: {
-    label: 'Restaurado',
-    filterGroup: 'status',
-    badgeClass: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400',
-  },
-  created: {
-    label: 'Criado',
-    filterGroup: 'created',
-    badgeClass: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400',
-  },
+  // Pending / Action Required (Amber — reserved exclusively for items requiring booker review)
   ficha_online: {
     label: 'Ficha Online',
     filterGroup: 'created',
-    badgeClass: 'bg-sky-500/10 border-sky-500/30 text-sky-400',
+    variant: 'pending',
+    iconName: 'Clock',
+    badgeClass: 'bg-amber-500/10 text-amber-400 border border-amber-500/35',
   },
   pola_submitted: {
     label: 'Polas enviadas',
     filterGroup: 'media',
-    badgeClass: 'bg-sky-500/10 border-sky-500/30 text-sky-400',
+    variant: 'pending',
+    iconName: 'Clock',
+    badgeClass: 'bg-amber-500/10 text-amber-400 border border-amber-500/35',
   },
-  status_changed: {
-    label: 'Status',
+  stand_by: {
+    label: 'Stand by',
     filterGroup: 'status',
-    badgeClass: 'bg-amber-500/15 border-amber-500/30 text-amber-400',
+    variant: 'pending',
+    iconName: 'Clock',
+    badgeClass: 'bg-amber-500/10 text-amber-400 border border-amber-500/35',
   },
-  updated: {
-    label: 'Editado',
-    filterGroup: 'updated',
-    badgeClass: 'bg-[#141417] border-[#27272A] text-[#A1A1AA]',
-  },
-  media_updated: {
-    label: 'Mídia',
-    filterGroup: 'media',
-    badgeClass: 'bg-[#141417] border-[#27272A] text-[#A1A1AA]',
-  },
+
+  // Reversible Media Trash (Soft Rose + dashed border)
   media_trashed: {
     label: 'Lixeira',
     filterGroup: 'media',
-    badgeClass: 'bg-amber-500/10 border-amber-500/30 text-amber-400',
+    variant: 'trash',
+    iconName: 'Trash2',
+    badgeClass:
+      'bg-rose-500/10 text-rose-300 border border-dashed border-rose-500/45',
+  },
+
+  // Permanent Deletion & 24h Talent Quarantine (Stronger Red + solid border)
+  deleted: {
+    label: 'Excluído',
+    filterGroup: 'deleted',
+    variant: 'danger',
+    iconName: 'AlertTriangle',
+    badgeClass: 'bg-red-500/15 text-red-400 border border-red-500/45',
+  },
+  talent_deleted: {
+    label: 'Excluído',
+    filterGroup: 'deleted',
+    variant: 'danger',
+    iconName: 'AlertTriangle',
+    badgeClass: 'bg-red-500/15 text-red-400 border border-red-500/45',
+  },
+  talent_purged: {
+    label: 'Excluído',
+    filterGroup: 'deleted',
+    variant: 'danger',
+    iconName: 'AlertTriangle',
+    badgeClass: 'bg-red-500/15 text-red-400 border border-red-500/45',
+  },
+  media_deleted_permanently: {
+    label: 'Exclusão permanente',
+    filterGroup: 'deleted',
+    variant: 'danger',
+    iconName: 'AlertTriangle',
+    badgeClass: 'bg-red-500/15 text-red-400 border border-red-500/45',
+  },
+  media_expired: {
+    label: 'Expirada',
+    filterGroup: 'deleted',
+    variant: 'danger',
+    iconName: 'AlertTriangle',
+    badgeClass: 'bg-red-500/15 text-red-400 border border-red-500/45',
+  },
+
+  // Status Transitions (Subtle Sky / Slate-Blue)
+  status_changed: {
+    label: 'Status',
+    filterGroup: 'status',
+    variant: 'status',
+    iconName: 'ArrowLeftRight',
+    badgeClass: 'bg-sky-500/10 text-sky-300 border border-sky-500/30',
+  },
+
+  // Positive / Recovery / Creation (Emerald)
+  restored: {
+    label: 'Restaurado',
+    filterGroup: 'status',
+    variant: 'positive',
+    iconName: 'RotateCcw',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+  },
+  talent_restored: {
+    label: 'Restaurado',
+    filterGroup: 'status',
+    variant: 'positive',
+    iconName: 'RotateCcw',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
   },
   media_restored: {
     label: 'Mídia restaurada',
     filterGroup: 'media',
-    badgeClass: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400',
+    variant: 'positive',
+    iconName: 'RotateCcw',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
   },
-  media_deleted_permanently: {
-    label: 'Mídia excluída',
-    filterGroup: 'deleted',
-    badgeClass: 'bg-red-500/10 border-red-500/30 text-red-400',
+  created: {
+    label: 'Novo',
+    filterGroup: 'created',
+    variant: 'positive',
+    iconName: 'Plus',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+  },
+  approved: {
+    label: 'Aprovado',
+    filterGroup: 'status',
+    variant: 'positive',
+    iconName: 'Check',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+  },
+
+  // Routine Edits & Default Fallback (Monochrome Zinc)
+  updated: {
+    label: 'Editado',
+    filterGroup: 'updated',
+    variant: 'neutral',
+    iconName: 'Pencil',
+    badgeClass: 'bg-zinc-800/70 text-zinc-300 border border-zinc-700',
+  },
+  talent_updated: {
+    label: 'Editado',
+    filterGroup: 'updated',
+    variant: 'neutral',
+    iconName: 'Pencil',
+    badgeClass: 'bg-zinc-800/70 text-zinc-300 border border-zinc-700',
+  },
+  media_updated: {
+    label: 'Mídia',
+    filterGroup: 'media',
+    variant: 'neutral',
+    iconName: 'Pencil',
+    badgeClass: 'bg-zinc-800/70 text-zinc-300 border border-zinc-700',
   },
 };
+
+export function getActivityActionMeta(action) {
+  return ACTIVITY_ACTION_META[action] || ACTIVITY_ACTION_META.updated;
+}
 
 export function resolveActorName(actorOverride = null) {
   if (typeof actorOverride === 'string' && actorOverride.trim()) {

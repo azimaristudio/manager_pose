@@ -43,10 +43,10 @@ import TalentPolasTab from './TalentPolasTab';
 import { POLA_SLOT_DEFS } from '../../services/talentUpdatesService';
 import SmartImage from '../ui/SmartImage';
 import {
-  ACTIVITY_ACTION_META,
   formatActivityDateTime,
   subscribeToTalentActivityLogs,
 } from '../../services/auditLogService';
+import ActivityActionBadge from '../dashboard/ActivityActionBadge';
 import { formatRemainingDeleteTime } from '../../services/talentsService';
 import { Skeleton } from '../ui/Skeleton';
 
@@ -952,9 +952,6 @@ export default function TalentOverviewModal({
             ) : talentLogs.length > 0 ? (
               <div className="space-y-2.5">
                 {talentLogs.map((log) => {
-                  const meta =
-                    ACTIVITY_ACTION_META[log.action] ||
-                    ACTIVITY_ACTION_META.updated;
                   const formattedWhen = formatActivityDateTime(log);
 
                   return (
@@ -963,11 +960,7 @@ export default function TalentOverviewModal({
                       className="bg-[#141417] border border-[#27272A] rounded-xl p-4 space-y-2"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span
-                          className={`px-2 py-0.5 rounded-full border text-[10px] font-medium ${meta.badgeClass}`}
-                        >
-                          {meta.label}
-                        </span>
+                        <ActivityActionBadge action={log.action} />
                         <span className="inline-flex items-center gap-1 text-[11px] text-[#71717A] tabular-nums">
                           <Clock className="w-3 h-3 shrink-0" />
                           <span>{formattedWhen}</span>
