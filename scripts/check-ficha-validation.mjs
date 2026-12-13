@@ -14,6 +14,21 @@ import {
   formatPixKeyByType,
   hasInviteNameMismatch,
 } from '../src/utils/fichaValidation.js';
+import {
+  COMPOSITE_LAYOUTS,
+  resolveCompositeLayout,
+} from '../src/constants/compositeLayouts.js';
+import {
+  buildCompositeSpecs,
+  formatBodyCm,
+  formatHeightFromCm,
+  formatShoeSize,
+  formatWeightFromKg,
+  translateCategoryToEnglish,
+  translateEyesToEnglish,
+  translateHairToEnglish,
+  translateLanguagesToEnglish,
+} from '../src/utils/compositeMeasurements.js';
 
 // normalizePhoneForComparison
 for (const v of [
@@ -143,5 +158,45 @@ assert.equal(hasInviteNameMismatch('Maria Clara Silva', 'Pedro Henrique Costa'),
 assert.equal(hasInviteNameMismatch('Ana de Souza', 'Pedro de Lima'), true);
 assert.equal(hasInviteNameMismatch('', 'Pedro Henrique'), false);
 assert.equal(hasInviteNameMismatch('Maria Clara', ''), false);
+
+// Composite layouts & English measurement conversions
+assert.deepEqual(
+  COMPOSITE_LAYOUTS.map((l) => l.totalSlots),
+  [5, 3, 4, 6, 5]
+);
+assert.equal(
+  resolveCompositeLayout('High Fashion Minimal (1 Capa + 4 Verso)').id,
+  'high_fashion_minimal'
+);
+assert.equal(formatHeightFromCm(178, 'imperial'), `5'10"`);
+assert.equal(formatHeightFromCm(178, 'both'), `5'10" (178 cm)`);
+assert.equal(formatBodyCm(89, 'imperial'), '35"');
+assert.equal(formatBodyCm(70, 'imperial'), '27.5"');
+assert.equal(formatBodyCm(96, 'imperial'), '38"');
+assert.equal(formatWeightFromKg(55, 'lbs'), '121 lbs');
+assert.equal(formatShoeSize('38', 'EU', false), 'EU 40');
+assert.equal(formatShoeSize('38 BR', 'US', false), 'US 8.5');
+assert.equal(formatShoeSize('40', 'US_EU', true), 'US 8.5 / EU 42');
+assert.equal(translateEyesToEnglish('Castanhos Escuros'), 'Dark Brown');
+assert.equal(translateHairToEnglish('Loiro'), 'Blonde');
+assert.equal(translateCategoryToEnglish('Influenciador / Digital'), 'Digital Creator');
+assert.equal(
+  translateLanguagesToEnglish('Português (Nativo), Inglês (Fluente)'),
+  'Portuguese, English'
+);
+
+const maleSpecs = buildCompositeSpecs(
+  {
+    personal: { gender: 'man' },
+    measurements: { height: '185', bust: '100', waist: '80', hips: '98', shoes: '42', weight: '78' },
+    attributes: { eyesLabel: 'Verdes', hairLabel: 'Preto' },
+  },
+  { preset: 'imperial', length: 'imperial', weight: 'lbs', shoes: 'US' }
+);
+const chestSpec = maleSpecs.allSpecs.find((s) => s.id === 'bust');
+assert.equal(chestSpec?.label, 'CHEST');
+assert.equal(chestSpec?.value, '39.5"');
+assert.equal(maleSpecs.allSpecs.find((s) => s.id === 'eyes')?.value, 'Green');
+assert.equal(maleSpecs.allSpecs.find((s) => s.id === 'hair')?.value, 'Black');
 
 console.log('fichaValidation checks passed');

@@ -1,4 +1,8 @@
 import { jsPDF } from 'jspdf';
+import {
+  buildSlotsForLayout,
+  resolveCompositeLayout,
+} from '../constants/compositeLayouts';
 
 export const EDITOR_FRAME_WIDTH = 280;
 
@@ -10,62 +14,48 @@ export const AGENCY_CONTACT = {
   formattedLine: '(81) 98679-3183  •  contato@evoramodels.com  •  @evora_models',
 };
 
-const LEFT_PRIMARY_IDS = ['altura', 'busto', 'cintura'];
-const RIGHT_PRIMARY_IDS = ['quadril', 'sapato', 'manequim'];
+const PRIORITY_SPEC_ORDER = [
+  'height',
+  'bust',
+  'waist',
+  'hips',
+  'weight',
+  'dress',
+  'shoes',
+  'eyes',
+  'hair',
+  'languages',
+  'category',
+];
 
 export function buildBackMeasurementColumns(selectedSpecs = []) {
   const valid = (selectedSpecs || []).filter(
     (item) => item && item.label && item.value
   );
 
-  const byId = new Map();
-  valid.forEach((item) => {
-    const key = String(item.id || '').toLowerCase();
-    if (key) byId.set(key, item);
+  const ordered = [...valid].sort((a, b) => {
+    const idxA = PRIORITY_SPEC_ORDER.indexOf(String(a.id || '').toLowerCase());
+    const idxB = PRIORITY_SPEC_ORDER.indexOf(String(b.id || '').toLowerCase());
+    const scoreA = idxA === -1 ? 99 : idxA;
+    const scoreB = idxB === -1 ? 99 : idxB;
+    return scoreA - scoreB;
   });
 
-  const usedIds = new Set();
-  const left = [];
-  const right = [];
-
-  LEFT_PRIMARY_IDS.forEach((id) => {
-    const match = byId.get(id);
-    if (match) {
-      left.push(match);
-      usedIds.add(id);
-    }
-  });
-
-  RIGHT_PRIMARY_IDS.forEach((id) => {
-    const match = byId.get(id);
-    if (match) {
-      right.push(match);
-      usedIds.add(id);
-    }
-  });
-
-  const extras = valid.filter(
-    (item) => !usedIds.has(String(item.id || '').toLowerCase())
-  );
-
-  extras.forEach((item) => {
-    if (left.length <= right.length) {
-      left.push(item);
-    } else {
-      right.push(item);
-    }
-  });
-
-  return { left, right };
+  const mid = Math.ceil(ordered.length / 2);
+  return {
+    left: ordered.slice(0, mid),
+    right: ordered.slice(mid),
+    ordered,
+  };
 }
 
-export function sanitizeFileName(name = 'Talento') {
+export function sanitizeFileName(name = 'Talent') {
   return (
-    String(name || 'Talento')
+    String(name || 'Talent')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '') || 'Talento'
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'Talent'
   );
 }
 
@@ -103,6 +93,51 @@ export async function loadImageForCanvas(url) {
   }
 }
 
+let cachedEvoraLogoPromise = null;
+
+export async function loadEvoraLogoImage() {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') {
+    return null;
+  }
+  if (cachedEvoraLogoPromise) return cachedEvoraLogoPromise;
+
+  cachedEvoraLogoPromise = (async () => {
+    try {
+      const res = await fetch('/evora_models.svg', { cache: 'force-cache' });
+      if (res.ok) {
+        const svgText = await res.text();
+        const blob = new Blob([svgText], {
+          type: 'image/svg+xml;charset=utf-8',
+        });
+        const objectUrl = URL.createObjectURL(blob);
+        try {
+          const img = await loadSingleImage(objectUrl, false);
+          return img;
+        } finally {
+          setTimeout(() => {
+            try {
+              URL.revokeObjectURL(objectUrl);
+            } catch {
+              // ignore
+            }
+          }, 5000);
+        }
+      }
+    } catch {
+      // fallback below
+    }
+
+    try {
+      return await loadSingleImage('/evora_models.svg', false);
+    } catch {
+      cachedEvoraLogoPromise = null;
+      return null;
+    }
+  })();
+
+  return cachedEvoraLogoPromise;
+}
+
 function drawRoundedRectPath(ctx, x, y, width, height, radius) {
   const r = Math.min(radius, width / 2, height / 2);
   ctx.beginPath();
@@ -116,74 +151,6 @@ function drawRoundedRectPath(ctx, x, y, width, height, radius) {
   ctx.lineTo(x, y + r);
   ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.closePath();
-}
-
-function drawSlotOnCanvas(ctx, slot, rect, loadedImg, brandTitle = 'ÉVORA') {
-  const { x, y, w, h, radius = 14 } = rect;
-
-  ctx.save();
-  drawRoundedRectPath(ctx, x, y, w, h, radius);
-  ctx.fillStyle = '#F4F4F5';
-  ctx.fill();
-  ctx.clip();
-
-  if (loadedImg && loadedImg.naturalWidth > 0 && loadedImg.naturalHeight > 0) {
-    const imgAspect = loadedImg.naturalWidth / loadedImg.naturalHeight;
-    const boxAspect = w / h;
-
-    let drawW;
-    let drawH;
-    if (imgAspect > boxAspect) {
-      drawH = h;
-      drawW = h * imgAspect;
-    } else {
-      drawW = w;
-      drawH = w / imgAspect;
-    }
-
-    const ratio = w / EDITOR_FRAME_WIDTH;
-    const tx = (slot?.offsetX || 0) * ratio;
-    const ty = (slot?.offsetY || 0) * ratio;
-    const sx = (slot?.zoom || 1) * (slot?.flipX ? -1 : 1);
-    const sy = (slot?.zoom || 1) * (slot?.flipY ? -1 : 1);
-    const rad = ((slot?.rotation || 0) * Math.PI) / 180;
-
-    ctx.save();
-    ctx.translate(x + w / 2 + tx, y + h / 2 + ty);
-    ctx.scale(sx, sy);
-    ctx.rotate(rad);
-    ctx.drawImage(loadedImg, -drawW / 2, -drawH / 2, drawW, drawH);
-    ctx.restore();
-  } else {
-    ctx.fillStyle = '#F4F4F5';
-    ctx.fillRect(x, y, w, h);
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#111111';
-    ctx.font = `600 ${Math.round(w * 0.06)}px "Cormorant Garamond", Georgia, "Times New Roman", serif`;
-    ctx.fillText(brandTitle.toUpperCase(), x + w / 2, y + h / 2 - 12);
-
-    ctx.fillStyle = '#71717A';
-    ctx.font = `500 ${Math.round(
-      w * 0.032
-    )}px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-    ctx.fillText(
-      (slot?.label || 'Sem foto').toUpperCase(),
-      x + w / 2,
-      y + h / 2 + 22
-    );
-  }
-
-  ctx.restore();
-
-  // Moldura clara sutil do slot
-  ctx.save();
-  drawRoundedRectPath(ctx, x, y, w, h, radius);
-  ctx.strokeStyle = '#E4E4E7';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.restore();
 }
 
 function drawSpacedText(ctx, text, centerX, y, letterSpacingPx) {
@@ -213,15 +180,130 @@ function fitTextToMaxWidth(ctx, text, maxWidth) {
   return `${trimmed.trimEnd()}…`;
 }
 
+function drawBrandHeader(
+  ctx,
+  logoImg,
+  width,
+  centerY,
+  { logoH = 104, fallbackBrand = 'ÉVORA MODELS' } = {}
+) {
+  if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
+    const aspect = logoImg.naturalWidth / logoImg.naturalHeight;
+    const drawH = logoH;
+    const drawW = drawH * aspect;
+    ctx.drawImage(
+      logoImg,
+      (width - drawW) / 2,
+      centerY - drawH / 2,
+      drawW,
+      drawH
+    );
+    return;
+  }
+
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#111111';
+  ctx.font =
+    '600 38px "Cormorant Garamond", Georgia, "Times New Roman", serif';
+  drawSpacedText(ctx, fallbackBrand, width / 2, centerY, 9);
+  ctx.restore();
+}
+
+function drawSlotOnCanvas(
+  ctx,
+  slot,
+  rect,
+  loadedImg,
+  brandTitle = 'ÉVORA',
+  options = {}
+) {
+  const {
+    x,
+    y,
+    w,
+    h,
+    radius = 10,
+    borderColor = '#E4E4E7',
+    borderWidth = 1.5,
+  } = { ...rect, ...options };
+
+  ctx.save();
+  drawRoundedRectPath(ctx, x, y, w, h, radius);
+  ctx.fillStyle = '#F4F4F5';
+  ctx.fill();
+  ctx.clip();
+
+  if (loadedImg && loadedImg.naturalWidth > 0 && loadedImg.naturalHeight > 0) {
+    const imgAspect = loadedImg.naturalWidth / loadedImg.naturalHeight;
+    const boxAspect = w / h;
+
+    let drawW;
+    let drawH;
+    if (imgAspect > boxAspect) {
+      drawH = h;
+      drawW = h * imgAspect;
+    } else {
+      drawW = w;
+      drawH = w / imgAspect;
+    }
+
+    const baseEditorW = slot?.editorWidth || EDITOR_FRAME_WIDTH;
+    const ratio = w / baseEditorW;
+    const tx = (slot?.offsetX || 0) * ratio;
+    const ty = (slot?.offsetY || 0) * ratio;
+    const sx = (slot?.zoom || 1) * (slot?.flipX ? -1 : 1);
+    const sy = (slot?.zoom || 1) * (slot?.flipY ? -1 : 1);
+    const rad = ((slot?.rotation || 0) * Math.PI) / 180;
+
+    ctx.save();
+    ctx.translate(x + w / 2 + tx, y + h / 2 + ty);
+    ctx.scale(sx, sy);
+    ctx.rotate(rad);
+    ctx.drawImage(loadedImg, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#F4F4F5';
+    ctx.fillRect(x, y, w, h);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#111111';
+    const titleSize = Math.max(16, Math.round(Math.min(w, h) * 0.06));
+    ctx.font = `600 ${titleSize}px "Cormorant Garamond", Georgia, "Times New Roman", serif`;
+    ctx.fillText(brandTitle.toUpperCase(), x + w / 2, y + h / 2 - 12);
+
+    ctx.fillStyle = '#71717A';
+    const subSize = Math.max(11, Math.round(Math.min(w, h) * 0.032));
+    ctx.font = `500 ${subSize}px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.fillText(
+      String(slot?.englishLabel || 'PHOTO').toUpperCase(),
+      x + w / 2,
+      y + h / 2 + 18
+    );
+  }
+
+  ctx.restore();
+
+  ctx.save();
+  drawRoundedRectPath(ctx, x, y, w, h, radius);
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = borderWidth;
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawFrontPage(
   ctx,
   {
     offsetX = 0,
     width = 1200,
     height = 1680,
+    layout,
     slot,
     loadedImg,
-    talentName = 'Talento',
+    logoImg = null,
+    talentName = 'Talent',
     officeName = 'ÉVORA',
     officeSubtitle = 'MODELS',
     showAgencyContact = true,
@@ -230,7 +312,6 @@ function drawFrontPage(
   ctx.save();
   ctx.translate(offsetX, 0);
 
-  // Fundo branco puro para impressão e visualização limpa
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, width, height);
 
@@ -239,34 +320,208 @@ function drawFrontPage(
   ctx.lineWidth = 1.5;
   ctx.strokeRect(32, 32, width - 64, height - 64);
 
-  // Cabeçalho centralizado: ÉVORA MODELS
   const agencyTitle = `${String(officeName || 'ÉVORA').toUpperCase()} ${String(
     officeSubtitle || 'MODELS'
   ).toUpperCase()}`.trim();
 
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#111111';
-  ctx.font =
-    '600 40px "Cormorant Garamond", Georgia, "Times New Roman", serif';
-  drawSpacedText(ctx, agencyTitle, width / 2, 104, 10);
+  // Logo SVG centralizado no topo
+  drawBrandHeader(ctx, logoImg, width, 96, {
+    logoH: 102,
+    fallbackBrand: agencyTitle,
+  });
 
-  // Foto de Capa 3:4 centralizada (termina em y = 1264, deixando 416px livres no rodapé)
-  const photoW = 822;
-  const photoH = 1096;
+  if (layout.id === 'high_fashion_minimal') {
+    const photoW = 1000;
+    const photoH = 1200;
+    const photoX = (width - photoW) / 2;
+    const photoY = 162;
+
+    drawSlotOnCanvas(
+      ctx,
+      slot,
+      { x: photoX, y: photoY, w: photoW, h: photoH, radius: 4 },
+      loadedImg,
+      officeName
+    );
+
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#111111';
+    ctx.font =
+      '500 44px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    drawSpacedText(
+      ctx,
+      String(talentName || '').toUpperCase(),
+      width / 2,
+      1444,
+      8
+    );
+
+    if (showAgencyContact) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#52525B';
+      ctx.font =
+        '500 21px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(AGENCY_CONTACT.formattedLine, width / 2, 1520);
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  if (layout.id === 'editorial_asymmetric') {
+    const photoW = 880;
+    const photoH = 1120;
+    const photoX = (width - photoW) / 2;
+    const photoY = 164;
+
+    drawSlotOnCanvas(
+      ctx,
+      slot,
+      { x: photoX, y: photoY, w: photoW, h: photoH, radius: 6 },
+      loadedImg,
+      officeName
+    );
+
+    // Tipografia alinhada à esquerda
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#111111';
+    ctx.font =
+      '600 56px "Cormorant Garamond", Georgia, "Times New Roman", serif';
+    const fittedName = fitTextToMaxWidth(ctx, talentName, photoW - 20);
+    ctx.fillText(fittedName, photoX, 1368);
+
+    if (showAgencyContact) {
+      ctx.strokeStyle = '#E4E4E7';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(photoX, 1418);
+      ctx.lineTo(photoX + photoW, 1418);
+      ctx.stroke();
+
+      ctx.fillStyle = '#52525B';
+      ctx.font =
+        '500 22px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(AGENCY_CONTACT.formattedLine, photoX, 1468);
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  if (layout.id === 'commercial_grid') {
+    const photoW = 860;
+    const photoH = 1090;
+    const photoX = (width - photoW) / 2;
+    const photoY = 164;
+
+    drawSlotOnCanvas(
+      ctx,
+      slot,
+      { x: photoX, y: photoY, w: photoW, h: photoH, radius: 14 },
+      loadedImg,
+      officeName
+    );
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#111111';
+    ctx.font =
+      '700 46px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    const fittedName = fitTextToMaxWidth(ctx, talentName, width - 160);
+    ctx.fillText(fittedName, width / 2, 1336);
+
+    if (showAgencyContact) {
+      ctx.strokeStyle = '#E4E4E7';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(width / 2 - 90, 1384);
+      ctx.lineTo(width / 2 + 90, 1384);
+      ctx.stroke();
+
+      ctx.fillStyle = '#52525B';
+      ctx.font =
+        '500 23px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(AGENCY_CONTACT.phone, width / 2, 1432);
+      ctx.fillText(
+        `${AGENCY_CONTACT.email}  •  ${AGENCY_CONTACT.instagram}`,
+        width / 2,
+        1474
+      );
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  if (layout.id === 'digitals_polaroid') {
+    // Moldura polaroid sutil
+    const matW = 840;
+    const matH = 1110;
+    const matX = (width - matW) / 2;
+    const matY = 162;
+
+    ctx.save();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#D4D4D8';
+    ctx.lineWidth = 2;
+    drawRoundedRectPath(ctx, matX, matY, matW, matH, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    const photoW = 776;
+    const photoH = 980;
+    const photoX = matX + 32;
+    const photoY = matY + 32;
+
+    drawSlotOnCanvas(
+      ctx,
+      slot,
+      { x: photoX, y: photoY, w: photoW, h: photoH, radius: 4 },
+      loadedImg,
+      officeName
+    );
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#71717A';
+    ctx.font =
+      '600 18px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    drawSpacedText(ctx, 'DIGITALS', width / 2, matY + matH - 48, 6);
+
+    ctx.fillStyle = '#111111';
+    ctx.font =
+      '600 50px "Cormorant Garamond", Georgia, "Times New Roman", serif';
+    const fittedName = fitTextToMaxWidth(ctx, talentName, width - 160);
+    ctx.fillText(fittedName, width / 2, 1346);
+
+    if (showAgencyContact) {
+      ctx.fillStyle = '#52525B';
+      ctx.font =
+        '500 22px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(AGENCY_CONTACT.formattedLine, width / 2, 1418);
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  // editorial_classic (padrão clássico)
+  const photoW = 792;
+  const photoH = 1056;
   const photoX = (width - photoW) / 2;
   const photoY = 168;
 
   drawSlotOnCanvas(
     ctx,
     slot,
-    { x: photoX, y: photoY, w: photoW, h: photoH, radius: 14 },
+    { x: photoX, y: photoY, w: photoW, h: photoH, radius: 12 },
     loadedImg,
     officeName
   );
 
-  // Rodapé empilhado dinamicamente com espaçamento generoso (zero sobreposição)
-  let cursorY = 1344;
-
+  let cursorY = 1326;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#111111';
@@ -304,56 +559,387 @@ function drawFrontPage(
   ctx.restore();
 }
 
+function drawTwoColumnStatsFooter(
+  ctx,
+  selectedSpecs,
+  { leftX, rightX, colW, startY, maxBottomY }
+) {
+  const { left, right } = buildBackMeasurementColumns(selectedSpecs);
+  const rowCount = Math.max(left.length, right.length);
+  if (rowCount === 0) return;
+
+  const availableFooterH = Math.max(80, maxBottomY - startY);
+  const fontSize = rowCount <= 3 ? 23 : rowCount <= 5 ? 20 : 18;
+  const lineHeight = Math.min(
+    Math.round(fontSize * 1.85),
+    Math.max(Math.round(fontSize * 1.55), Math.floor(availableFooterH / rowCount))
+  );
+  const maxItemW = colW - 16;
+
+  const labelFont = `500 ${fontSize}px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  const valueFont = `600 ${fontSize}px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+
+  const drawRow = (item, x, y) => {
+    if (!item) return;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+
+    const labelText = `${item.label} `;
+    ctx.font = labelFont;
+    ctx.fillStyle = '#52525B';
+    const labelWidth = ctx.measureText(labelText).width;
+    ctx.fillText(labelText, x, y);
+
+    ctx.font = valueFont;
+    ctx.fillStyle = '#111111';
+    const remainingW = Math.max(60, maxItemW - labelWidth);
+    ctx.fillText(fitTextToMaxWidth(ctx, item.value, remainingW), x + labelWidth, y);
+  };
+
+  for (let r = 0; r < rowCount; r += 1) {
+    const y = startY + r * lineHeight;
+    if (y > maxBottomY) break;
+    drawRow(left[r], leftX, y);
+    drawRow(right[r], rightX, y);
+  }
+}
+
+function drawInlineCenteredStatsFooter(
+  ctx,
+  selectedSpecs,
+  { width, startY, maxWidth }
+) {
+  const { ordered } = buildBackMeasurementColumns(selectedSpecs);
+  if (ordered.length === 0) return;
+
+  const chunks = [];
+  const perRow = ordered.length <= 6 ? 3 : 4;
+  for (let i = 0; i < ordered.length; i += perRow) {
+    chunks.push(ordered.slice(i, i + perRow));
+  }
+
+  ctx.textBaseline = 'middle';
+  const fontSize = chunks.length > 2 ? 19 : 21;
+  const rowGap = 38;
+
+  chunks.forEach((rowItems, rowIdx) => {
+    const lineText = rowItems
+      .map((item) => `${item.label} ${item.value}`)
+      .join('   •   ');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#111111';
+    ctx.font = `500 ${fontSize}px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.fillText(
+      fitTextToMaxWidth(ctx, lineText, maxWidth),
+      width / 2,
+      startY + rowIdx * rowGap
+    );
+  });
+}
+
 function drawBackPage(
   ctx,
   {
     offsetX = 0,
     width = 1200,
     height = 1680,
+    layout,
     backSlots = [],
     loadedImages = [],
+    logoImg = null,
     selectedSpecs = [],
     officeName = 'ÉVORA',
+    officeSubtitle = 'MODELS',
+    showDigitalCaptions = true,
   }
 ) {
   ctx.save();
   ctx.translate(offsetX, 0);
 
-  // Fundo branco puro para impressão e visualização limpa
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, width, height);
 
-  // Borda interna sutil
   ctx.strokeStyle = '#E4E4E7';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(32, 32, width - 64, height - 64);
 
-  // Grid 2x2 de Verso (3:4 por foto), termina em y = 1268 deixando 412px de rodapé dedicado
-  const gap = 28;
-  const cellW = 432;
-  const cellH = 576; // 3:4 exato
-  const gridTotalW = cellW * 2 + gap;
-  const gridLeft = (width - gridTotalW) / 2; // 154
-  const gridTop = 88;
-  const gridBottom = gridTop + cellH * 2 + gap; // 1268
+  const agencyTitle = `${String(officeName || 'ÉVORA').toUpperCase()} ${String(
+    officeSubtitle || 'MODELS'
+  ).toUpperCase()}`.trim();
 
-  for (let i = 0; i < 4; i++) {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    const cellX = gridLeft + col * (cellW + gap);
-    const cellY = gridTop + row * (cellH + gap);
+  // Logo SVG centralizado também no topo do Verso
+  drawBrandHeader(ctx, logoImg, width, 92, {
+    logoH: 96,
+    fallbackBrand: agencyTitle,
+  });
 
+  const gridTop = 162;
+
+  if (layout.id === 'high_fashion_minimal') {
+    const gap = 36;
+    const marginX = 110;
+    const totalW = width - marginX * 2;
+    const cellW = (totalW - gap) / 2;
+    const cellH = 1140;
+
+    for (let i = 0; i < 2; i += 1) {
+      drawSlotOnCanvas(
+        ctx,
+        backSlots[i] || { englishLabel: `EDITORIAL ${i + 1}` },
+        { x: marginX + i * (cellW + gap), y: gridTop, w: cellW, h: cellH, radius: 4 },
+        loadedImages[i] || null,
+        officeName
+      );
+    }
+
+    const dividerY = gridTop + cellH + 46;
+    ctx.strokeStyle = '#E4E4E7';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(marginX, dividerY);
+    ctx.lineTo(marginX + totalW, dividerY);
+    ctx.stroke();
+
+    drawInlineCenteredStatsFooter(ctx, selectedSpecs, {
+      width,
+      startY: dividerY + 56,
+      maxWidth: totalW,
+    });
+
+    ctx.restore();
+    return;
+  }
+
+  if (layout.id === 'editorial_asymmetric') {
+    const gap = 26;
+    const marginX = 96;
+    const totalW = width - marginX * 2;
+    const gridH = 1136;
+    const leftW = Math.round((totalW - gap) * 0.55);
+    const rightW = totalW - gap - leftW;
+    const rightCellH = (gridH - gap) / 2;
+
+    // Hero esquerda inteira
     drawSlotOnCanvas(
       ctx,
-      backSlots[i] || { label: `Verso ${i + 1}` },
-      { x: cellX, y: cellY, w: cellW, h: cellH, radius: 12 },
+      backSlots[0] || { englishLabel: 'FULL LENGTH' },
+      { x: marginX, y: gridTop, w: leftW, h: gridH, radius: 6 },
+      loadedImages[0] || null,
+      officeName
+    );
+
+    // 2 empilhadas à direita
+    const rightX = marginX + leftW + gap;
+    drawSlotOnCanvas(
+      ctx,
+      backSlots[1] || { englishLabel: 'PORTRAIT I' },
+      { x: rightX, y: gridTop, w: rightW, h: rightCellH, radius: 6 },
+      loadedImages[1] || null,
+      officeName
+    );
+    drawSlotOnCanvas(
+      ctx,
+      backSlots[2] || { englishLabel: 'PORTRAIT II' },
+      { x: rightX, y: gridTop + rightCellH + gap, w: rightW, h: rightCellH, radius: 6 },
+      loadedImages[2] || null,
+      officeName
+    );
+
+    const dividerY = gridTop + gridH + 44;
+    ctx.strokeStyle = '#E4E4E7';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(marginX, dividerY);
+    ctx.lineTo(marginX + totalW, dividerY);
+    ctx.stroke();
+
+    const colGap = 48;
+    const colW = (totalW - colGap) / 2;
+    drawTwoColumnStatsFooter(ctx, selectedSpecs, {
+      leftX: marginX,
+      rightX: marginX + colW + colGap,
+      colW,
+      startY: dividerY + 48,
+      maxBottomY: height - 56,
+    });
+
+    ctx.restore();
+    return;
+  }
+
+  if (layout.id === 'commercial_grid') {
+    const gap = 22;
+    const marginX = 110;
+    const totalW = width - marginX * 2;
+    const heroH = 310;
+
+    // Banner horizontal no topo
+    drawSlotOnCanvas(
+      ctx,
+      backSlots[0] || { englishLabel: 'LIFESTYLE' },
+      { x: marginX, y: gridTop, w: totalW, h: heroH, radius: 10 },
+      loadedImages[0] || null,
+      officeName
+    );
+
+    // Grade 2x2 abaixo
+    const cellW = (totalW - gap) / 2;
+    const cellH = 398;
+    const subTop = gridTop + heroH + gap;
+
+    for (let i = 0; i < 4; i += 1) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      drawSlotOnCanvas(
+        ctx,
+        backSlots[i + 1] || { englishLabel: `LOOK ${i + 1}` },
+        {
+          x: marginX + col * (cellW + gap),
+          y: subTop + row * (cellH + gap),
+          w: cellW,
+          h: cellH,
+          radius: 10,
+        },
+        loadedImages[i + 1] || null,
+        officeName
+      );
+    }
+
+    const gridBottom = subTop + cellH * 2 + gap;
+    const dividerY = gridBottom + 36;
+    ctx.strokeStyle = '#E4E4E7';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(marginX, dividerY);
+    ctx.lineTo(marginX + totalW, dividerY);
+    ctx.stroke();
+
+    const colGap = 48;
+    const colW = (totalW - colGap) / 2;
+    drawTwoColumnStatsFooter(ctx, selectedSpecs, {
+      leftX: marginX + 12,
+      rightX: marginX + colW + colGap + 12,
+      colW,
+      startY: dividerY + 44,
+      maxBottomY: height - 54,
+    });
+
+    ctx.restore();
+    return;
+  }
+
+  if (layout.id === 'digitals_polaroid') {
+    const gap = 28;
+    const cellW = 420;
+    const frameH = 548;
+    const photoH = showDigitalCaptions ? 496 : 520;
+    const gridTotalW = cellW * 2 + gap;
+    const gridLeft = (width - gridTotalW) / 2;
+    const defaultCaptions = ['FRONT', 'PROFILE', '3/4 VIEW', 'FULL BODY'];
+
+    for (let i = 0; i < 4; i += 1) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const cellX = gridLeft + col * (cellW + gap);
+      const cellY = gridTop + row * (frameH + gap);
+
+      // Moldura branca polaroid
+      ctx.save();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#D4D4D8';
+      ctx.lineWidth = 1.5;
+      drawRoundedRectPath(ctx, cellX, cellY, cellW, frameH, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      const pad = 14;
+      drawSlotOnCanvas(
+        ctx,
+        backSlots[i] || { englishLabel: defaultCaptions[i] },
+        {
+          x: cellX + pad,
+          y: cellY + pad,
+          w: cellW - pad * 2,
+          h: photoH - pad,
+          radius: 3,
+        },
+        loadedImages[i] || null,
+        officeName
+      );
+
+      if (showDigitalCaptions) {
+        const cap =
+          backSlots[i]?.caption ||
+          backSlots[i]?.englishLabel ||
+          defaultCaptions[i];
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#3F3F46';
+        ctx.font =
+          '600 16px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        drawSpacedText(
+          ctx,
+          String(cap).toUpperCase(),
+          cellX + cellW / 2,
+          cellY + frameH - 22,
+          3.5
+        );
+        ctx.restore();
+      }
+    }
+
+    const gridBottom = gridTop + frameH * 2 + gap;
+    const dividerY = gridBottom + 36;
+    ctx.strokeStyle = '#E4E4E7';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(gridLeft, dividerY);
+    ctx.lineTo(gridLeft + gridTotalW, dividerY);
+    ctx.stroke();
+
+    const colGap = 48;
+    const colW = (gridTotalW - colGap) / 2;
+    drawTwoColumnStatsFooter(ctx, selectedSpecs, {
+      leftX: gridLeft + 16,
+      rightX: gridLeft + colW + colGap + 16,
+      colW,
+      startY: dividerY + 44,
+      maxBottomY: height - 54,
+    });
+
+    ctx.restore();
+    return;
+  }
+
+  // editorial_classic (2x2 simétrico)
+  const gap = 28;
+  const cellW = 414;
+  const cellH = 552; // 3:4
+  const gridTotalW = cellW * 2 + gap;
+  const gridLeft = (width - gridTotalW) / 2;
+  const gridBottom = gridTop + cellH * 2 + gap;
+
+  for (let i = 0; i < 4; i += 1) {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    drawSlotOnCanvas(
+      ctx,
+      backSlots[i] || { englishLabel: `LOOK ${i + 1}` },
+      {
+        x: gridLeft + col * (cellW + gap),
+        y: gridTop + row * (cellH + gap),
+        w: cellW,
+        h: cellH,
+        radius: 10,
+      },
       loadedImages[i] || null,
       officeName
     );
   }
 
-  // Divisor sutil acima das medidas
-  const dividerY = gridBottom + 44; // 1312
+  const dividerY = gridBottom + 38;
   ctx.strokeStyle = '#E4E4E7';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -361,89 +947,45 @@ function drawBackPage(
   ctx.lineTo(gridLeft + gridTotalW, dividerY);
   ctx.stroke();
 
-  // Rodapé de medidas em 2 colunas com posicionamento dinâmico em Y (zero sobreposição e sem contatos repetidos)
-  const { left, right } = buildBackMeasurementColumns(selectedSpecs);
-  const rowCount = Math.max(left.length, right.length);
-
-  if (rowCount > 0) {
-    const availableFooterH = height - 64 - (dividerY + 34);
-    const fontSize = rowCount <= 3 ? 25 : rowCount <= 5 ? 22 : 19;
-    const lineHeight = Math.min(
-      Math.round(fontSize * 1.85),
-      Math.max(Math.round(fontSize * 1.6), Math.floor(availableFooterH / rowCount))
-    );
-
-    const colGap = 56;
-    const colW = (gridTotalW - colGap) / 2;
-    const leftX = gridLeft + 24;
-    const rightX = gridLeft + colW + colGap + 24;
-    const maxItemW = colW - 32;
-    const startY = dividerY + 56;
-
-    const labelFont = `500 ${fontSize}px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-    const valueFont = `600 ${fontSize}px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-
-    const drawMeasurementRow = (item, x, y) => {
-      if (!item) return;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-
-      const labelText = `${item.label}: `;
-      ctx.font = labelFont;
-      ctx.fillStyle = '#52525B';
-      const labelWidth = ctx.measureText(labelText).width;
-      ctx.fillText(labelText, x, y);
-
-      ctx.font = valueFont;
-      ctx.fillStyle = '#111111';
-      const remainingW = Math.max(60, maxItemW - labelWidth);
-      const fittedValue = fitTextToMaxWidth(ctx, item.value, remainingW);
-      ctx.fillText(fittedValue, x + labelWidth, y);
-    };
-
-    for (let r = 0; r < rowCount; r++) {
-      const y = startY + r * lineHeight;
-      if (y > height - 48) break;
-      drawMeasurementRow(left[r], leftX, y);
-      drawMeasurementRow(right[r], rightX, y);
-    }
-  }
+  const colGap = 52;
+  const colW = (gridTotalW - colGap) / 2;
+  drawTwoColumnStatsFooter(ctx, selectedSpecs, {
+    leftX: gridLeft + 20,
+    rightX: gridLeft + colW + colGap + 20,
+    colW,
+    startY: dividerY + 46,
+    maxBottomY: height - 54,
+  });
 
   ctx.restore();
 }
 
 export async function renderCompositeToCanvas({
   mode = 'spread',
+  layoutId = 'editorial_classic',
   slots = [],
-  talentName = 'Talento',
-  category = 'Modelo',
+  talentName = 'Talent',
   officeName = 'ÉVORA',
   officeSubtitle = 'MODELS',
   selectedSpecs = [],
   showAgencyContact = true,
+  showDigitalCaptions = true,
 }) {
   try {
     if (typeof document !== 'undefined' && document.fonts?.ready) {
       await document.fonts.ready;
     }
   } catch {
-    // prossegue com fallback do sistema caso font API falhe
+    // proceed with system fonts
   }
 
-  const paddedSlots = Array.from({ length: 5 }, (_, idx) => {
-    return (
-      slots[idx] || {
-        id: `slot-${idx}`,
-        index: idx,
-        label: idx === 0 ? 'Capa' : `Verso ${idx}`,
-        imageUrl: null,
-      }
-    );
-  });
+  const layout = resolveCompositeLayout(layoutId);
+  const normalizedSlots = buildSlotsForLayout(layout, slots);
 
-  const loadedImages = await Promise.all(
-    paddedSlots.map((slot) => loadImageForCanvas(slot?.imageUrl))
-  );
+  const [logoImg, loadedImages] = await Promise.all([
+    loadEvoraLogoImage(),
+    Promise.all(normalizedSlots.map((slot) => loadImageForCanvas(slot?.imageUrl))),
+  ]);
 
   const pageWidth = 1200;
   const pageHeight = 1680;
@@ -457,10 +999,11 @@ export async function renderCompositeToCanvas({
       offsetX: 0,
       width: pageWidth,
       height: pageHeight,
-      slot: paddedSlots[0],
+      layout,
+      slot: normalizedSlots[0],
       loadedImg: loadedImages[0],
+      logoImg,
       talentName,
-      category,
       officeName,
       officeSubtitle,
       showAgencyContact,
@@ -477,12 +1020,14 @@ export async function renderCompositeToCanvas({
       offsetX: 0,
       width: pageWidth,
       height: pageHeight,
-      backSlots: paddedSlots.slice(1, 5),
-      loadedImages: loadedImages.slice(1, 5),
+      layout,
+      backSlots: normalizedSlots.slice(1),
+      loadedImages: loadedImages.slice(1),
+      logoImg,
       selectedSpecs,
-      talentName,
       officeName,
       officeSubtitle,
+      showDigitalCaptions,
     });
     return canvas;
   }
@@ -502,16 +1047,16 @@ export async function renderCompositeToCanvas({
     offsetX: 0,
     width: pageWidth,
     height: pageHeight,
-    slot: paddedSlots[0],
+    layout,
+    slot: normalizedSlots[0],
     loadedImg: loadedImages[0],
+    logoImg,
     talentName,
-    category,
     officeName,
     officeSubtitle,
     showAgencyContact,
   });
 
-  // Linha divisória central discreta entre Frente e Verso
   ctx.strokeStyle = '#E4E4E7';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -523,12 +1068,14 @@ export async function renderCompositeToCanvas({
     offsetX: pageWidth + gutter,
     width: pageWidth,
     height: pageHeight,
-    backSlots: paddedSlots.slice(1, 5),
-    loadedImages: loadedImages.slice(1, 5),
+    layout,
+    backSlots: normalizedSlots.slice(1),
+    loadedImages: loadedImages.slice(1),
+    logoImg,
     selectedSpecs,
-    talentName,
     officeName,
     officeSubtitle,
+    showDigitalCaptions,
   });
 
   return canvas;
@@ -581,7 +1128,16 @@ export async function downloadCompositeSpreadPng(options) {
   const safeName = sanitizeFileName(options.talentName);
   const canvas = await renderCompositeToCanvas({ ...options, mode: 'spread' });
   const blob = await canvasToBlob(canvas, 'image/png', 0.96);
-  const filename = `Composite_${safeName}_EvoraModels.png`;
+  const filename = `${safeName}-CompCard.png`;
+  triggerBlobDownload(blob, filename);
+  return filename;
+}
+
+export async function downloadCompositeSpreadJpg(options) {
+  const safeName = sanitizeFileName(options.talentName);
+  const canvas = await renderCompositeToCanvas({ ...options, mode: 'spread' });
+  const blob = await canvasToBlob(canvas, 'image/jpeg', 0.9);
+  const filename = `${safeName}-CompCard.jpg`;
   triggerBlobDownload(blob, filename);
   return filename;
 }
@@ -598,8 +1154,8 @@ export async function downloadCompositeFrontAndBackPngs(options) {
     canvasToBlob(backCanvas, 'image/png', 0.96),
   ]);
 
-  const frontName = `Composite_${safeName}_Frente_EvoraModels.png`;
-  const backName = `Composite_${safeName}_Verso_EvoraModels.png`;
+  const frontName = `${safeName}-CompCard-Front.png`;
+  const backName = `${safeName}-CompCard-Back.png`;
 
   triggerBlobDownload(frontBlob, frontName);
   setTimeout(() => {
@@ -619,7 +1175,8 @@ export async function downloadCompositePdf(options) {
   const frontDataUrl = frontCanvas.toDataURL('image/jpeg', 0.95);
   const backDataUrl = backCanvas.toDataURL('image/jpeg', 0.95);
 
-  const pageWidthMm = 150;
+  // A5 portrait (148mm x 210mm)
+  const pageWidthMm = 148;
   const pageHeightMm = 210;
 
   const pdf = new jsPDF({
@@ -633,12 +1190,192 @@ export async function downloadCompositePdf(options) {
   pdf.addPage([pageWidthMm, pageHeightMm], 'portrait');
   pdf.addImage(backDataUrl, 'JPEG', 0, 0, pageWidthMm, pageHeightMm);
 
-  const filename = `Composite_${safeName}_EvoraModels.pdf`;
+  const filename = `${safeName}-CompCard.pdf`;
   pdf.save(filename);
   return filename;
 }
 
-export function exportLayoutPresetJson(presetData, talentName = 'Talento') {
+/**
+ * Fetches a saved composite URL (Cloudflare R2 / Cloudinary) via CORS-safe Blob
+ * and draws it onto a white-backed canvas for lossless PNG/JPG/PDF conversion.
+ */
+async function fetchRemoteImageToCanvas(url) {
+  if (!url) throw new Error('URL do composite indisponível.');
+
+  let loadedImg = null;
+  let objectUrlToRevoke = null;
+
+  try {
+    const res = await fetch(url, { mode: 'cors' });
+    if (res.ok) {
+      const blob = await res.blob();
+      objectUrlToRevoke = URL.createObjectURL(blob);
+      loadedImg = await loadSingleImage(objectUrlToRevoke, false);
+    }
+  } catch {
+    loadedImg = null;
+  }
+
+  if (!loadedImg) {
+    loadedImg = await loadImageForCanvas(url);
+  }
+
+  if (!loadedImg || loadedImg.naturalWidth <= 0) {
+    if (objectUrlToRevoke) {
+      try {
+        URL.revokeObjectURL(objectUrlToRevoke);
+      } catch {
+        // ignore
+      }
+    }
+    throw new Error(
+      'Não foi possível baixar a imagem do composite. Verifique a conexão ou CORS.'
+    );
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = loadedImg.naturalWidth;
+  canvas.height = loadedImg.naturalHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(loadedImg, 0, 0);
+
+  if (objectUrlToRevoke) {
+    try {
+      URL.revokeObjectURL(objectUrlToRevoke);
+    } catch {
+      // ignore
+    }
+  }
+
+  return canvas;
+}
+
+function addCanvasAspectFitToPdfPage(pdf, canvas, pageW, pageH) {
+  const imgData = canvas.toDataURL('image/jpeg', 0.94);
+  const imgRatio = canvas.width / canvas.height;
+  const pageRatio = pageW / pageH;
+
+  let drawW = pageW;
+  let drawH = pageH;
+  if (imgRatio > pageRatio) {
+    drawH = pageW / imgRatio;
+  } else {
+    drawW = pageH * imgRatio;
+  }
+
+  const offsetX = (pageW - drawW) / 2;
+  const offsetY = (pageH - drawH) / 2;
+  pdf.setFillColor(255, 255, 255);
+  pdf.rect(0, 0, pageW, pageH, 'F');
+  pdf.addImage(imgData, 'JPEG', offsetX, offsetY, drawW, drawH);
+}
+
+export async function exportSavedCompositePdf(compoItem, talentName = 'Talent') {
+  const safeName = sanitizeFileName(talentName);
+  const filename = `${safeName}-CompCard.pdf`;
+
+  if (compoItem?.frontUrl && compoItem?.backUrl) {
+    const [frontCanvas, backCanvas] = await Promise.all([
+      fetchRemoteImageToCanvas(compoItem.frontUrl),
+      fetchRemoteImageToCanvas(compoItem.backUrl),
+    ]);
+
+    const pageW = 148;
+    const pageH = 210;
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: [pageW, pageH],
+      compress: true,
+    });
+    addCanvasAspectFitToPdfPage(pdf, frontCanvas, pageW, pageH);
+    pdf.addPage([pageW, pageH], 'portrait');
+    addCanvasAspectFitToPdfPage(pdf, backCanvas, pageW, pageH);
+    pdf.save(filename);
+    return filename;
+  }
+
+  const targetUrl = compoItem?.url || compoItem?.frontUrl || compoItem?.backUrl;
+  const canvas = await fetchRemoteImageToCanvas(targetUrl);
+  const isLandscape = canvas.width > canvas.height;
+  const pageW = isLandscape ? 210 : 148;
+  const pageH = isLandscape ? 148 : 210;
+
+  const pdf = new jsPDF({
+    orientation: isLandscape ? 'landscape' : 'portrait',
+    unit: 'mm',
+    format: [pageW, pageH],
+    compress: true,
+  });
+  addCanvasAspectFitToPdfPage(pdf, canvas, pageW, pageH);
+  pdf.save(filename);
+  return filename;
+}
+
+export async function exportSavedCompositePng(
+  compoItem,
+  talentName = 'Talent',
+  variant = 'spread'
+) {
+  const safeName = sanitizeFileName(talentName);
+
+  if (variant === 'split' && compoItem?.frontUrl && compoItem?.backUrl) {
+    const [frontCanvas, backCanvas] = await Promise.all([
+      fetchRemoteImageToCanvas(compoItem.frontUrl),
+      fetchRemoteImageToCanvas(compoItem.backUrl),
+    ]);
+    const [frontBlob, backBlob] = await Promise.all([
+      canvasToBlob(frontCanvas, 'image/png', 0.96),
+      canvasToBlob(backCanvas, 'image/png', 0.96),
+    ]);
+    const frontName = `${safeName}-CompCard-Front.png`;
+    const backName = `${safeName}-CompCard-Back.png`;
+    triggerBlobDownload(frontBlob, frontName);
+    setTimeout(() => triggerBlobDownload(backBlob, backName), 250);
+    return [frontName, backName];
+  }
+
+  const targetUrl =
+    variant === 'front' && compoItem?.frontUrl
+      ? compoItem.frontUrl
+      : variant === 'back' && compoItem?.backUrl
+      ? compoItem.backUrl
+      : compoItem?.url;
+
+  const canvas = await fetchRemoteImageToCanvas(targetUrl);
+  const blob = await canvasToBlob(canvas, 'image/png', 0.96);
+  const suffix =
+    variant === 'front' ? '-Front' : variant === 'back' ? '-Back' : '';
+  const filename = `${safeName}-CompCard${suffix}.png`;
+  triggerBlobDownload(blob, filename);
+  return filename;
+}
+
+export async function exportSavedCompositeJpg(
+  compoItem,
+  talentName = 'Talent',
+  variant = 'spread'
+) {
+  const safeName = sanitizeFileName(talentName);
+  const targetUrl =
+    variant === 'front' && compoItem?.frontUrl
+      ? compoItem.frontUrl
+      : variant === 'back' && compoItem?.backUrl
+      ? compoItem.backUrl
+      : compoItem?.url;
+
+  const canvas = await fetchRemoteImageToCanvas(targetUrl);
+  const blob = await canvasToBlob(canvas, 'image/jpeg', 0.88);
+  const suffix =
+    variant === 'front' ? '-Front' : variant === 'back' ? '-Back' : '';
+  const filename = `${safeName}-CompCard${suffix}.jpg`;
+  triggerBlobDownload(blob, filename);
+  return filename;
+}
+
+export function exportLayoutPresetJson(presetData, talentName = 'Talent') {
   const safeName = sanitizeFileName(talentName);
   const jsonText = JSON.stringify(presetData, null, 2);
   const blob = new Blob([jsonText], { type: 'application/json' });

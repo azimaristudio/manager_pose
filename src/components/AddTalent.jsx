@@ -1423,6 +1423,8 @@ export default function AddTalent({
       <CompoMakeModal
         isOpen={isCompoMakeModalOpen}
         onClose={() => setIsCompoMakeModalOpen(false)}
+        initialTalent={editingTalent || null}
+        customTalents={editingTalent ? [editingTalent] : []}
         initialTalentName={
           formData.personal.stageName || formData.personal.fullName
         }

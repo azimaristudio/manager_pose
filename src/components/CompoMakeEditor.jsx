@@ -31,11 +31,24 @@ import {
   FileJson,
   UploadCloud,
   ExternalLink,
+  Layers,
 } from 'lucide-react';
-import CompoMakeModal, { COMPOMAKE_DESIGNS } from './CompoMakeModal';
+import CompoMakeModal from './CompoMakeModal';
 import { uploadMediaToR2 } from '../services/storageService';
 import { updateTalent } from '../services/talentsService';
 import { logActivity } from '../services/auditLogService';
+import {
+  COMPOSITE_LAYOUTS,
+  buildSlotsForLayout,
+  resolveCompositeLayout,
+} from '../constants/compositeLayouts';
+import {
+  DEFAULT_SELECTED_SPEC_IDS,
+  DEFAULT_UNIT_CONFIG,
+  UNIT_PRESETS,
+  buildCompositeSpecs,
+  normalizeSavedSpecIds,
+} from '../utils/compositeMeasurements';
 import {
   AGENCY_CONTACT,
   EDITOR_FRAME_WIDTH,
@@ -43,27 +56,12 @@ import {
   renderCompositeToCanvas,
   canvasToFile,
   downloadCompositeSpreadPng,
+  downloadCompositeSpreadJpg,
   downloadCompositeFrontAndBackPngs,
   downloadCompositePdf,
   exportLayoutPresetJson,
   sanitizeFileName,
 } from '../utils/compositeExporter';
-
-function createDefaultSlot(index, imageUrl = null) {
-  return {
-    id: `slot-${index}`,
-    index,
-    label: index === 0 ? 'Capa' : `Verso ${index}`,
-    imageUrl: imageUrl || null,
-    localFile: null,
-    zoom: 1,
-    offsetX: 0,
-    offsetY: 0,
-    rotation: 0,
-    flipX: false,
-    flipY: false,
-  };
-}
 
 function getTalentDisplayName(talent) {
   const raw =
@@ -105,175 +103,18 @@ function collectTalentPhotoPool(talent) {
   return urls;
 }
 
-function cleanVal(val) {
-  if (val === null || val === undefined) return '';
-  const str = String(val).trim();
-  if (!str || str === '—' || str === '-' || str === 'Não informado') return '';
-  return str;
-}
-
-function extractTalentSpecs(talent) {
-  if (!talent) {
-    return {
-      selected: [
-        { id: 'altura', label: 'Altura', value: '178 cm' },
-        { id: 'busto', label: 'Busto', value: '84 cm' },
-        { id: 'cintura', label: 'Cintura', value: '60 cm' },
-        { id: 'quadril', label: 'Quadril', value: '89 cm' },
-        { id: 'sapato', label: 'Sapato', value: '37 BR' },
-        { id: 'manequim', label: 'Manequim', value: '36 BR' },
-      ],
-      available: [
-        { id: 'olhos', label: 'Olhos', value: 'Castanhos' },
-        { id: 'cabelo', label: 'Cabelo', value: 'Castanho' },
-      ],
-    };
+function getEditorFrameSizeClass(slot) {
+  if (!slot?.aspectClass) return 'w-[280px] aspect-[3/4]';
+  if (slot.aspectClass.includes('16/9')) {
+    return 'w-full max-w-[360px] aspect-[16/9]';
   }
-
-  const info = talent.overview?.info || {};
-  const attrs = talent.attributes || {};
-  const meas = talent.measurements || {};
-
-  const candidates = [
-    {
-      id: 'altura',
-      label: 'Altura',
-      value:
-        cleanVal(info.altura) ||
-        (meas.height ? `${meas.height} cm` : '') ||
-        (attrs.height ? `${attrs.height} cm` : ''),
-      defaultSelected: true,
-    },
-    {
-      id: 'busto',
-      label: 'Busto',
-      value:
-        cleanVal(info.busto) || (meas.bust ? `${meas.bust} cm` : ''),
-      defaultSelected: true,
-    },
-    {
-      id: 'cintura',
-      label: 'Cintura',
-      value:
-        cleanVal(info.cintura) || (meas.waist ? `${meas.waist} cm` : ''),
-      defaultSelected: true,
-    },
-    {
-      id: 'quadril',
-      label: 'Quadril',
-      value:
-        cleanVal(info.quadril) || (meas.hips ? `${meas.hips} cm` : ''),
-      defaultSelected: true,
-    },
-    {
-      id: 'sapato',
-      label: 'Sapato',
-      value:
-        cleanVal(info.sapato) || cleanVal(meas.shoes) || cleanVal(attrs.sapato),
-      defaultSelected: true,
-    },
-    {
-      id: 'manequim',
-      label: 'Manequim',
-      value:
-        cleanVal(info.manequim) ||
-        cleanVal(meas.mannequin) ||
-        cleanVal(attrs.manequim),
-      defaultSelected: true,
-    },
-    {
-      id: 'olhos',
-      label: 'Olhos',
-      value: cleanVal(info.olhos) || cleanVal(attrs.eyesLabel),
-      defaultSelected: false,
-    },
-    {
-      id: 'cabelo',
-      label: 'Cabelo',
-      value: cleanVal(info.cabelo) || cleanVal(attrs.hairLabel),
-      defaultSelected: false,
-    },
-    {
-      id: 'peso',
-      label: 'Peso',
-      value:
-        cleanVal(info.peso) ||
-        (meas.weight ? `${meas.weight} kg` : '') ||
-        (attrs.weight ? `${attrs.weight} kg` : ''),
-      defaultSelected: false,
-    },
-    {
-      id: 'tipo_cabelo',
-      label: 'Tipo de cabelo',
-      value: cleanVal(attrs.hairTypeLabel),
-      defaultSelected: false,
-    },
-    {
-      id: 'pele',
-      label: 'Pele',
-      value: cleanVal(attrs.skinTone),
-      defaultSelected: false,
-    },
-    {
-      id: 'cidade',
-      label: 'Cidade',
-      value: cleanVal(info.cidade) || cleanVal(attrs.city),
-      defaultSelected: false,
-    },
-    {
-      id: 'idiomas',
-      label: 'Idiomas',
-      value:
-        cleanVal(info.idiomas) ||
-        (Array.isArray(attrs.languagesLabel)
-          ? attrs.languagesLabel.join(', ')
-          : ''),
-      defaultSelected: false,
-    },
-    {
-      id: 'categoria',
-      label: 'Categoria',
-      value: cleanVal(talent.category) || cleanVal(info.categorias),
-      defaultSelected: false,
-    },
-  ];
-
-  const populated = candidates
-    .filter((item) => Boolean(item.value))
-    .map(({ defaultSelected: _d, ...rest }) => rest);
-
-  if (populated.length === 0) {
-    return {
-      selected: [
-        {
-          id: 'categoria',
-          label: 'Categoria',
-          value: talent.category || 'Modelo',
-        },
-        {
-          id: 'unidade',
-          label: 'Unidade',
-          value: `${talent.officeName || 'ÉVORA'} ${
-            talent.officeSubtitle || 'MODELS'
-          }`.trim(),
-        },
-      ],
-      available: [],
-    };
+  if (slot.aspectClass.includes('9/16')) {
+    return 'w-[215px] aspect-[9/16]';
   }
-
-  const defaultIds = new Set(
-    candidates.filter((c) => c.value && c.defaultSelected).map((c) => c.id)
-  );
-
-  let selected = populated.filter((item) => defaultIds.has(item.id));
-  if (selected.length === 0) {
-    selected = populated.slice(0, 4);
+  if (slot.aspectClass.includes('4/5')) {
+    return 'w-[280px] aspect-[4/5]';
   }
-  const selectedIdSet = new Set(selected.map((item) => item.id));
-  const available = populated.filter((item) => !selectedIdSet.has(item.id));
-
-  return { selected, available };
+  return 'w-[280px] aspect-[3/4]';
 }
 
 function CompositeSlotImage({ slot, fixedRatio = null, className = '' }) {
@@ -283,15 +124,16 @@ function CompositeSlotImage({ slot, fixedRatio = null, className = '' }) {
   useEffect(() => {
     if (fixedRatio !== null) {
       setRatio(fixedRatio);
-      return;
+      return undefined;
     }
     const el = boxRef.current;
-    if (!el) return;
+    if (!el) return undefined;
 
+    const baseWidth = slot?.editorWidth || EDITOR_FRAME_WIDTH;
     const updateRatio = () => {
       const width = el.clientWidth;
       if (width > 0) {
-        setRatio(width / EDITOR_FRAME_WIDTH);
+        setRatio(width / baseWidth);
       }
     };
 
@@ -299,7 +141,7 @@ function CompositeSlotImage({ slot, fixedRatio = null, className = '' }) {
     const observer = new ResizeObserver(updateRatio);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [fixedRatio]);
+  }, [fixedRatio, slot?.editorWidth]);
 
   if (!slot?.imageUrl) return null;
 
@@ -313,7 +155,7 @@ function CompositeSlotImage({ slot, fixedRatio = null, className = '' }) {
     <div ref={boxRef} className={`w-full h-full overflow-hidden ${className}`}>
       <img
         src={slot.imageUrl}
-        alt={slot.label || 'Slot do composite'}
+        alt={slot.label || 'Composite slot'}
         draggable={false}
         onDragStart={(e) => e.preventDefault()}
         className="w-full h-full object-cover object-center select-none pointer-events-none will-change-transform"
@@ -322,6 +164,96 @@ function CompositeSlotImage({ slot, fixedRatio = null, className = '' }) {
           transformOrigin: 'center center',
         }}
       />
+    </div>
+  );
+}
+
+function CardBrandLogo({ size = 'mini' }) {
+  return (
+    <div className="flex items-center justify-center shrink-0">
+      <img
+        src="/evora_models.svg"
+        alt="Évora Models"
+        draggable={false}
+        className={
+          size === 'modal'
+            ? 'h-10 sm:h-11 w-auto object-contain select-none'
+            : 'h-6 w-auto object-contain select-none'
+        }
+      />
+    </div>
+  );
+}
+
+function InteractiveSlotBox({
+  slot,
+  slotIdx,
+  activeSlotIndex,
+  onSelect,
+  onClear,
+  className = '',
+  compact = false,
+  footerCaption = '',
+}) {
+  const isActive = activeSlotIndex === slotIdx;
+  const hasImg = Boolean(slot?.imageUrl);
+
+  return (
+    <div className={`flex flex-col ${className}`}>
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => onSelect(slotIdx)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelect(slotIdx);
+          }
+        }}
+        className={`group relative w-full h-full flex-1 rounded-md overflow-hidden flex items-center justify-center cursor-pointer transition-all ${
+          isActive
+            ? 'ring-2 ring-[#09090B] border border-[#09090B]'
+            : hasImg
+            ? 'border border-zinc-200 hover:border-zinc-400'
+            : 'border border-dashed border-zinc-300 hover:border-zinc-500 bg-zinc-100'
+        }`}
+      >
+        {hasImg ? (
+          <>
+            <CompositeSlotImage slot={slot} />
+            <button
+              type="button"
+              onClick={(e) => onClear(slotIdx, e)}
+              title={`Remover ${slot.label}`}
+              aria-label={`Remover ${slot.label}`}
+              className="photo-overlay-badge absolute top-1 right-1 w-4 h-4 rounded-full bg-black/75 hover:bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+            >
+              <X className="w-2.5 h-2.5" />
+            </button>
+          </>
+        ) : (
+          <div className="flex flex-col items-center justify-center p-1 text-center gap-0.5">
+            <Plus className="w-3 h-3 text-zinc-500" />
+            <span
+              className={`${
+                compact ? 'text-[7.5px]' : 'text-[8.5px]'
+              } font-medium text-zinc-500 uppercase tracking-wider leading-tight`}
+            >
+              {slot?.englishLabel || 'PHOTO'}
+            </span>
+          </div>
+        )}
+
+        <span className="photo-overlay-badge absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/75 text-[7px] font-medium text-white uppercase tracking-wider pointer-events-none">
+          {slot?.englishLabel || 'PHOTO'}
+        </span>
+      </div>
+
+      {footerCaption && (
+        <p className="text-[7px] font-semibold tracking-[0.14em] text-zinc-600 uppercase text-center pt-0.5 leading-none">
+          {footerCaption}
+        </p>
+      )}
     </div>
   );
 }
@@ -368,11 +300,21 @@ export default function CompoMakeEditor({ talents = [] }) {
   const savedTalentComposite =
     activeTalent?.compositeData || activeTalent?.lastComposite || null;
 
-  const designTemplate =
-    switchedContext?.designTemplate ||
-    location.state?.designTemplate ||
-    savedTalentComposite?.designTemplate ||
-    COMPOMAKE_DESIGNS[0];
+  const initialLayoutObj = resolveCompositeLayout(
+    switchedContext?.layoutId ||
+      switchedContext?.designTemplate ||
+      location.state?.layoutId ||
+      location.state?.designTemplate ||
+      savedTalentComposite?.layoutId ||
+      savedTalentComposite?.designTemplate ||
+      COMPOSITE_LAYOUTS[0].id
+  );
+
+  const [layoutId, setLayoutId] = useState(initialLayoutObj.id);
+  const activeLayout = useMemo(
+    () => resolveCompositeLayout(layoutId),
+    [layoutId]
+  );
 
   const talentDisplayName = getTalentDisplayName(activeTalent);
   const talentAgencyLabel = `${activeTalent?.officeName || 'ÉVORA'} ${
@@ -384,16 +326,18 @@ export default function CompoMakeEditor({ talents = [] }) {
   );
 
   const [slots, setSlots] = useState(() =>
-    Array.from({ length: 5 }, (_, idx) => createDefaultSlot(idx))
+    buildSlotsForLayout(initialLayoutObj)
   );
   const [activeSlotIndex, setActiveSlotIndex] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const dragStateRef = useRef(null);
 
-  const [infoPreset, setInfoPreset] = useState('editorial');
-  const [selectedAttrs, setSelectedAttrs] = useState([]);
-  const [availableAttrs, setAvailableAttrs] = useState([]);
+  const [unitConfig, setUnitConfig] = useState(DEFAULT_UNIT_CONFIG);
+  const [selectedSpecIds, setSelectedSpecIds] = useState(
+    DEFAULT_SELECTED_SPEC_IDS
+  );
   const [showAgencyContact, setShowAgencyContact] = useState(true);
+  const [showDigitalCaptions, setShowDigitalCaptions] = useState(true);
 
   const [toast, setToast] = useState(null);
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
@@ -412,7 +356,6 @@ export default function CompoMakeEditor({ talents = [] }) {
     }, 4500);
   }, []);
 
-  // Revoga object URLs ao desmontar
   useEffect(() => {
     return () => {
       createdObjectUrlsRef.current.forEach((url) => {
@@ -425,16 +368,44 @@ export default function CompoMakeEditor({ talents = [] }) {
     };
   }, []);
 
-  // Hidrata os 5 slots, atributos e configurações apenas quando o talento ativo muda
+  const { allSpecs, defaultSelectedIds } = useMemo(
+    () => buildCompositeSpecs(activeTalent, unitConfig),
+    [activeTalent, unitConfig]
+  );
+
+  const selectedAttrs = useMemo(() => {
+    const map = new Map(allSpecs.map((s) => [s.id, s]));
+    return selectedSpecIds.map((id) => map.get(id)).filter(Boolean);
+  }, [allSpecs, selectedSpecIds]);
+
+  const availableAttrs = useMemo(() => {
+    const selSet = new Set(selectedSpecIds);
+    return allSpecs.filter((s) => !selSet.has(s.id));
+  }, [allSpecs, selectedSpecIds]);
+
+  // Hidrata slots, layout, unidades e especificações quando o talento ativo muda
   useEffect(() => {
     const key = activeTalent
-      ? `${activeTalent.id || ''}:${activeTalent.stageName || activeTalent.name || ''}`
+      ? `${activeTalent.id || ''}:${
+          activeTalent.stageName || activeTalent.name || ''
+        }`
       : 'empty';
 
     if (hydratedTalentKeyRef.current === key) return;
     hydratedTalentKeyRef.current = key;
 
     const saved = activeTalent?.compositeData || activeTalent?.lastComposite;
+    const targetLayout = resolveCompositeLayout(
+      switchedContext?.layoutId ||
+        switchedContext?.designTemplate ||
+        location.state?.layoutId ||
+        location.state?.designTemplate ||
+        saved?.layoutId ||
+        saved?.designTemplate ||
+        COMPOSITE_LAYOUTS[0].id
+    );
+    setLayoutId(targetLayout.id);
+
     const initialContactFlag =
       switchedContext?.showEmailInCard ??
       location.state?.showEmailInCard ??
@@ -442,65 +413,95 @@ export default function CompoMakeEditor({ talents = [] }) {
       saved?.showEmailInCard ??
       true;
     setShowAgencyContact(Boolean(initialContactFlag));
+    setShowDigitalCaptions(
+      typeof saved?.showDigitalCaptions === 'boolean'
+        ? saved.showDigitalCaptions
+        : true
+    );
     setSavedCompositeUrl(
       activeTalent?.compositeImageUrl || saved?.compositeImageUrl || ''
     );
     setIsCompositeDirty(false);
     setPendingShareLink(null);
 
-    if (saved && Array.isArray(saved.slots) && saved.slots.length === 5) {
-      setSlots(
-        saved.slots.map((s, idx) => ({
-          ...createDefaultSlot(idx),
-          ...s,
-          localFile: null,
-        }))
+    if (saved?.unitConfig && typeof saved.unitConfig === 'object') {
+      setUnitConfig({ ...DEFAULT_UNIT_CONFIG, ...saved.unitConfig });
+    } else {
+      setUnitConfig(DEFAULT_UNIT_CONFIG);
+    }
+
+    const { allSpecs: initialAllSpecs, defaultSelectedIds: baseDefaults } =
+      buildCompositeSpecs(
+        activeTalent,
+        saved?.unitConfig
+          ? { ...DEFAULT_UNIT_CONFIG, ...saved.unitConfig }
+          : DEFAULT_UNIT_CONFIG
       );
-      if (saved.infoPreset) {
-        setInfoPreset(saved.infoPreset);
-      }
-      if (Array.isArray(saved.selectedSpecs) && saved.selectedSpecs.length > 0) {
-        const { selected: baseSel, available: baseAvail } =
-          extractTalentSpecs(activeTalent);
-        const allPool = [...baseSel, ...baseAvail];
-        const savedIds = new Set(saved.selectedSpecs.map((item) => item.id));
-        const matchedSelected = saved.selectedSpecs.map((item) => {
-          const fresh = allPool.find((p) => p.id === item.id);
-          return fresh || item;
-        });
-        const remaining = allPool.filter((item) => !savedIds.has(item.id));
-        setSelectedAttrs(matchedSelected);
-        setAvailableAttrs(remaining);
-      } else {
-        const specs = extractTalentSpecs(activeTalent);
-        setSelectedAttrs(specs.selected);
-        setAvailableAttrs(specs.available);
-      }
+    const validIds = new Set(initialAllSpecs.map((s) => s.id));
+
+    if (
+      Array.isArray(saved?.selectedSpecIds) &&
+      saved.selectedSpecIds.length > 0
+    ) {
+      const normalized = normalizeSavedSpecIds(saved.selectedSpecIds).filter(
+        (id) => validIds.has(id)
+      );
+      setSelectedSpecIds(
+        normalized.length > 0
+          ? normalized
+          : baseDefaults.filter((id) => validIds.has(id))
+      );
+    } else if (
+      Array.isArray(saved?.selectedSpecs) &&
+      saved.selectedSpecs.length > 0
+    ) {
+      const normalized = normalizeSavedSpecIds(saved.selectedSpecs).filter(
+        (id) => validIds.has(id)
+      );
+      setSelectedSpecIds(
+        normalized.length > 0
+          ? normalized
+          : baseDefaults.filter((id) => validIds.has(id))
+      );
+    } else {
+      const defaults = baseDefaults.filter((id) => validIds.has(id));
+      setSelectedSpecIds(
+        defaults.length > 0 ? defaults : initialAllSpecs.slice(0, 6).map((s) => s.id)
+      );
+    }
+
+    if (saved && Array.isArray(saved.slots) && saved.slots.length > 0) {
+      setSlots(buildSlotsForLayout(targetLayout, saved.slots));
       setActiveSlotIndex(0);
       return;
     }
 
     const pool = collectTalentPhotoPool(activeTalent);
-    setSlots(
-      Array.from({ length: 5 }, (_, idx) =>
-        createDefaultSlot(idx, pool[idx] || null)
-      )
-    );
-    const specs = extractTalentSpecs(activeTalent);
-    setSelectedAttrs(specs.selected);
-    setAvailableAttrs(specs.available);
+    setSlots(buildSlotsForLayout(targetLayout, [], pool));
     setActiveSlotIndex(0);
   }, [activeTalent, location.state, switchedContext]);
 
   const activeSlot = slots[activeSlotIndex] || slots[0];
 
+  const handleChangeLayout = (nextLayoutId) => {
+    const nextLayout = resolveCompositeLayout(nextLayoutId);
+    setLayoutId(nextLayout.id);
+    setSlots((prev) => buildSlotsForLayout(nextLayout, prev, photoPool));
+    setActiveSlotIndex((prevIdx) =>
+      prevIdx >= nextLayout.totalSlots ? 0 : prevIdx
+    );
+    setIsCompositeDirty(true);
+  };
+
   const updateActiveSlot = useCallback(
     (updater) => {
+      const currentWidth =
+        canvasFrameRef.current?.clientWidth || EDITOR_FRAME_WIDTH;
       setSlots((prev) =>
         prev.map((slot, idx) => {
           if (idx !== activeSlotIndex) return slot;
           const patch = typeof updater === 'function' ? updater(slot) : updater;
-          return { ...slot, ...patch };
+          return { ...slot, editorWidth: currentWidth, ...patch };
         })
       );
       setIsCompositeDirty(true);
@@ -511,7 +512,7 @@ export default function CompoMakeEditor({ talents = [] }) {
   // Wheel zoom non-passive listener no canvas editor
   useEffect(() => {
     const frameEl = canvasFrameRef.current;
-    if (!frameEl) return;
+    if (!frameEl) return undefined;
 
     const handleWheel = (e) => {
       if (!activeSlot?.imageUrl) return;
@@ -535,7 +536,7 @@ export default function CompoMakeEditor({ talents = [] }) {
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      // ignore if unsupported
+      // ignore
     }
     dragStateRef.current = {
       pointerId: e.pointerId,
@@ -616,7 +617,19 @@ export default function CompoMakeEditor({ talents = [] }) {
     if (e) e.stopPropagation();
     setSlots((prev) =>
       prev.map((slot, idx) =>
-        idx === index ? createDefaultSlot(idx, null) : slot
+        idx === index
+          ? {
+              ...slot,
+              imageUrl: null,
+              localFile: null,
+              zoom: 1,
+              offsetX: 0,
+              offsetY: 0,
+              rotation: 0,
+              flipX: false,
+              flipY: false,
+            }
+          : slot
       )
     );
     setIsCompositeDirty(true);
@@ -638,14 +651,30 @@ export default function CompoMakeEditor({ talents = [] }) {
   };
 
   const moveToAvailable = (attr) => {
-    setSelectedAttrs((prev) => prev.filter((item) => item.id !== attr.id));
-    setAvailableAttrs((prev) => [...prev, attr]);
+    setSelectedSpecIds((prev) => prev.filter((id) => id !== attr.id));
     setIsCompositeDirty(true);
   };
 
   const moveToSelected = (attr) => {
-    setAvailableAttrs((prev) => prev.filter((item) => item.id !== attr.id));
-    setSelectedAttrs((prev) => [...prev, attr]);
+    setSelectedSpecIds((prev) =>
+      prev.includes(attr.id) ? prev : [...prev, attr.id]
+    );
+    setIsCompositeDirty(true);
+  };
+
+  const applyUnitPreset = (presetKey) => {
+    const presetObj = UNIT_PRESETS[presetKey];
+    if (!presetObj) return;
+    setUnitConfig({ ...presetObj });
+    setIsCompositeDirty(true);
+  };
+
+  const updateUnitOverride = (field, value) => {
+    setUnitConfig((prev) => ({
+      ...prev,
+      preset: 'custom',
+      [field]: value,
+    }));
     setIsCompositeDirty(true);
   };
 
@@ -665,6 +694,7 @@ export default function CompoMakeEditor({ talents = [] }) {
 
   const buildExportOptions = useCallback(
     (overrideSlots = slots) => ({
+      layoutId: activeLayout.id,
       slots: overrideSlots,
       talentName: talentDisplayName,
       category: activeTalent?.category || 'Modelo',
@@ -672,8 +702,17 @@ export default function CompoMakeEditor({ talents = [] }) {
       officeSubtitle: activeTalent?.officeSubtitle || 'MODELS',
       selectedSpecs: selectedAttrs,
       showAgencyContact,
+      showDigitalCaptions,
     }),
-    [slots, talentDisplayName, activeTalent, selectedAttrs, showAgencyContact]
+    [
+      activeLayout.id,
+      slots,
+      talentDisplayName,
+      activeTalent,
+      selectedAttrs,
+      showAgencyContact,
+      showDigitalCaptions,
+    ]
   );
 
   const persistAndUploadComposite = async () => {
@@ -688,6 +727,11 @@ export default function CompoMakeEditor({ talents = [] }) {
           id: slot.id,
           index: slot.index,
           label: slot.label,
+          englishLabel: slot.englishLabel,
+          caption: slot.caption || '',
+          aspectClass: slot.aspectClass,
+          canvasAspect: slot.canvasAspect,
+          editorWidth: slot.editorWidth || EDITOR_FRAME_WIDTH,
           imageUrl: finalUrl || null,
           zoom: slot.zoom ?? 1,
           offsetX: slot.offsetX ?? 0,
@@ -706,34 +750,42 @@ export default function CompoMakeEditor({ talents = [] }) {
       }))
     );
 
-    // 2. Renderiza o composite em alta resolução e envia o PNG gerado para o Cloudflare R2
-    const spreadCanvas = await renderCompositeToCanvas({
-      ...buildExportOptions(persistedSlots),
-      mode: 'spread',
-    });
+    // 2. Renderiza Frente, Verso e Spread em alta resolução e envia para o R2 com preset 'composite'
+    const exportOpts = buildExportOptions(persistedSlots);
+    const [frontCanvas, backCanvas, spreadCanvas] = await Promise.all([
+      renderCompositeToCanvas({ ...exportOpts, mode: 'front' }),
+      renderCompositeToCanvas({ ...exportOpts, mode: 'back' }),
+      renderCompositeToCanvas({ ...exportOpts, mode: 'spread' }),
+    ]);
+
     const safeName = sanitizeFileName(talentDisplayName);
-    const compositePngFile = await canvasToFile(
-      spreadCanvas,
-      `Composite_${safeName}_EvoraModels.png`,
-      'image/png',
-      0.96
-    );
-    const compositeImageUrl = await uploadMediaToR2(
-      compositePngFile,
-      'composites',
-      { preset: 'composite' }
-    );
+    const [frontFile, backFile, spreadFile] = await Promise.all([
+      canvasToFile(frontCanvas, `${safeName}-CompCard-Front.png`, 'image/png', 0.96),
+      canvasToFile(backCanvas, `${safeName}-CompCard-Back.png`, 'image/png', 0.96),
+      canvasToFile(spreadCanvas, `${safeName}-CompCard.png`, 'image/png', 0.96),
+    ]);
+
+    const [frontUrl, backUrl, compositeImageUrl] = await Promise.all([
+      uploadMediaToR2(frontFile, 'composites', { preset: 'composite' }),
+      uploadMediaToR2(backFile, 'composites', { preset: 'composite' }),
+      uploadMediaToR2(spreadFile, 'composites', { preset: 'composite' }),
+    ]);
 
     const nowIso = new Date().toISOString();
     const filledCount = persistedSlots.filter((s) => Boolean(s.imageUrl)).length;
 
     const compositeData = {
-      version: 1,
-      designTemplate,
-      infoPreset,
+      version: 2,
+      layoutId: activeLayout.id,
+      designTemplate: activeLayout.label,
+      unitConfig,
       showAgencyContact,
+      showDigitalCaptions,
       compositeImageUrl,
+      frontUrl,
+      backUrl,
       slots: persistedSlots,
+      selectedSpecIds,
       selectedSpecs: selectedAttrs,
       updatedAtIso: nowIso,
     };
@@ -746,9 +798,15 @@ export default function CompoMakeEditor({ talents = [] }) {
         : [];
       const newCompoEntry = {
         id: `compo-${Date.now()}`,
-        title: `Composite — ${talentDisplayName}`,
-        subtitle: `${designTemplate} • ${filledCount}/5 fotos`,
+        title: `${talentDisplayName} — ${activeLayout.shortLabel}`,
+        subtitle: `${activeLayout.shortLabel} • ${filledCount}/${activeLayout.totalSlots} fotos`,
         url: compositeImageUrl,
+        frontUrl,
+        backUrl,
+        layoutId: activeLayout.id,
+        layoutLabel: activeLayout.label,
+        unitConfig,
+        createdAt: nowIso,
         status: 'Salvo',
         updatedAtIso: nowIso,
       };
@@ -769,19 +827,23 @@ export default function CompoMakeEditor({ talents = [] }) {
       };
 
       await updateTalent(activeTalent.id, updatePayload);
-      await logActivity({
-        action: 'media_updated',
-        talentId: activeTalent.id,
-        talentName: talentDisplayName,
-        talentCode: activeTalent.code || '',
-        talentPhoto: activeTalent.photoUrl || activeTalent.coverUrl || null,
-        details: `Salvou novo Composite (${designTemplate} • ${filledCount}/5 fotos)`,
-      });
+      try {
+        await logActivity({
+          action: 'media_updated',
+          talentId: activeTalent.id,
+          talentName: talentDisplayName,
+          talentCode: activeTalent.code || '',
+          talentPhoto: activeTalent.photoUrl || activeTalent.coverUrl || null,
+          details: `Salvou novo Composite (${activeLayout.shortLabel} • ${filledCount}/${activeLayout.totalSlots} fotos)`,
+        });
+      } catch {
+        // Audit log failure must never block saving composite
+      }
     }
 
     setSavedCompositeUrl(compositeImageUrl);
     setIsCompositeDirty(false);
-    return { compositeImageUrl, compositeData, filledCount };
+    return { compositeImageUrl, frontUrl, backUrl, compositeData, filledCount };
   };
 
   const handleSaveComposite = async () => {
@@ -794,7 +856,7 @@ export default function CompoMakeEditor({ talents = [] }) {
       if (activeTalent?.id) {
         showToast(
           'Composite salvo no perfil!',
-          `Card de ${talentDisplayName} exportado e salvo (${filledCount}/5 fotos).`
+          `Card de ${talentDisplayName} exportado e salvo (${filledCount}/${activeLayout.totalSlots} fotos).`
         );
       } else {
         showToast(
@@ -833,6 +895,9 @@ export default function CompoMakeEditor({ talents = [] }) {
       if (kind === 'png') {
         const filename = await downloadCompositeSpreadPng(opts);
         showToast('PNG exportado!', `Download iniciado: ${filename}`);
+      } else if (kind === 'jpg') {
+        const filename = await downloadCompositeSpreadJpg(opts);
+        showToast('JPG exportado!', `Arquivo leve baixado: ${filename}`);
       } else if (kind === 'split') {
         await downloadCompositeFrontAndBackPngs(opts);
         showToast(
@@ -861,12 +926,15 @@ export default function CompoMakeEditor({ talents = [] }) {
   const handleExportPresetJson = () => {
     const filename = exportLayoutPresetJson(
       {
-        version: 1,
+        version: 2,
         talentName: talentDisplayName,
-        designTemplate,
-        infoPreset,
+        layoutId: activeLayout.id,
+        designTemplate: activeLayout.label,
+        unitConfig,
         showAgencyContact,
+        showDigitalCaptions,
         slots: slots.map(({ localFile: _f, ...rest }) => rest),
+        selectedSpecIds,
         selectedSpecs: selectedAttrs,
       },
       talentDisplayName
@@ -881,34 +949,38 @@ export default function CompoMakeEditor({ talents = [] }) {
     try {
       const raw = await file.text();
       const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed?.slots) || parsed.slots.length !== 5) {
-        throw new Error('Arquivo JSON inválido: os 5 slots não foram encontrados.');
+      if (!Array.isArray(parsed?.slots) || parsed.slots.length < 3) {
+        throw new Error('Arquivo JSON inválido: slots do composite não encontrados.');
       }
-      setSlots(
-        parsed.slots.map((s, idx) => ({
-          ...createDefaultSlot(idx),
-          ...s,
-          localFile: null,
-        }))
+      const targetLayout = resolveCompositeLayout(
+        parsed.layoutId || parsed.designTemplate || activeLayout.id
       );
+      setLayoutId(targetLayout.id);
+      setSlots(buildSlotsForLayout(targetLayout, parsed.slots));
       if (typeof parsed.showAgencyContact === 'boolean') {
         setShowAgencyContact(parsed.showAgencyContact);
       }
-      if (parsed.infoPreset) {
-        setInfoPreset(parsed.infoPreset);
+      if (typeof parsed.showDigitalCaptions === 'boolean') {
+        setShowDigitalCaptions(parsed.showDigitalCaptions);
       }
-      if (Array.isArray(parsed.selectedSpecs) && parsed.selectedSpecs.length > 0) {
-        const { selected: baseSel, available: baseAvail } =
-          extractTalentSpecs(activeTalent);
-        const allPool = [...baseSel, ...baseAvail];
-        const importedIds = new Set(parsed.selectedSpecs.map((i) => i.id));
-        setSelectedAttrs(parsed.selectedSpecs);
-        setAvailableAttrs(allPool.filter((i) => !importedIds.has(i.id)));
+      if (parsed.unitConfig && typeof parsed.unitConfig === 'object') {
+        setUnitConfig({ ...DEFAULT_UNIT_CONFIG, ...parsed.unitConfig });
+      }
+      if (
+        Array.isArray(parsed.selectedSpecIds) &&
+        parsed.selectedSpecIds.length > 0
+      ) {
+        setSelectedSpecIds(normalizeSavedSpecIds(parsed.selectedSpecIds));
+      } else if (
+        Array.isArray(parsed.selectedSpecs) &&
+        parsed.selectedSpecs.length > 0
+      ) {
+        setSelectedSpecIds(normalizeSavedSpecIds(parsed.selectedSpecs));
       }
       setIsCompositeDirty(true);
       showToast(
         'Layout JSON importado!',
-        'Os 5 slots e ajustes foram restaurados no estúdio.'
+        `Os ${targetLayout.totalSlots} slots e ajustes foram restaurados no estúdio.`
       );
     } catch (error) {
       showToast(
@@ -928,7 +1000,7 @@ export default function CompoMakeEditor({ talents = [] }) {
       `✨ *${talentDisplayName}* — ${AGENCY_CONTACT.brand}`,
       specsLine ? `📏 ${specsLine}` : '',
       '',
-      `📎 Composite em alta resolução:`,
+      `📎 Comp Card (High Resolution):`,
       hostedUrl,
       '',
       `— ${AGENCY_CONTACT.brand}`,
@@ -970,21 +1042,21 @@ export default function CompoMakeEditor({ talents = [] }) {
     setPendingShareLink(null);
     try {
       const url = await ensureHostedCompositeUrl();
-      const subject = `Composite — ${talentDisplayName} | Évora Models`;
+      const subject = `Comp Card — ${talentDisplayName} | Évora Models`;
       const specsText = selectedAttrs
         .map((a) => `${a.label}: ${a.value}`)
         .join(' | ');
       const body = [
-        'Olá,',
+        'Hello,',
         '',
-        `Segue o composite atualizado de ${talentDisplayName} (${AGENCY_CONTACT.brand}):`,
-        specsText ? `\nMedidas: ${specsText}` : '',
-        `\nLink do Composite (Alta Resolução):\n${url}`,
-        '\nFicamos à disposição para disponibilidade, orçamento e booking.',
-        '\nAtenciosamente,',
+        `Please find attached the updated Comp Card for ${talentDisplayName} (${AGENCY_CONTACT.brand}):`,
+        specsText ? `\nMeasurements: ${specsText}` : '',
+        `\nComp Card Link (High Resolution):\n${url}`,
+        '\nPlease let us know if you need availability or booking details.',
+        '\nBest regards,',
         AGENCY_CONTACT.brand,
         `Instagram: ${AGENCY_CONTACT.instagram}`,
-        `WhatsApp / Telefone: ${AGENCY_CONTACT.phone}`,
+        `WhatsApp / Phone: ${AGENCY_CONTACT.phone}`,
         `E-mail: ${AGENCY_CONTACT.email}`,
       ]
         .filter(Boolean)
@@ -1014,7 +1086,10 @@ export default function CompoMakeEditor({ talents = [] }) {
       await navigator.clipboard.writeText(url);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2500);
-      showToast('Link copiado!', 'URL do composite copiada para a área de transferência.');
+      showToast(
+        'Link copiado!',
+        'URL do composite copiada para a área de transferência.'
+      );
     } catch (error) {
       showToast(
         'Erro ao copiar link',
@@ -1039,11 +1114,11 @@ export default function CompoMakeEditor({ talents = [] }) {
       const safeName = sanitizeFileName(talentDisplayName);
       const pngFile = await canvasToFile(
         spreadCanvas,
-        `Composite_${safeName}_EvoraModels.png`,
+        `${safeName}-CompCard.png`,
         'image/png',
         0.95
       );
-      const shareTitle = `Composite — ${talentDisplayName} | ${AGENCY_CONTACT.brand}`;
+      const shareTitle = `Comp Card — ${talentDisplayName} | ${AGENCY_CONTACT.brand}`;
       const shareText = `${talentDisplayName} • ${AGENCY_CONTACT.formattedLine}`;
 
       if (navigator.canShare && navigator.canShare({ files: [pngFile] })) {
@@ -1083,8 +1158,163 @@ export default function CompoMakeEditor({ talents = [] }) {
     [selectedAttrs]
   );
 
+  // Helper para renderizar o bloco de Verso no Preview Modal (100% fiel ao layout selecionado)
+  const renderPreviewBackSlots = () => {
+    const backSlots = slots.slice(1);
+
+    if (activeLayout.id === 'high_fashion_minimal') {
+      return (
+        <div className="grid grid-cols-2 gap-4 flex-1 items-stretch">
+          {[0, 1].map((idx) => {
+            const slot = backSlots[idx];
+            return (
+              <div
+                key={slot?.id || idx}
+                className="aspect-[9/16] rounded-sm bg-zinc-100 border border-zinc-200 overflow-hidden flex items-center justify-center"
+              >
+                {slot?.imageUrl ? (
+                  <CompositeSlotImage slot={slot} />
+                ) : (
+                  <span className="text-[11px] uppercase tracking-wider text-zinc-500">
+                    {slot?.englishLabel || `EDITORIAL ${idx + 1}`}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    if (activeLayout.id === 'editorial_asymmetric') {
+      return (
+        <div className="grid grid-cols-12 gap-3 flex-1 items-stretch">
+          <div className="col-span-7 aspect-[9/16] rounded-md bg-zinc-100 border border-zinc-200 overflow-hidden flex items-center justify-center">
+            {backSlots[0]?.imageUrl ? (
+              <CompositeSlotImage slot={backSlots[0]} />
+            ) : (
+              <span className="text-[11px] uppercase tracking-wider text-zinc-500">
+                {backSlots[0]?.englishLabel || 'FULL LENGTH'}
+              </span>
+            )}
+          </div>
+          <div className="col-span-5 grid grid-rows-2 gap-3">
+            {[1, 2].map((idx) => {
+              const slot = backSlots[idx];
+              return (
+                <div
+                  key={slot?.id || idx}
+                  className="aspect-[4/5] rounded-md bg-zinc-100 border border-zinc-200 overflow-hidden flex items-center justify-center"
+                >
+                  {slot?.imageUrl ? (
+                    <CompositeSlotImage slot={slot} />
+                  ) : (
+                    <span className="text-[11px] uppercase tracking-wider text-zinc-500">
+                      {slot?.englishLabel || `PORTRAIT ${idx}`}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    if (activeLayout.id === 'commercial_grid') {
+      return (
+        <div className="flex flex-col gap-3 flex-1">
+          <div className="w-full aspect-[16/9] rounded-lg bg-zinc-100 border border-zinc-200 overflow-hidden flex items-center justify-center">
+            {backSlots[0]?.imageUrl ? (
+              <CompositeSlotImage slot={backSlots[0]} />
+            ) : (
+              <span className="text-[11px] uppercase tracking-wider text-zinc-500">
+                {backSlots[0]?.englishLabel || 'LIFESTYLE'}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-3 flex-1">
+            {[1, 2, 3, 4].map((idx) => {
+              const slot = backSlots[idx];
+              return (
+                <div
+                  key={slot?.id || idx}
+                  className="aspect-[4/5] rounded-lg bg-zinc-100 border border-zinc-200 overflow-hidden flex items-center justify-center"
+                >
+                  {slot?.imageUrl ? (
+                    <CompositeSlotImage slot={slot} />
+                  ) : (
+                    <span className="text-[11px] uppercase tracking-wider text-zinc-500">
+                      {slot?.englishLabel || `LOOK ${idx}`}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    if (activeLayout.id === 'digitals_polaroid') {
+      const defaultCaps = ['FRONT', 'PROFILE', '3/4 VIEW', 'FULL BODY'];
+      return (
+        <div className="grid grid-cols-2 gap-3 flex-1">
+          {[0, 1, 2, 3].map((idx) => {
+            const slot = backSlots[idx];
+            const cap = slot?.caption || slot?.englishLabel || defaultCaps[idx];
+            return (
+              <div
+                key={slot?.id || idx}
+                className="bg-white border border-zinc-300 rounded-md p-1.5 flex flex-col justify-between shadow-xs"
+              >
+                <div className="aspect-[3/4] rounded-[3px] bg-zinc-100 overflow-hidden flex items-center justify-center">
+                  {slot?.imageUrl ? (
+                    <CompositeSlotImage slot={slot} />
+                  ) : (
+                    <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+                      {cap}
+                    </span>
+                  )}
+                </div>
+                {showDigitalCaptions && (
+                  <p className="text-[9.5px] font-semibold tracking-[0.2em] text-zinc-700 uppercase text-center pt-1.5 pb-0.5">
+                    {cap}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    // editorial_classic
+    return (
+      <div className="grid grid-cols-2 gap-3.5 flex-1">
+        {[0, 1, 2, 3].map((idx) => {
+          const slot = backSlots[idx];
+          return (
+            <div
+              key={slot?.id || idx}
+              className="aspect-[3/4] rounded-lg bg-zinc-100 border border-zinc-200 overflow-hidden flex items-center justify-center"
+            >
+              {slot?.imageUrl ? (
+                <CompositeSlotImage slot={slot} />
+              ) : (
+                <span className="text-[11px] uppercase tracking-wider text-zinc-500">
+                  {slot?.englishLabel || `LOOK ${idx + 1}`}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
-    <div className="w-full pb-16">
+    <div className="w-full min-w-0 overflow-x-clip pb-16">
       {/* Toast Flutuante */}
       {toast && (
         <div
@@ -1115,9 +1345,9 @@ export default function CompoMakeEditor({ talents = [] }) {
         </div>
       )}
 
-      {/* CABEÇALHO EDITORIAL (Zero Button Fatigue, sem breadcrumb legado) */}
+      {/* CABEÇALHO EDITORIAL */}
       <header className="mb-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-[#27272A]">
-        <div className="flex flex-wrap items-center gap-3.5">
+        <div className="flex flex-wrap items-center gap-3.5 min-w-0">
           <button
             type="button"
             onClick={() => navigate('/talentos')}
@@ -1127,7 +1357,7 @@ export default function CompoMakeEditor({ talents = [] }) {
             <span>Voltar</span>
           </button>
 
-          <div className="border-l-2 border-white pl-4">
+          <div className="border-l-2 border-white pl-4 min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[#F4F4F5] tracking-tight leading-none">
                 CompoMake
@@ -1144,14 +1374,14 @@ export default function CompoMakeEditor({ talents = [] }) {
                 <span>Trocar talento</span>
               </button>
             </div>
-            <p className="text-xs text-[#A1A1AA] mt-1.5">
-              {designTemplate} • {talentAgencyLabel}
+            <p className="text-xs text-[#A1A1AA] mt-1.5 truncate">
+              {activeLayout.label} • {talentAgencyLabel}
             </p>
           </div>
         </div>
 
-        {/* Ações do Cabeçalho (Máx 1 CTA sólido branco) */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        {/* Ações do Cabeçalho */}
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => navigate('/talentos')}
@@ -1191,28 +1421,27 @@ export default function CompoMakeEditor({ talents = [] }) {
       </header>
 
       {/* LAYOUT PRINCIPAL EM DUAS COLUNAS */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* COLUNA ESQUERDA (7 colunas): Editor Interativo + Toolbar + Galeria do Talento */}
-        <div className="xl:col-span-7 space-y-4">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start min-w-0">
+        {/* COLUNA ESQUERDA (7 colunas): Editor Interativo + Toolbar + Galeria */}
+        <div className="xl:col-span-7 space-y-4 min-w-0">
           {/* Card do Canvas Editor */}
           <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-4 sm:p-5 space-y-4">
-            {/* Barra do Slot Ativo */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#27272A]">
               <div className="flex items-center gap-2.5">
                 <span className="px-2.5 py-1 rounded-lg bg-[#09090B] border border-[#27272A] text-xs font-semibold text-[#F4F4F5]">
-                  Editando: {activeSlot.label}
+                  Editando: {activeSlot?.label || 'Slot'}
                 </span>
                 <span className="text-xs text-[#A1A1AA] tabular-nums">
                   Zoom {zoomPercent}%
                 </span>
-                {(activeSlot.offsetX !== 0 || activeSlot.offsetY !== 0) && (
+                {(activeSlot?.offsetX !== 0 || activeSlot?.offsetY !== 0) && (
                   <span className="text-[11px] text-zinc-400 tabular-nums hidden sm:inline">
                     • Posição ({activeSlot.offsetX}px, {activeSlot.offsetY}px)
                   </span>
                 )}
               </div>
 
-              {activeSlot.imageUrl && (
+              {activeSlot?.imageUrl && (
                 <button
                   type="button"
                   onClick={() => handleClearSlot(activeSlotIndex)}
@@ -1226,7 +1455,6 @@ export default function CompoMakeEditor({ talents = [] }) {
 
             {/* Palco Escuro do Estúdio */}
             <div className="bg-[#09090B] border border-[#27272A] rounded-xl py-6 px-4 flex flex-col items-center justify-center relative overflow-hidden">
-              {/* Moldura Fixa 3:4 do Slot Ativo */}
               <div
                 ref={canvasFrameRef}
                 onPointerDown={handlePointerDown}
@@ -1234,23 +1462,23 @@ export default function CompoMakeEditor({ talents = [] }) {
                 onPointerUp={handlePointerUp}
                 onPointerCancel={handlePointerUp}
                 onClick={() => {
-                  if (!activeSlot.imageUrl) {
+                  if (!activeSlot?.imageUrl) {
                     fileInputRef.current?.click();
                   }
                 }}
-                className={`relative w-[280px] aspect-[3/4] rounded-xl overflow-hidden border bg-[#141417] select-none touch-none transition-colors ${
-                  activeSlot.imageUrl
+                className={`relative ${getEditorFrameSizeClass(
+                  activeSlot
+                )} rounded-xl overflow-hidden border bg-[#141417] select-none touch-none transition-colors ${
+                  activeSlot?.imageUrl
                     ? isDragging
                       ? 'border-white cursor-grabbing shadow-2xl'
                       : 'border-zinc-500 cursor-grab shadow-xl'
                     : 'border-dashed border-[#27272A] hover:border-zinc-500 cursor-pointer flex items-center justify-center'
                 }`}
               >
-                {activeSlot.imageUrl ? (
+                {activeSlot?.imageUrl ? (
                   <>
                     <CompositeSlotImage slot={activeSlot} fixedRatio={1} />
-
-                    {/* Grade sutil de Regra dos Terços (pointer-events-none) */}
                     <div className="absolute inset-0 pointer-events-none">
                       <div className="w-full h-full grid grid-cols-3 grid-rows-3">
                         <div className="border-r border-b border-white/[0.08]" />
@@ -1276,7 +1504,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-[#F4F4F5]">
-                        Importar foto para {activeSlot.label}
+                        Importar foto para {activeSlot?.label}
                       </p>
                       <p className="text-[11px] text-[#A1A1AA] mt-1">
                         Clique aqui ou escolha na galeria do talento abaixo
@@ -1290,7 +1518,7 @@ export default function CompoMakeEditor({ talents = [] }) {
               <div className="w-full max-w-[280px] mt-4 flex items-center gap-2.5">
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={() =>
                     updateActiveSlot((s) => ({
                       zoom: Number(Math.max(0.5, (s.zoom || 1) - 0.1).toFixed(2)),
@@ -1307,8 +1535,8 @@ export default function CompoMakeEditor({ talents = [] }) {
                   min={0.5}
                   max={3}
                   step={0.05}
-                  disabled={!activeSlot.imageUrl}
-                  value={activeSlot.zoom || 1}
+                  disabled={!activeSlot?.imageUrl}
+                  value={activeSlot?.zoom || 1}
                   onChange={(e) =>
                     updateActiveSlot({ zoom: Number(e.target.value) })
                   }
@@ -1318,7 +1546,7 @@ export default function CompoMakeEditor({ talents = [] }) {
 
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={() =>
                     updateActiveSlot((s) => ({
                       zoom: Number(Math.min(3.0, (s.zoom || 1) + 0.1).toFixed(2)),
@@ -1330,20 +1558,19 @@ export default function CompoMakeEditor({ talents = [] }) {
                   <ZoomIn className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <p className="text-[10px] text-[#A1A1AA] mt-2">
-                {activeSlot.imageUrl
+              <p className="text-[10px] text-[#A1A1AA] mt-2 text-center">
+                {activeSlot?.imageUrl
                   ? 'Arraste a foto para reposicionar • Use o scroll do mouse para ajustar o zoom'
                   : 'Aceita JPG, PNG e WebP em alta resolução'}
               </p>
             </div>
 
-            {/* Toolbar de Transformação (Sem botões sólidos brancos — zero poluição) */}
+            {/* Toolbar de Transformação */}
             <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-2 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                {/* Zoom */}
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={() =>
                     updateActiveSlot((s) => ({
                       zoom: Number(Math.min(3.0, (s.zoom || 1) + 0.1).toFixed(2)),
@@ -1356,7 +1583,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                 </button>
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={() =>
                     updateActiveSlot((s) => ({
                       zoom: Number(Math.max(0.5, (s.zoom || 1) - 0.1).toFixed(2)),
@@ -1370,10 +1597,9 @@ export default function CompoMakeEditor({ talents = [] }) {
 
                 <span className="h-5 w-px bg-[#27272A] mx-0.5" />
 
-                {/* Setas de Nudge (±10px) */}
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={() =>
                     updateActiveSlot((s) => ({ offsetX: (s.offsetX || 0) - 10 }))
                   }
@@ -1384,7 +1610,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                 </button>
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={() =>
                     updateActiveSlot((s) => ({ offsetX: (s.offsetX || 0) + 10 }))
                   }
@@ -1395,7 +1621,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                 </button>
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={() =>
                     updateActiveSlot((s) => ({ offsetY: (s.offsetY || 0) - 10 }))
                   }
@@ -1406,7 +1632,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                 </button>
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={() =>
                     updateActiveSlot((s) => ({ offsetY: (s.offsetY || 0) + 10 }))
                   }
@@ -1418,10 +1644,9 @@ export default function CompoMakeEditor({ talents = [] }) {
 
                 <span className="h-5 w-px bg-[#27272A] mx-0.5" />
 
-                {/* Rotação ±90° */}
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={() =>
                     updateActiveSlot((s) => ({
                       rotation: ((s.rotation || 0) - 90) % 360,
@@ -1434,7 +1659,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                 </button>
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={() =>
                     updateActiveSlot((s) => ({
                       rotation: ((s.rotation || 0) + 90) % 360,
@@ -1446,16 +1671,15 @@ export default function CompoMakeEditor({ talents = [] }) {
                   <RotateCw className="w-3.5 h-3.5" />
                 </button>
 
-                {/* Espelhar H / V */}
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={() =>
                     updateActiveSlot((s) => ({ flipX: !s.flipX }))
                   }
                   title="Espelhar horizontalmente"
                   className={`p-2 rounded-lg border transition-colors cursor-pointer disabled:opacity-40 ${
-                    activeSlot.flipX
+                    activeSlot?.flipX
                       ? 'bg-[#27272A] border-zinc-400 text-white'
                       : 'bg-[#141417] border-[#27272A] hover:border-zinc-500 text-zinc-300 hover:text-white'
                   }`}
@@ -1464,13 +1688,13 @@ export default function CompoMakeEditor({ talents = [] }) {
                 </button>
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={() =>
                     updateActiveSlot((s) => ({ flipY: !s.flipY }))
                   }
                   title="Espelhar verticalmente"
                   className={`p-2 rounded-lg border transition-colors cursor-pointer disabled:opacity-40 ${
-                    activeSlot.flipY
+                    activeSlot?.flipY
                       ? 'bg-[#27272A] border-zinc-400 text-white'
                       : 'bg-[#141417] border-[#27272A] hover:border-zinc-500 text-zinc-300 hover:text-white'
                   }`}
@@ -1478,10 +1702,9 @@ export default function CompoMakeEditor({ talents = [] }) {
                   <FlipVertical2 className="w-3.5 h-3.5" />
                 </button>
 
-                {/* Resetar */}
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={handleResetTransform}
                   title="Resetar enquadramento"
                   className="p-2 rounded-lg bg-[#141417] border border-[#27272A] hover:border-zinc-500 text-zinc-300 hover:text-white disabled:opacity-40 transition-colors cursor-pointer"
@@ -1490,7 +1713,6 @@ export default function CompoMakeEditor({ talents = [] }) {
                 </button>
               </div>
 
-              {/* Ações Outline à direita da Toolbar */}
               <div className="flex items-center gap-2 ml-auto">
                 <input
                   ref={fileInputRef}
@@ -1510,7 +1732,7 @@ export default function CompoMakeEditor({ talents = [] }) {
 
                 <button
                   type="button"
-                  disabled={!activeSlot.imageUrl}
+                  disabled={!activeSlot?.imageUrl}
                   onClick={handleApplySlot}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141417] hover:bg-[#27272A]/70 border border-[#27272A] hover:border-zinc-400 text-xs font-medium text-[#F4F4F5] disabled:opacity-40 transition-colors cursor-pointer"
                 >
@@ -1521,7 +1743,7 @@ export default function CompoMakeEditor({ talents = [] }) {
             </div>
           </div>
 
-          {/* Tira Rápida de Fotos do Talento (Cloudflare R2) */}
+          {/* Tira Rápida de Fotos do Talento */}
           <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-4">
             <div className="flex items-center justify-between gap-3 mb-3">
               <div className="flex items-center gap-2">
@@ -1532,14 +1754,14 @@ export default function CompoMakeEditor({ talents = [] }) {
               </div>
               <span className="text-[11px] text-[#A1A1AA]">
                 Clique para aplicar em{' '}
-                <strong className="text-[#F4F4F5]">{activeSlot.label}</strong>
+                <strong className="text-[#F4F4F5]">{activeSlot?.label}</strong>
               </span>
             </div>
 
             {photoPool.length > 0 ? (
               <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
                 {photoPool.map((url, idx) => {
-                  const isCurrentActive = activeSlot.imageUrl === url;
+                  const isCurrentActive = activeSlot?.imageUrl === url;
                   const assignedLabels = slots
                     .filter((s) => s.imageUrl === url)
                     .map((s) => s.label);
@@ -1561,7 +1783,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                         loading="lazy"
                       />
                       {assignedLabels.length > 0 && (
-                        <span className="absolute bottom-1 left-1 right-1 px-1 py-0.5 rounded bg-black/80 text-[8px] font-semibold text-white truncate text-center">
+                        <span className="photo-overlay-badge absolute bottom-1 left-1 right-1 px-1 py-0.5 rounded bg-black/80 text-[8px] font-semibold text-white truncate text-center">
                           {assignedLabels[0]}
                         </span>
                       )}
@@ -1585,11 +1807,11 @@ export default function CompoMakeEditor({ talents = [] }) {
           </div>
         </div>
 
-        {/* COLUNA DIREITA (5 colunas): Preview 5 Slots + Informações do Talento */}
-        <div className="xl:col-span-5 space-y-5">
-          {/* Bloco 1: Preview Interativo de 5 Slots (Capa + 4 Verso) */}
-          <section className="bg-[#141417] border border-[#27272A] rounded-2xl p-5">
-            <div className="flex items-center justify-between gap-2 mb-4">
+        {/* COLUNA DIREITA (5 colunas): Preview Dinâmico WYSIWYG + Unidades + Especificações */}
+        <div className="xl:col-span-5 space-y-5 min-w-0">
+          {/* Bloco 1: Estrutura do Composite (5 Layouts + Papel Branco + evora_models.svg nas 2 páginas) */}
+          <section className="bg-[#141417] border border-[#27272A] rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-[#F4F4F5]">
                   Estrutura do Composite
@@ -1599,144 +1821,199 @@ export default function CompoMakeEditor({ talents = [] }) {
                 </p>
               </div>
               <span className="px-2.5 py-1 rounded-full bg-[#09090B] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5] tabular-nums">
-                {filledCount}/5 fotos
+                {filledCount}/{activeLayout.totalSlots} fotos
               </span>
             </div>
 
-            <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-3.5">
-              <div className="grid grid-cols-12 gap-3.5 items-stretch">
-                {/* Frente / Capa (Slot 0) */}
-                <div className="col-span-5 flex flex-col justify-between">
-                  <div className="text-center mb-2">
-                    <span className="block font-serif text-[10px] tracking-[0.2em] text-[#F4F4F5] uppercase leading-tight">
-                      {talentAgencyLabel}
-                    </span>
-                  </div>
+            {/* Seletor de Layout ao vivo dentro do editor */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <label
+                htmlFor="editor-layout-select"
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#A1A1AA] shrink-0"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Layout:</span>
+              </label>
+              <select
+                id="editor-layout-select"
+                value={activeLayout.id}
+                onChange={(e) => handleChangeLayout(e.target.value)}
+                className="w-full min-w-0 px-2.5 py-1.5 text-base sm:text-xs font-medium text-[#F4F4F5] bg-[#09090B] border border-[#27272A] rounded-lg focus:border-zinc-500 outline-none cursor-pointer"
+              >
+                {COMPOSITE_LAYOUTS.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Bandeja escura com Frente & Verso em Papel Branco (#FFFFFF) */}
+            <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-3">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+                {/* Página 1: Frente (Capa) */}
+                <div className="sm:col-span-5 bg-white text-[#111111] border border-zinc-200 rounded-lg p-2.5 flex flex-col justify-between gap-2">
+                  <CardBrandLogo size="mini" />
+
+                  <InteractiveSlotBox
+                    slot={slots[0]}
+                    slotIdx={0}
+                    activeSlotIndex={activeSlotIndex}
+                    onSelect={setActiveSlotIndex}
+                    onClear={handleClearSlot}
+                    className={
+                      activeLayout.id === 'digitals_polaroid'
+                        ? 'p-1 border border-zinc-300 rounded bg-white aspect-[3/4]'
+                        : 'aspect-[3/4]'
+                    }
+                  />
 
                   <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setActiveSlotIndex(0)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setActiveSlotIndex(0);
-                      }
-                    }}
-                    className={`group relative w-full aspect-[3/4] rounded-lg overflow-hidden flex items-center justify-center cursor-pointer transition-all ${
-                      activeSlotIndex === 0
-                        ? 'ring-2 ring-white border border-white'
-                        : slots[0]?.imageUrl
-                        ? 'border border-[#27272A] hover:border-zinc-500'
-                        : 'border border-dashed border-[#27272A] hover:border-zinc-500 bg-[#141417]'
+                    className={`space-y-0.5 ${
+                      activeLayout.id === 'editorial_asymmetric'
+                        ? 'text-left'
+                        : 'text-center'
                     }`}
                   >
-                    {slots[0]?.imageUrl ? (
-                      <>
-                        <CompositeSlotImage slot={slots[0]} />
-                        <button
-                          type="button"
-                          onClick={(e) => handleClearSlot(0, e)}
-                          title="Limpar Capa"
-                          aria-label="Limpar Capa"
-                          className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-black/75 hover:bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </>
-                    ) : (
-                      <div className="flex flex-col items-center justify-center p-2 text-center gap-1">
-                        <Plus className="w-4 h-4 text-[#A1A1AA]" />
-                        <span className="text-[10px] font-medium text-[#A1A1AA]">
-                          Capa
-                        </span>
-                      </div>
-                    )}
-                    <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[8px] font-semibold uppercase tracking-wider text-white pointer-events-none">
-                      Capa
-                    </span>
-                  </div>
-
-                  <div className="mt-2 text-center space-y-1">
-                    <p className="font-serif text-xs font-medium text-[#F4F4F5] truncate">
+                    <p
+                      className={`text-[11px] font-semibold text-[#111111] truncate ${
+                        activeLayout.id === 'high_fashion_minimal'
+                          ? 'uppercase tracking-[0.14em] font-sans text-[10px]'
+                          : activeLayout.id === 'commercial_grid'
+                          ? 'font-sans font-bold'
+                          : 'font-serif'
+                      }`}
+                    >
                       {talentDisplayName}
                     </p>
                     {showAgencyContact && (
-                      <div className="pt-1 border-t border-[#27272A]/80 text-[8.5px] leading-relaxed text-[#A1A1AA] space-y-0.5">
+                      <div className="pt-0.5 border-t border-zinc-200 text-[7.5px] leading-tight text-zinc-600 space-y-0.5">
                         <p className="truncate">{AGENCY_CONTACT.phone}</p>
-                        <p className="truncate">{AGENCY_CONTACT.email}</p>
                         <p className="truncate">{AGENCY_CONTACT.instagram}</p>
                       </div>
                     )}
                   </div>
                 </div>
 
-                {/* Verso (Grid 2x2: Slots 1..4 + Medidas em 2 colunas) */}
-                <div className="col-span-7 flex flex-col justify-between gap-2.5">
-                  <div className="grid grid-cols-2 grid-rows-2 gap-2 flex-1">
-                    {[1, 2, 3, 4].map((slotIdx) => {
-                      const slot = slots[slotIdx];
-                      const isActive = activeSlotIndex === slotIdx;
-                      const hasImg = Boolean(slot?.imageUrl);
-                      return (
-                        <div
-                          key={slot.id}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => setActiveSlotIndex(slotIdx)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setActiveSlotIndex(slotIdx);
-                            }
-                          }}
-                          className={`group relative aspect-[3/4] rounded-lg overflow-hidden flex items-center justify-center cursor-pointer transition-all ${
-                            isActive
-                              ? 'ring-2 ring-white border border-white'
-                              : hasImg
-                              ? 'border border-[#27272A] hover:border-zinc-500'
-                              : 'border border-dashed border-[#27272A] hover:border-zinc-500 bg-[#141417]'
-                          }`}
-                        >
-                          {hasImg ? (
-                            <>
-                              <CompositeSlotImage slot={slot} />
-                              <button
-                                type="button"
-                                onClick={(e) => handleClearSlot(slotIdx, e)}
-                                title={`Remover ${slot.label}`}
-                                aria-label={`Remover ${slot.label}`}
-                                className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/75 hover:bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            </>
-                          ) : (
-                            <div className="flex flex-col items-center justify-center p-1 text-center gap-0.5">
-                              <Plus className="w-3.5 h-3.5 text-[#A1A1AA]" />
-                              <span className="text-[9px] font-medium text-[#A1A1AA]">
-                                {slot.label}
-                              </span>
-                            </div>
-                          )}
+                {/* Página 2: Verso Dinâmico */}
+                <div className="sm:col-span-7 bg-white text-[#111111] border border-zinc-200 rounded-lg p-2.5 flex flex-col justify-between gap-2">
+                  <CardBrandLogo size="mini" />
 
-                          <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/75 text-[8px] font-medium text-white pointer-events-none">
-                            {slot.label}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  {/* Grade de Fotos do Verso conforme Layout */}
+                  {activeLayout.id === 'high_fashion_minimal' ? (
+                    <div className="grid grid-cols-2 gap-1.5 flex-1">
+                      {[1, 2].map((slotIdx) => (
+                        <InteractiveSlotBox
+                          key={slotIdx}
+                          slot={slots[slotIdx]}
+                          slotIdx={slotIdx}
+                          activeSlotIndex={activeSlotIndex}
+                          onSelect={setActiveSlotIndex}
+                          onClear={handleClearSlot}
+                          className="aspect-[9/16]"
+                          compact
+                        />
+                      ))}
+                    </div>
+                  ) : activeLayout.id === 'editorial_asymmetric' ? (
+                    <div className="grid grid-cols-12 gap-1.5 flex-1">
+                      <InteractiveSlotBox
+                        slot={slots[1]}
+                        slotIdx={1}
+                        activeSlotIndex={activeSlotIndex}
+                        onSelect={setActiveSlotIndex}
+                        onClear={handleClearSlot}
+                        className="col-span-7 aspect-[9/16]"
+                        compact
+                      />
+                      <div className="col-span-5 grid grid-rows-2 gap-1.5">
+                        {[2, 3].map((slotIdx) => (
+                          <InteractiveSlotBox
+                            key={slotIdx}
+                            slot={slots[slotIdx]}
+                            slotIdx={slotIdx}
+                            activeSlotIndex={activeSlotIndex}
+                            onSelect={setActiveSlotIndex}
+                            onClear={handleClearSlot}
+                            className="aspect-[4/5]"
+                            compact
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ) : activeLayout.id === 'commercial_grid' ? (
+                    <div className="flex flex-col gap-1.5 flex-1">
+                      <InteractiveSlotBox
+                        slot={slots[1]}
+                        slotIdx={1}
+                        activeSlotIndex={activeSlotIndex}
+                        onSelect={setActiveSlotIndex}
+                        onClear={handleClearSlot}
+                        className="aspect-[16/9]"
+                        compact
+                      />
+                      <div className="grid grid-cols-2 gap-1.5 flex-1">
+                        {[2, 3, 4, 5].map((slotIdx) => (
+                          <InteractiveSlotBox
+                            key={slotIdx}
+                            slot={slots[slotIdx]}
+                            slotIdx={slotIdx}
+                            activeSlotIndex={activeSlotIndex}
+                            onSelect={setActiveSlotIndex}
+                            onClear={handleClearSlot}
+                            className="aspect-[4/5]"
+                            compact
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ) : activeLayout.id === 'digitals_polaroid' ? (
+                    <div className="grid grid-cols-2 grid-rows-2 gap-1.5 flex-1">
+                      {[1, 2, 3, 4].map((slotIdx) => (
+                        <InteractiveSlotBox
+                          key={slotIdx}
+                          slot={slots[slotIdx]}
+                          slotIdx={slotIdx}
+                          activeSlotIndex={activeSlotIndex}
+                          onSelect={setActiveSlotIndex}
+                          onClear={handleClearSlot}
+                          className="aspect-[3/4] p-0.5 border border-zinc-300 rounded bg-white"
+                          compact
+                          footerCaption={
+                            showDigitalCaptions
+                              ? slots[slotIdx]?.caption ||
+                                slots[slotIdx]?.englishLabel
+                              : ''
+                          }
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 grid-rows-2 gap-1.5 flex-1">
+                      {[1, 2, 3, 4].map((slotIdx) => (
+                        <InteractiveSlotBox
+                          key={slotIdx}
+                          slot={slots[slotIdx]}
+                          slotIdx={slotIdx}
+                          activeSlotIndex={activeSlotIndex}
+                          onSelect={setActiveSlotIndex}
+                          onClear={handleClearSlot}
+                          className="aspect-[3/4]"
+                          compact
+                        />
+                      ))}
+                    </div>
+                  )}
 
-                  {/* Rodapé em 2 colunas de medidas (sem repetir contatos no verso) */}
-                  <div className="border border-dashed border-[#27272A] rounded-lg py-2 px-2.5">
+                  {/* Rodapé em Inglês do Verso */}
+                  <div className="border-t border-zinc-200 pt-1.5">
                     {selectedAttrs.length > 0 ? (
-                      <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-left text-[9.5px] leading-snug">
+                      <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-left text-[8.5px] leading-tight">
                         <div className="space-y-0.5 min-w-0">
                           {backColumns.left.map((a) => (
-                            <p key={a.id} className="truncate text-[#A1A1AA]">
-                              {a.label}:{' '}
-                              <span className="font-semibold text-[#F4F4F5]">
+                            <p key={a.id} className="truncate text-zinc-600">
+                              {a.label}{' '}
+                              <span className="font-semibold text-[#111111]">
                                 {a.value}
                               </span>
                             </p>
@@ -1744,9 +2021,9 @@ export default function CompoMakeEditor({ talents = [] }) {
                         </div>
                         <div className="space-y-0.5 min-w-0">
                           {backColumns.right.map((a) => (
-                            <p key={a.id} className="truncate text-[#A1A1AA]">
-                              {a.label}:{' '}
-                              <span className="font-semibold text-[#F4F4F5]">
+                            <p key={a.id} className="truncate text-zinc-600">
+                              {a.label}{' '}
+                              <span className="font-semibold text-[#111111]">
                                 {a.value}
                               </span>
                             </p>
@@ -1754,8 +2031,8 @@ export default function CompoMakeEditor({ talents = [] }) {
                         </div>
                       </div>
                     ) : (
-                      <p className="text-center text-[10px] text-[#A1A1AA]">
-                        Selecione medidas abaixo
+                      <p className="text-center text-[8.5px] text-zinc-500">
+                        Select measurements below
                       </p>
                     )}
                   </div>
@@ -1763,60 +2040,174 @@ export default function CompoMakeEditor({ talents = [] }) {
               </div>
             </div>
 
-            {/* Toggle: Exibir contatos da agência */}
-            <div className="mt-3.5 pt-3.5 border-t border-[#27272A] flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-[#F4F4F5]">
-                  Exibir contatos da agência
-                </p>
-                <p className="text-[11px] text-[#A1A1AA] truncate">
-                  {AGENCY_CONTACT.instagram} • {AGENCY_CONTACT.phone} •{' '}
-                  {AGENCY_CONTACT.email}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={showAgencyContact}
-                onClick={handleToggleAgencyContact}
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
-                  showAgencyContact
-                    ? 'bg-[#FAFAFA] border-[#FAFAFA]'
-                    : 'bg-[#09090B] border-[#27272A]'
-                }`}
-              >
-                <span
-                  className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
+            {/* Toggles: Contatos + Legendas Digitals */}
+            <div className="pt-2 border-t border-[#27272A] space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#F4F4F5]">
+                    Exibir contatos da agência
+                  </p>
+                  <p className="text-[11px] text-[#A1A1AA] truncate">
+                    {AGENCY_CONTACT.instagram} • {AGENCY_CONTACT.phone} •{' '}
+                    {AGENCY_CONTACT.email}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={showAgencyContact}
+                  onClick={handleToggleAgencyContact}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
                     showAgencyContact
-                      ? 'translate-x-4 bg-[#09090B]'
-                      : 'translate-x-0.5 bg-zinc-400'
+                      ? 'bg-[#FAFAFA] border-[#FAFAFA]'
+                      : 'bg-[#09090B] border-[#27272A]'
                   }`}
-                />
-              </button>
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
+                      showAgencyContact
+                        ? 'translate-x-4 bg-[#09090B]'
+                        : 'translate-x-0.5 bg-zinc-400'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {activeLayout.supportsCaptions && (
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#27272A]/60">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-[#F4F4F5]">
+                      Legendas dos quadros (FRONT / PROFILE / 3/4 / FULL BODY)
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showDigitalCaptions}
+                    onClick={() => {
+                      setShowDigitalCaptions((prev) => !prev);
+                      setIsCompositeDirty(true);
+                    }}
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                      showDigitalCaptions
+                        ? 'bg-[#FAFAFA] border-[#FAFAFA]'
+                        : 'bg-[#09090B] border-[#27272A]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
+                        showDigitalCaptions
+                          ? 'translate-x-4 bg-[#09090B]'
+                          : 'translate-x-0.5 bg-zinc-400'
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
             </div>
           </section>
 
-          {/* Bloco 2: Informações do Talento */}
-          <section className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between gap-3">
+          {/* Bloco 2: Informações do Talento + Sistema de Unidades */}
+          <section className="bg-[#141417] border border-[#27272A] rounded-2xl p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-[#F4F4F5]">
                   Informações do talento
                 </h2>
                 <p className="text-[11px] text-[#A1A1AA] mt-0.5">
-                  Clique nos itens para incluir ou remover do rodapé
+                  Card renderizado 100% em inglês • Clique para incluir ou
+                  remover
                 </p>
               </div>
-              <select
-                value={infoPreset}
-                onChange={(e) => setInfoPreset(e.target.value)}
-                className="px-2.5 py-1.5 text-xs font-medium text-[#F4F4F5] bg-[#09090B] border border-[#27272A] rounded-lg focus:border-zinc-500 outline-none cursor-pointer"
-              >
-                <option value="editorial">Editorial</option>
-                <option value="fashion">Fashion</option>
-                <option value="commercial">Comercial</option>
-                <option value="kids">Kids</option>
-              </select>
+            </div>
+
+            {/* Seletor de Sistema de Unidades */}
+            <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                  Sistema de Unidades
+                </span>
+                <span className="text-[10px] text-zinc-500">
+                  Conversão automática
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1 bg-[#141417] p-1 rounded-lg border border-[#27272A]">
+                {[
+                  { id: 'metric', label: 'Metric (cm/kg)' },
+                  { id: 'imperial', label: 'Imperial (ft/lbs)' },
+                  { id: 'dual', label: 'Dual (Ambos)' },
+                ].map((opt) => {
+                  const isActive = unitConfig.preset === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => applyUnitPreset(opt.id)}
+                      className={`px-2 py-1.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer truncate ${
+                        isActive
+                          ? 'bg-[#FAFAFA] text-[#09090B] font-semibold'
+                          : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Overrides granulares por tipo de unidade */}
+              <div className="grid grid-cols-3 gap-2 pt-0.5">
+                <label className="space-y-1">
+                  <span className="block text-[10px] text-[#A1A1AA]">
+                    Medidas
+                  </span>
+                  <select
+                    value={unitConfig.length}
+                    onChange={(e) =>
+                      updateUnitOverride('length', e.target.value)
+                    }
+                    className="w-full px-2 py-1 text-[11px] font-medium text-[#F4F4F5] bg-[#141417] border border-[#27272A] rounded-md outline-none cursor-pointer"
+                  >
+                    <option value="cm">cm</option>
+                    <option value="imperial">ft / in</option>
+                    <option value="both">Ambos</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="block text-[10px] text-[#A1A1AA]">Peso</span>
+                  <select
+                    value={unitConfig.weight}
+                    onChange={(e) =>
+                      updateUnitOverride('weight', e.target.value)
+                    }
+                    className="w-full px-2 py-1 text-[11px] font-medium text-[#F4F4F5] bg-[#141417] border border-[#27272A] rounded-md outline-none cursor-pointer"
+                  >
+                    <option value="kg">kg</option>
+                    <option value="lbs">lbs</option>
+                    <option value="both">Ambos</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="block text-[10px] text-[#A1A1AA]">
+                    Calçado
+                  </span>
+                  <select
+                    value={unitConfig.shoes}
+                    onChange={(e) =>
+                      updateUnitOverride('shoes', e.target.value)
+                    }
+                    className="w-full px-2 py-1 text-[11px] font-medium text-[#F4F4F5] bg-[#141417] border border-[#27272A] rounded-md outline-none cursor-pointer"
+                  >
+                    <option value="EU">EU</option>
+                    <option value="US">US</option>
+                    <option value="BR">BR</option>
+                    <option value="US_EU">US / EU</option>
+                  </select>
+                </label>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
@@ -1832,7 +2223,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                 </div>
 
                 {selectedAttrs.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-col gap-1.5">
                     {selectedAttrs.map((attr) => (
                       <button
                         key={attr.id}
@@ -1842,7 +2233,10 @@ export default function CompoMakeEditor({ talents = [] }) {
                         className="w-full px-2.5 py-1.5 rounded-lg bg-[#141417] border border-[#27272A] hover:border-zinc-500 text-left text-[11px] transition-colors flex items-center justify-between gap-2 cursor-pointer"
                       >
                         <span className="text-[#A1A1AA] truncate">
-                          {attr.label}
+                          {attr.label}{' '}
+                          <span className="text-[9.5px] text-zinc-500">
+                            ({attr.uiLabel})
+                          </span>
                         </span>
                         <span className="font-semibold text-[#F4F4F5] shrink-0">
                           {attr.value}
@@ -1869,7 +2263,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                 </div>
 
                 {availableAttrs.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-col gap-1.5">
                     {availableAttrs.map((attr) => (
                       <button
                         key={attr.id}
@@ -1879,7 +2273,10 @@ export default function CompoMakeEditor({ talents = [] }) {
                         className="w-full px-2.5 py-1.5 rounded-lg bg-transparent border border-dashed border-[#27272A] hover:border-zinc-500 text-left text-[11px] transition-colors flex items-center justify-between gap-2 cursor-pointer"
                       >
                         <span className="text-[#A1A1AA] truncate">
-                          {attr.label}
+                          {attr.label}{' '}
+                          <span className="text-[9.5px] text-zinc-500">
+                            ({attr.uiLabel})
+                          </span>
                         </span>
                         <span className="font-medium text-zinc-300 shrink-0">
                           {attr.value}
@@ -1898,14 +2295,14 @@ export default function CompoMakeEditor({ talents = [] }) {
         </div>
       </div>
 
-      {/* Modal de Pré-Visualização do Composite (Frente + Verso) */}
+      {/* Modal de Pré-Visualização do Composite (Frente + Verso 100% Inglês) */}
       {isPreviewModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
           onClick={() => setIsPreviewModalOpen(false)}
         >
           <div
-            className="bg-[#141417] border border-[#27272A] ring-1 ring-inset ring-white/[0.06] rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto p-6"
+            className="bg-[#141417] border border-[#27272A] ring-1 ring-inset ring-white/[0.06] rounded-2xl shadow-2xl max-w-4xl w-[calc(100vw-2rem)] sm:w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#27272A]">
@@ -1914,7 +2311,8 @@ export default function CompoMakeEditor({ talents = [] }) {
                   Pré-visualização — {talentDisplayName}
                 </h3>
                 <p className="text-xs text-[#A1A1AA] mt-0.5">
-                  {designTemplate} • Frente e Verso ({filledCount}/5 fotos)
+                  {activeLayout.label} • Frente e Verso ({filledCount}/
+                  {activeLayout.totalSlots} fotos)
                 </p>
               </div>
               <button
@@ -1931,14 +2329,35 @@ export default function CompoMakeEditor({ talents = [] }) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Página 1 — Frente (Capa) */}
               <div className="bg-white text-[#111111] border border-zinc-200 rounded-xl p-6 sm:p-8 flex flex-col justify-between shadow-lg">
-                <div className="text-center pb-4">
-                  <span className="font-serif text-base tracking-[0.26em] font-semibold text-[#111111] uppercase">
-                    {talentAgencyLabel}
-                  </span>
+                <div className="pb-4">
+                  <CardBrandLogo size="modal" />
                 </div>
 
-                <div className="w-full max-w-[300px] mx-auto aspect-[3/4] rounded-lg border border-zinc-200 bg-zinc-100 overflow-hidden flex items-center justify-center">
-                  {slots[0]?.imageUrl ? (
+                <div
+                  className={`w-full mx-auto overflow-hidden flex items-center justify-center ${
+                    activeLayout.id === 'high_fashion_minimal'
+                      ? 'max-w-[330px] aspect-[3/4] rounded-sm bg-zinc-100 border border-zinc-200'
+                      : activeLayout.id === 'digitals_polaroid'
+                      ? 'max-w-[295px] p-2.5 bg-white border border-zinc-300 rounded-md shadow-xs'
+                      : 'max-w-[300px] aspect-[3/4] rounded-lg bg-zinc-100 border border-zinc-200'
+                  }`}
+                >
+                  {activeLayout.id === 'digitals_polaroid' ? (
+                    <div className="w-full space-y-2">
+                      <div className="w-full aspect-[3/4] rounded-[3px] bg-zinc-100 overflow-hidden flex items-center justify-center">
+                        {slots[0]?.imageUrl ? (
+                          <CompositeSlotImage slot={slots[0]} />
+                        ) : (
+                          <span className="text-xs uppercase tracking-[0.22em] text-zinc-500">
+                            HEADSHOT
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10px] font-semibold tracking-[0.25em] text-zinc-500 uppercase text-center">
+                        DIGITALS
+                      </p>
+                    </div>
+                  ) : slots[0]?.imageUrl ? (
                     <CompositeSlotImage slot={slots[0]} />
                   ) : (
                     <div className="text-center p-4">
@@ -1946,18 +2365,38 @@ export default function CompoMakeEditor({ talents = [] }) {
                         {activeTalent?.officeName || 'ÉVORA'}
                       </p>
                       <p className="text-[10px] tracking-[0.28em] text-zinc-500 uppercase mt-1">
-                        Capa vazia
+                        COVER PHOTO
                       </p>
                     </div>
                   )}
                 </div>
 
-                <div className="pt-5 text-center space-y-2.5">
-                  <p className="font-serif text-2xl font-medium text-[#111111] tracking-wide">
+                <div
+                  className={`pt-5 space-y-2 ${
+                    activeLayout.id === 'editorial_asymmetric'
+                      ? 'text-left max-w-[300px] mx-auto w-full'
+                      : 'text-center'
+                  }`}
+                >
+                  <p
+                    className={`text-2xl text-[#111111] ${
+                      activeLayout.id === 'high_fashion_minimal'
+                        ? 'font-sans text-xl font-medium uppercase tracking-[0.22em]'
+                        : activeLayout.id === 'commercial_grid'
+                        ? 'font-sans font-bold tracking-tight'
+                        : 'font-serif font-medium tracking-wide'
+                    }`}
+                  >
                     {talentDisplayName}
                   </p>
                   {showAgencyContact && (
-                    <div className="pt-2.5 border-t border-zinc-200 w-44 mx-auto space-y-1 text-[11px] text-[#52525B] leading-relaxed">
+                    <div
+                      className={`pt-2 border-t border-zinc-200 space-y-0.5 text-[11px] text-[#52525B] leading-relaxed ${
+                        activeLayout.id === 'editorial_asymmetric'
+                          ? ''
+                          : 'w-48 mx-auto'
+                      }`}
+                    >
                       <p>{AGENCY_CONTACT.phone}</p>
                       <p>{AGENCY_CONTACT.email}</p>
                       <p>{AGENCY_CONTACT.instagram}</p>
@@ -1966,55 +2405,52 @@ export default function CompoMakeEditor({ talents = [] }) {
                 </div>
               </div>
 
-              {/* Página 2 — Verso (4 Fotos + Medidas em 2 Colunas) */}
+              {/* Página 2 — Verso */}
               <div className="bg-white text-[#111111] border border-zinc-200 rounded-xl p-6 sm:p-8 flex flex-col justify-between shadow-lg">
-                <div className="grid grid-cols-2 gap-3.5 flex-1">
-                  {[1, 2, 3, 4].map((slotIdx) => {
-                    const slot = slots[slotIdx];
-                    return (
-                      <div
-                        key={slot.id}
-                        className="aspect-[3/4] rounded-lg bg-zinc-100 border border-zinc-200 overflow-hidden flex items-center justify-center"
-                      >
-                        {slot?.imageUrl ? (
-                          <CompositeSlotImage slot={slot} />
-                        ) : (
-                          <span className="text-[11px] text-zinc-500">
-                            {slot.label}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
+                <div className="pb-4">
+                  <CardBrandLogo size="modal" />
                 </div>
+
+                {renderPreviewBackSlots()}
 
                 <div className="mt-5 pt-4 border-t border-zinc-200">
                   {selectedAttrs.length > 0 ? (
-                    <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-left text-xs leading-relaxed">
-                      <div className="space-y-1.5 min-w-0">
-                        {backColumns.left.map((a) => (
-                          <p key={a.id} className="text-[#52525B] truncate">
-                            {a.label}:{' '}
-                            <strong className="font-semibold text-[#111111]">
-                              {a.value}
-                            </strong>
-                          </p>
+                    activeLayout.id === 'high_fashion_minimal' ? (
+                      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[#111111]">
+                        {selectedAttrs.map((a) => (
+                          <span key={a.id} className="whitespace-nowrap">
+                            <span className="text-[#52525B]">{a.label}</span>{' '}
+                            <strong className="font-semibold">{a.value}</strong>
+                          </span>
                         ))}
                       </div>
-                      <div className="space-y-1.5 min-w-0">
-                        {backColumns.right.map((a) => (
-                          <p key={a.id} className="text-[#52525B] truncate">
-                            {a.label}:{' '}
-                            <strong className="font-semibold text-[#111111]">
-                              {a.value}
-                            </strong>
-                          </p>
-                        ))}
+                    ) : (
+                      <div className="grid grid-cols-2 gap-x-5 gap-y-1.5 text-left text-xs leading-relaxed">
+                        <div className="space-y-1 min-w-0">
+                          {backColumns.left.map((a) => (
+                            <p key={a.id} className="text-[#52525B] truncate">
+                              {a.label}{' '}
+                              <strong className="font-semibold text-[#111111]">
+                                {a.value}
+                              </strong>
+                            </p>
+                          ))}
+                        </div>
+                        <div className="space-y-1 min-w-0">
+                          {backColumns.right.map((a) => (
+                            <p key={a.id} className="text-[#52525B] truncate">
+                              {a.label}{' '}
+                              <strong className="font-semibold text-[#111111]">
+                                {a.value}
+                              </strong>
+                            </p>
+                          ))}
+                        </div>
                       </div>
-                    </div>
+                    )
                   ) : (
                     <p className="text-center text-xs text-zinc-500">
-                      Nenhuma medida selecionada
+                      No measurements selected
                     </p>
                   )}
                 </div>
@@ -2074,7 +2510,7 @@ export default function CompoMakeEditor({ talents = [] }) {
           onClick={() => setIsExportModalOpen(false)}
         >
           <div
-            className="bg-[#141417] border border-[#27272A] ring-1 ring-inset ring-white/[0.06] rounded-2xl shadow-2xl max-w-xl w-full p-6 space-y-5 max-h-[92vh] overflow-y-auto"
+            className="bg-[#141417] border border-[#27272A] ring-1 ring-inset ring-white/[0.06] rounded-2xl shadow-2xl max-w-xl w-[calc(100vw-2rem)] sm:w-full p-5 sm:p-6 space-y-5 max-h-[92vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#27272A]">
@@ -2083,7 +2519,8 @@ export default function CompoMakeEditor({ talents = [] }) {
                   Exportar &amp; Enviar
                 </h3>
                 <p className="text-xs text-[#A1A1AA] mt-0.5">
-                  {talentDisplayName} • Alta resolução ({filledCount}/5 fotos)
+                  {talentDisplayName} • {activeLayout.shortLabel} ({filledCount}/
+                  {activeLayout.totalSlots} fotos)
                 </p>
               </div>
               <button
@@ -2106,6 +2543,28 @@ export default function CompoMakeEditor({ talents = [] }) {
                 <button
                   type="button"
                   disabled={Boolean(exportBusyKey)}
+                  onClick={() => handleDownloadAction('pdf')}
+                  className="w-full px-4 py-3 rounded-xl bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <FileDown className="w-4 h-4 text-[#F4F4F5] shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#F4F4F5]">
+                        Exportar PDF (Frente e Verso)
+                      </p>
+                      <p className="text-[11px] text-[#A1A1AA]">
+                        Documento A5 (2 páginas) pronto para envio e impressão
+                      </p>
+                    </div>
+                  </div>
+                  {exportBusyKey === 'pdf' && (
+                    <Loader2 className="w-4 h-4 animate-spin text-[#F4F4F5] shrink-0" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={Boolean(exportBusyKey)}
                   onClick={() => handleDownloadAction('png')}
                   className="w-full px-4 py-3 rounded-xl bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors disabled:opacity-60 cursor-pointer"
                 >
@@ -2113,10 +2572,10 @@ export default function CompoMakeEditor({ talents = [] }) {
                     <Download className="w-4 h-4 text-[#F4F4F5] shrink-0" />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#F4F4F5]">
-                        Baixar PNG (Frente + Verso)
+                        Baixar PNG (Alta Resolução)
                       </p>
                       <p className="text-[11px] text-[#A1A1AA]">
-                        Imagem horizontal em alta definição ideal para WhatsApp
+                        Imagem horizontal Frente + Verso em alta definição
                       </p>
                     </div>
                   </div>
@@ -2135,10 +2594,10 @@ export default function CompoMakeEditor({ talents = [] }) {
                     <FileDown className="w-4 h-4 text-[#F4F4F5] shrink-0" />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#F4F4F5]">
-                        Baixar Frente e Verso separados
+                        Baixar Frente e Verso separados (2 PNGs)
                       </p>
                       <p className="text-[11px] text-[#A1A1AA]">
-                        2 arquivos PNG individuais (Capa + Verso 2×2)
+                        2 arquivos PNG individuais em alta resolução
                       </p>
                     </div>
                   </div>
@@ -2150,27 +2609,27 @@ export default function CompoMakeEditor({ talents = [] }) {
                 <button
                   type="button"
                   disabled={Boolean(exportBusyKey)}
-                  onClick={() => handleDownloadAction('pdf')}
+                  onClick={() => handleDownloadAction('jpg')}
                   className="w-full px-4 py-3 rounded-xl bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <FileDown className="w-4 h-4 text-[#F4F4F5] shrink-0" />
+                    <Download className="w-4 h-4 text-[#F4F4F5] shrink-0" />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#F4F4F5]">
-                        Baixar PDF Editorial (2 páginas)
+                        Baixar JPG (Leve para WhatsApp / E-mail)
                       </p>
                       <p className="text-[11px] text-[#A1A1AA]">
-                        Documento pronto para envio profissional e impressão
+                        Arquivo otimizado e leve para envio rápido a clientes
                       </p>
                     </div>
                   </div>
-                  {exportBusyKey === 'pdf' && (
+                  {exportBusyKey === 'jpg' && (
                     <Loader2 className="w-4 h-4 animate-spin text-[#F4F4F5] shrink-0" />
                   )}
                 </button>
               </div>
 
-              {/* Opção discreta de Preset JSON */}
+              {/* Preset JSON */}
               <div className="pt-1 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -2310,8 +2769,9 @@ export default function CompoMakeEditor({ talents = [] }) {
         isOpen={isSwitchModalOpen}
         onClose={() => setIsSwitchModalOpen(false)}
         customTalents={talents}
+        initialTalent={activeTalent}
         initialTalentName={talentDisplayName}
-        initialDesign={designTemplate}
+        initialDesign={activeLayout.id}
         mode="switch"
         onSelectTalent={handleSwitchTalent}
       />

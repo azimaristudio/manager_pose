@@ -2,7 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  Download,
   ExternalLink,
+  Eye,
+  FileDown,
   LayoutGrid,
   Loader2,
   MoreHorizontal,
@@ -15,6 +18,11 @@ import {
   extractSafeUrl,
   moveMediaToTrash,
 } from '../../services/mediaTrashService';
+import {
+  exportSavedCompositeJpg,
+  exportSavedCompositePdf,
+  exportSavedCompositePng,
+} from '../../utils/compositeExporter';
 import SmartImage from '../ui/SmartImage';
 import {
   MediaBulkActionBar,
@@ -114,10 +122,25 @@ export default function TalentCompositesTab({
   const [contextMenu, setContextMenu] = useState(null);
   const [confirmDeleteUrls, setConfirmDeleteUrls] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [exportBusyKey, setExportBusyKey] = useState('');
   const [toast, setToast] = useState(null);
 
   const menuRef = useRef(null);
   const prevTalentIdRef = useRef(talent?.id);
+
+  const talentDisplayName =
+    talent?.stageName || talent?.fullName || talent?.name || 'Talent';
+
+  const lightboxCompoList = useMemo(
+    () =>
+      compoItems.map((item) => ({
+        ...item,
+        isComposite: true,
+        label: item.title || 'Composite',
+        tag: item.layoutLabel || item.subtitle || 'Composite',
+      })),
+    [compoItems]
+  );
 
   useEffect(() => {
     if (prevTalentIdRef.current !== talent?.id) {
@@ -126,6 +149,7 @@ export default function TalentCompositesTab({
       setContextMenu(null);
       setConfirmDeleteUrls(null);
       setToast(null);
+      setExportBusyKey('');
     }
   }, [talent?.id]);
 
@@ -192,14 +216,62 @@ export default function TalentCompositesTab({
   }, [contextMenu]);
 
   const openCardContextMenu = (clientX, clientY, item) => {
-    const menuWidth = 196;
-    const menuHeight = 96;
+    const menuWidth = 232;
+    const menuHeight = item?.frontUrl && item?.backUrl ? 236 : 200;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
 
     const x = Math.min(Math.max(8, clientX), vw - menuWidth - 8);
     const y = Math.min(Math.max(8, clientY), vh - menuHeight - 8);
     setContextMenu({ x, y, item });
+  };
+
+  const handleExportCard = async (item, kind) => {
+    const busyKey = `${item.id || item.url}:${kind}`;
+    if (exportBusyKey) return;
+    setExportBusyKey(busyKey);
+    setContextMenu(null);
+
+    try {
+      if (kind === 'pdf') {
+        const filename = await exportSavedCompositePdf(item, talentDisplayName);
+        setToast({
+          type: 'success',
+          message: `PDF exportado: ${filename}`,
+        });
+      } else if (kind === 'png') {
+        const filename = await exportSavedCompositePng(
+          item,
+          talentDisplayName,
+          'spread'
+        );
+        setToast({
+          type: 'success',
+          message: `PNG baixado: ${filename}`,
+        });
+      } else if (kind === 'split') {
+        await exportSavedCompositePng(item, talentDisplayName, 'split');
+        setToast({
+          type: 'success',
+          message: 'Frente e Verso (PNG) baixados com sucesso.',
+        });
+      } else if (kind === 'jpg') {
+        const filename = await exportSavedCompositeJpg(item, talentDisplayName);
+        setToast({
+          type: 'success',
+          message: `JPG otimizado baixado: ${filename}`,
+        });
+      }
+    } catch (err) {
+      console.error('Erro ao exportar composite salvo:', err);
+      setToast({
+        type: 'error',
+        message:
+          err?.message || 'Não foi possível exportar este composite.',
+      });
+    } finally {
+      setExportBusyKey('');
+    }
   };
 
   const handleConfirmDeleteUrls = async (urls) => {
@@ -228,6 +300,12 @@ export default function TalentCompositesTab({
           subtitle: matchedItem?.subtitle || 'Composite',
           status: matchedItem?.status || 'Salvo',
           url,
+          frontUrl: matchedItem?.frontUrl || undefined,
+          backUrl: matchedItem?.backUrl || undefined,
+          layoutId: matchedItem?.layoutId || undefined,
+          layoutLabel: matchedItem?.layoutLabel || undefined,
+          unitConfig: matchedItem?.unitConfig || undefined,
+          createdAt: matchedItem?.createdAt || undefined,
           galleryMediaEntry,
         },
       };
@@ -347,6 +425,11 @@ export default function TalentCompositesTab({
         <div className={`grid ${gridClass}`}>
           {compoItems.map((item, idx) => {
             const isSelected = selectedUrlSet.has(item.url);
+            const itemKey = item.id || item.url;
+            const isPdfBusy = exportBusyKey === `${itemKey}:pdf`;
+            const isPngBusy = exportBusyKey === `${itemKey}:png`;
+            const isJpgBusy = exportBusyKey === `${itemKey}:jpg`;
+
             return (
               <div
                 key={item.id || idx}
@@ -355,80 +438,130 @@ export default function TalentCompositesTab({
                   e.preventDefault();
                   openCardContextMenu(e.clientX, e.clientY, item);
                 }}
-                className={`group relative aspect-[3/4] bg-[#09090B] border rounded-xl overflow-hidden transition-all ${
+                className={`group bg-[#09090B] border rounded-xl overflow-hidden flex flex-col transition-all ${
                   isSelected
                     ? 'border-[#FAFAFA] ring-2 ring-[#FAFAFA]'
                     : 'border-[#27272A] hover:border-zinc-500'
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => onOpenLightbox(compoItems, idx)}
-                  className="w-full h-full block text-left cursor-pointer"
-                >
-                  <SmartImage
-                    src={item.url}
-                    alt={item.title || 'Composite'}
-                    className="w-full h-full object-cover object-top group-hover:scale-[1.02]"
-                  />
-                </button>
+                <div className="relative aspect-[3/4] w-full overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => onOpenLightbox(lightboxCompoList, idx)}
+                    className="w-full h-full block text-left cursor-pointer"
+                  >
+                    <SmartImage
+                      src={item.url}
+                      alt={item.title || 'Composite'}
+                      className="w-full h-full object-cover object-top group-hover:scale-[1.02]"
+                    />
+                  </button>
 
-                <button
-                  type="button"
-                  data-card-checkbox={isSelected ? 'checked' : 'unchecked'}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleSelectUrl(item.url);
-                  }}
-                  aria-label={
-                    isSelected
-                      ? `Desmarcar ${item.title || 'Composite'}`
-                      : `Selecionar ${item.title || 'Composite'}`
-                  }
-                  className={`absolute z-10 rounded-md border flex items-center justify-center transition-colors cursor-pointer ${
-                    isCompact
-                      ? 'top-1.5 left-1.5 w-4 h-4'
-                      : 'top-2 left-2 w-5 h-5'
-                  } ${
-                    isSelected
-                      ? 'bg-[#FAFAFA] border-[#FAFAFA] text-[#09090B]'
-                      : 'bg-[#09090B]/75 border-white/25 text-transparent hover:border-[#FAFAFA]'
-                  }`}
-                >
-                  <Check
-                    className={`${
-                      isCompact ? 'w-3 h-3' : 'w-3.5 h-3.5'
-                    } stroke-[2.75]`}
-                  />
-                </button>
+                  <button
+                    type="button"
+                    data-card-checkbox={isSelected ? 'checked' : 'unchecked'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSelectUrl(item.url);
+                    }}
+                    aria-label={
+                      isSelected
+                        ? `Desmarcar ${item.title || 'Composite'}`
+                        : `Selecionar ${item.title || 'Composite'}`
+                    }
+                    className={`absolute z-10 rounded-md border flex items-center justify-center transition-colors cursor-pointer ${
+                      isCompact
+                        ? 'top-1.5 left-1.5 w-4 h-4'
+                        : 'top-2 left-2 w-5 h-5'
+                    } ${
+                      isSelected
+                        ? 'bg-[#FAFAFA] border-[#FAFAFA] text-[#09090B]'
+                        : 'bg-[#09090B]/75 border-white/25 text-transparent hover:border-[#FAFAFA]'
+                    }`}
+                  >
+                    <Check
+                      className={`${
+                        isCompact ? 'w-3 h-3' : 'w-3.5 h-3.5'
+                      } stroke-[2.75]`}
+                    />
+                  </button>
 
-                <span
-                  className={`photo-overlay-badge z-10 pointer-events-none absolute rounded-md bg-black/75 border border-white/10 font-medium text-[#F4F4F5] truncate ${
-                    isCompact
-                      ? 'bottom-1.5 left-1.5 px-1.5 py-0.5 text-[9px] max-w-[82%]'
-                      : 'bottom-2 left-2 px-2 py-0.5 text-[10px] max-w-[85%]'
-                  }`}
-                >
-                  {item.title || 'Composite'}
-                </span>
+                  <span
+                    className={`photo-overlay-badge z-10 pointer-events-none absolute rounded-md bg-black/75 border border-white/10 font-medium text-[#F4F4F5] truncate ${
+                      isCompact
+                        ? 'bottom-1.5 left-1.5 px-1.5 py-0.5 text-[9px] max-w-[82%]'
+                        : 'bottom-2 left-2 px-2 py-0.5 text-[10px] max-w-[85%]'
+                    }`}
+                  >
+                    {item.title || 'Composite'}
+                  </span>
 
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    openCardContextMenu(rect.right - 180, rect.bottom + 6, item);
-                  }}
-                  title="Opções do Composite"
-                  aria-label="Opções do Composite"
-                  className={`photo-overlay-badge z-10 absolute rounded-lg bg-black/75 hover:bg-[#141417] border border-white/10 text-[#F4F4F5] opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer ${
-                    isCompact ? 'top-1.5 right-1.5 p-1' : 'top-2 right-2 p-1.5'
-                  }`}
-                >
-                  <MoreHorizontal
-                    className={isCompact ? 'w-3 h-3' : 'w-3.5 h-3.5'}
-                  />
-                </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      openCardContextMenu(rect.right - 210, rect.bottom + 6, item);
+                    }}
+                    title="Opções do Composite"
+                    aria-label="Opções do Composite"
+                    className={`photo-overlay-badge z-10 absolute rounded-lg bg-black/75 hover:bg-[#141417] border border-white/10 text-[#F4F4F5] opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer ${
+                      isCompact ? 'top-1.5 right-1.5 p-1' : 'top-2 right-2 p-1.5'
+                    }`}
+                  >
+                    <MoreHorizontal
+                      className={isCompact ? 'w-3 h-3' : 'w-3.5 h-3.5'}
+                    />
+                  </button>
+                </div>
+
+                {/* Barra Rápida de Exportação (PDF / PNG / JPG) */}
+                <div className="px-2 py-1.5 bg-[#141417] border-t border-[#27272A] grid grid-cols-3 gap-1">
+                  <button
+                    type="button"
+                    disabled={Boolean(exportBusyKey)}
+                    onClick={() => handleExportCard(item, 'pdf')}
+                    title="Exportar PDF (Frente e Verso)"
+                    className="inline-flex items-center justify-center gap-1 py-1 rounded-md bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[10px] font-semibold text-[#F4F4F5] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {isPdfBusy ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <FileDown className="w-3 h-3 text-[#A1A1AA]" />
+                    )}
+                    <span>PDF</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={Boolean(exportBusyKey)}
+                    onClick={() => handleExportCard(item, 'png')}
+                    title="Baixar PNG (Alta Resolução)"
+                    className="inline-flex items-center justify-center gap-1 py-1 rounded-md bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[10px] font-semibold text-[#F4F4F5] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {isPngBusy ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Download className="w-3 h-3 text-[#A1A1AA]" />
+                    )}
+                    <span>PNG</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={Boolean(exportBusyKey)}
+                    onClick={() => handleExportCard(item, 'jpg')}
+                    title="Baixar JPG (Leve para WhatsApp/E-mail)"
+                    className="inline-flex items-center justify-center gap-1 py-1 rounded-md bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[10px] font-semibold text-[#F4F4F5] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {isJpgBusy ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Download className="w-3 h-3 text-[#A1A1AA]" />
+                    )}
+                    <span>JPG</span>
+                  </button>
+                </div>
               </div>
             );
           })}
@@ -464,9 +597,62 @@ export default function TalentCompositesTab({
         <div
           ref={menuRef}
           style={{ top: `${contextMenu.y}px`, left: `${contextMenu.x}px` }}
-          className="fixed z-[65] bg-[#141417] border border-[#27272A] rounded-xl shadow-2xl py-1.5 min-w-[188px] text-xs"
+          className="fixed z-[65] bg-[#141417] border border-[#27272A] rounded-xl shadow-2xl py-1.5 min-w-[224px] text-xs"
           onContextMenu={(e) => e.preventDefault()}
         >
+          <button
+            type="button"
+            onClick={() => {
+              const idx = compoItems.findIndex(
+                (c) => c.url === contextMenu.item.url
+              );
+              setContextMenu(null);
+              onOpenLightbox(lightboxCompoList, idx >= 0 ? idx : 0);
+            }}
+            className="w-full px-3 py-2 flex items-center gap-2 text-left text-[#F4F4F5] hover:bg-[#1C1C21] transition-colors cursor-pointer"
+          >
+            <Eye className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span>Visualizar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleExportCard(contextMenu.item, 'pdf')}
+            className="w-full px-3 py-2 flex items-center gap-2 text-left text-[#F4F4F5] hover:bg-[#1C1C21] transition-colors cursor-pointer"
+          >
+            <FileDown className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span>Exportar PDF (Frente e Verso)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleExportCard(contextMenu.item, 'png')}
+            className="w-full px-3 py-2 flex items-center gap-2 text-left text-[#F4F4F5] hover:bg-[#1C1C21] transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span>Baixar PNG (Alta Resolução)</span>
+          </button>
+
+          {contextMenu.item?.frontUrl && contextMenu.item?.backUrl && (
+            <button
+              type="button"
+              onClick={() => handleExportCard(contextMenu.item, 'split')}
+              className="w-full px-3 py-2 flex items-center gap-2 text-left text-[#F4F4F5] hover:bg-[#1C1C21] transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
+              <span>Baixar Frente e Verso (PNG)</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => handleExportCard(contextMenu.item, 'jpg')}
+            className="w-full px-3 py-2 flex items-center gap-2 text-left text-[#F4F4F5] hover:bg-[#1C1C21] transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span>Baixar JPG (WhatsApp / E-mail)</span>
+          </button>
+
           <a
             href={contextMenu.item.url}
             target="_blank"
@@ -490,7 +676,7 @@ export default function TalentCompositesTab({
             className="w-full px-3 py-2 flex items-center gap-2 text-left text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>Excluir</span>
+            <span>Mover para Lixeira</span>
           </button>
         </div>
       )}

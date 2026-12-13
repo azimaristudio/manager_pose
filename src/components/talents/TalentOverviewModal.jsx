@@ -17,6 +17,7 @@ import {
   Pencil,
   Image as ImageIcon,
   Download,
+  FileDown,
   ChevronLeft,
   ChevronRight,
   Loader2,
@@ -51,6 +52,11 @@ import ActivityActionBadge from '../dashboard/ActivityActionBadge';
 import { formatRemainingDeleteTime } from '../../services/talentsService';
 import { useAuth } from '../../context/AuthContext';
 import { stripEmojis } from '../../utils/fichaValidation';
+import {
+  exportSavedCompositeJpg,
+  exportSavedCompositePdf,
+  exportSavedCompositePng,
+} from '../../utils/compositeExporter';
 import { Skeleton } from '../ui/Skeleton';
 
 export const OVERVIEW_SECTIONS = [
@@ -228,6 +234,9 @@ export default function TalentOverviewModal({
   const { isAdmin } = useAuth();
   const [activeTab, setActiveTab] = useState(initialTab || 'Info');
   const [lightboxState, setLightboxState] = useState(null);
+  const [compoLightboxView, setCompoLightboxView] = useState('spread');
+  const [compoExportBusy, setCompoExportBusy] = useState('');
+  const [compoExportError, setCompoExportError] = useState('');
   const [isDownloadingLightbox, setIsDownloadingLightbox] = useState(false);
   const [isActivating, setIsActivating] = useState(false);
   const [deletionActionLoading, setDeletionActionLoading] = useState(null);
@@ -402,6 +411,16 @@ export default function TalentOverviewModal({
         status:
           (isObj && typeof entry.status === 'string' && entry.status) ||
           'Salvo',
+        frontUrl:
+          (isObj && typeof entry.frontUrl === 'string' && entry.frontUrl.trim()) ||
+          null,
+        backUrl:
+          (isObj && typeof entry.backUrl === 'string' && entry.backUrl.trim()) ||
+          null,
+        layoutId: (isObj && entry.layoutId) || null,
+        layoutLabel: (isObj && entry.layoutLabel) || null,
+        unitConfig: (isObj && entry.unitConfig) || null,
+        createdAt: (isObj && (entry.createdAt || entry.updatedAtIso)) || null,
       });
     };
 
@@ -555,12 +574,51 @@ export default function TalentOverviewModal({
 
   const openLightbox = (items, index = 0) => {
     if (!Array.isArray(items) || items.length === 0) return;
+    setCompoLightboxView('spread');
+    setCompoExportError('');
     setLightboxState({ items, index });
   };
 
   const activeLightboxItem = lightboxState
     ? lightboxState.items[lightboxState.index] || null
     : null;
+
+  const activeLightboxDisplayUrl = activeLightboxItem
+    ? compoLightboxView === 'front' && activeLightboxItem.frontUrl
+      ? activeLightboxItem.frontUrl
+      : compoLightboxView === 'back' && activeLightboxItem.backUrl
+      ? activeLightboxItem.backUrl
+      : activeLightboxItem.url
+    : null;
+
+  const handleCompositeLightboxExport = async (kind) => {
+    if (!activeLightboxItem || compoExportBusy) return;
+    setCompoExportBusy(kind);
+    setCompoExportError('');
+    try {
+      if (kind === 'pdf') {
+        await exportSavedCompositePdf(activeLightboxItem, displayName);
+      } else if (kind === 'png') {
+        await exportSavedCompositePng(
+          activeLightboxItem,
+          displayName,
+          compoLightboxView
+        );
+      } else if (kind === 'jpg') {
+        await exportSavedCompositeJpg(
+          activeLightboxItem,
+          displayName,
+          compoLightboxView
+        );
+      }
+    } catch (err) {
+      setCompoExportError(
+        err?.message || 'Não foi possível exportar este composite.'
+      );
+    } finally {
+      setCompoExportBusy('');
+    }
+  };
 
   const handleDownloadActiveLightbox = async () => {
     if (!activeLightboxItem?.url || isDownloadingLightbox) return;
@@ -1221,20 +1279,89 @@ export default function TalentOverviewModal({
               </span>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={isDownloadingLightbox}
-                onClick={handleDownloadActiveLightbox}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#141417] hover:bg-[#27272A] border border-[#27272A] text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer disabled:opacity-60"
-              >
-                {isDownloadingLightbox ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
-                )}
-                <span>Baixar</span>
-              </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {activeLightboxItem.isComposite ? (
+                <>
+                  {activeLightboxItem.frontUrl && activeLightboxItem.backUrl && (
+                    <div className="inline-flex rounded-lg bg-[#141417] border border-[#27272A] p-0.5">
+                      {[
+                        { id: 'spread', label: 'Spread' },
+                        { id: 'front', label: 'Frente' },
+                        { id: 'back', label: 'Verso' },
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setCompoLightboxView(tab.id)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                            compoLightboxView === tab.id
+                              ? 'bg-[#FAFAFA] text-[#09090B] font-semibold'
+                              : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={Boolean(compoExportBusy)}
+                    onClick={() => handleCompositeLightboxExport('pdf')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-xs font-semibold text-[#09090B] transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    {compoExportBusy === 'pdf' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <FileDown className="w-3.5 h-3.5" />
+                    )}
+                    <span>PDF</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={Boolean(compoExportBusy)}
+                    onClick={() => handleCompositeLightboxExport('png')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141417] hover:bg-[#27272A] border border-[#27272A] text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    {compoExportBusy === 'png' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                    )}
+                    <span>PNG</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={Boolean(compoExportBusy)}
+                    onClick={() => handleCompositeLightboxExport('jpg')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141417] hover:bg-[#27272A] border border-[#27272A] text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    {compoExportBusy === 'jpg' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                    )}
+                    <span>JPG</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isDownloadingLightbox}
+                  onClick={handleDownloadActiveLightbox}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#141417] hover:bg-[#27272A] border border-[#27272A] text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {isDownloadingLightbox ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                  )}
+                  <span>Baixar</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1275,7 +1402,7 @@ export default function TalentOverviewModal({
             )}
 
             <img
-              src={activeLightboxItem.url}
+              src={activeLightboxDisplayUrl}
               alt={activeLightboxItem.label || displayName}
               className="max-h-[80vh] max-w-full rounded-xl border border-[#27272A] object-contain shadow-2xl"
             />
@@ -1301,7 +1428,11 @@ export default function TalentOverviewModal({
             )}
           </div>
 
-          <div className="h-2" />
+          <div className="h-5 flex items-center justify-center">
+            {compoExportError && (
+              <span className="text-xs text-red-400">{compoExportError}</span>
+            )}
+          </div>
         </div>
       )}
 

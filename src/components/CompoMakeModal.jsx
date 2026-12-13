@@ -1,13 +1,22 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Check, Search, Layers, Sparkles } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
+  Layers,
+  Search,
+  Sparkles,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import {
+  COMPOSITE_LAYOUTS,
+  resolveCompositeLayout,
+} from '../constants/compositeLayouts';
+import { stripEmojis } from '../utils/fichaValidation';
 
-export const COMPOMAKE_DESIGNS = [
-  'Editorial Clássico (1 Capa + 4 Verso)',
-  'High Fashion Minimal (1 Capa + 4 Verso)',
-  'Polaroid / Snap Card (1 Capa + 4 Verso)',
-  'Comercial Clean (1 Capa + 4 Verso)',
-];
+export const COMPOMAKE_DESIGNS = COMPOSITE_LAYOUTS.map((l) => l.label);
 
 function getTalentDisplayName(talent) {
   return talent?.stageName || talent?.fullName || talent?.name || 'Sem nome';
@@ -43,18 +52,122 @@ function getTalentPhotoCount(talent) {
   return pool.size;
 }
 
+function LayoutBackWireframe({ layout }) {
+  if (layout.id === 'high_fashion_minimal') {
+    return (
+      <div className="col-span-7 flex flex-col gap-1.5 h-full">
+        <div className="h-1.5 w-8 mx-auto rounded-full bg-[#27272A]" />
+        <div className="grid grid-cols-2 gap-1.5 flex-1">
+          {[1, 2].map((num) => (
+            <div
+              key={num}
+              className="rounded-[4px] border border-dashed border-[#27272A] bg-[#141417]/60 flex items-center justify-center text-[8.5px] font-medium text-[#A1A1AA]"
+            >
+              V{num}
+            </div>
+          ))}
+        </div>
+        <div className="h-1 w-14 mx-auto rounded-full bg-[#27272A]/80" />
+      </div>
+    );
+  }
+
+  if (layout.id === 'editorial_asymmetric') {
+    return (
+      <div className="col-span-7 flex flex-col gap-1.5 h-full">
+        <div className="h-1.5 w-8 mx-auto rounded-full bg-[#27272A]" />
+        <div className="grid grid-cols-12 gap-1.5 flex-1">
+          <div className="col-span-7 rounded-[4px] border border-dashed border-[#27272A] bg-[#141417]/60 flex items-center justify-center text-[8.5px] font-medium text-[#A1A1AA]">
+            V1
+          </div>
+          <div className="col-span-5 grid grid-rows-2 gap-1.5">
+            <div className="rounded-[4px] border border-dashed border-[#27272A] bg-[#141417]/60 flex items-center justify-center text-[8.5px] font-medium text-[#A1A1AA]">
+              V2
+            </div>
+            <div className="rounded-[4px] border border-dashed border-[#27272A] bg-[#141417]/60 flex items-center justify-center text-[8.5px] font-medium text-[#A1A1AA]">
+              V3
+            </div>
+          </div>
+        </div>
+        <div className="h-1 w-full rounded-full bg-[#27272A]/80" />
+      </div>
+    );
+  }
+
+  if (layout.id === 'commercial_grid') {
+    return (
+      <div className="col-span-7 flex flex-col gap-1 h-full">
+        <div className="h-1.5 w-8 mx-auto rounded-full bg-[#27272A]" />
+        <div className="h-7 rounded-[4px] border border-dashed border-[#27272A] bg-[#141417]/60 flex items-center justify-center text-[8px] font-medium text-[#A1A1AA]">
+          V1 Banner
+        </div>
+        <div className="grid grid-cols-2 grid-rows-2 gap-1 flex-1">
+          {[2, 3, 4, 5].map((num) => (
+            <div
+              key={num}
+              className="rounded-[4px] border border-dashed border-[#27272A] bg-[#141417]/60 flex items-center justify-center text-[8px] font-medium text-[#A1A1AA]"
+            >
+              V{num}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (layout.id === 'digitals_polaroid') {
+    return (
+      <div className="col-span-7 flex flex-col gap-1 h-full">
+        <div className="h-1.5 w-8 mx-auto rounded-full bg-[#27272A]" />
+        <div className="grid grid-cols-2 grid-rows-2 gap-1.5 flex-1">
+          {['FR', 'PR', '3/4', 'FB'].map((tag) => (
+            <div
+              key={tag}
+              className="rounded-[4px] border border-[#27272A] bg-[#141417]/80 p-0.5 flex flex-col items-center justify-between"
+            >
+              <div className="w-full flex-1 rounded-[2px] border border-dashed border-[#27272A]" />
+              <span className="text-[6.5px] tracking-wider text-[#A1A1AA] leading-none pt-0.5">
+                {tag}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // editorial_classic (2x2)
+  return (
+    <div className="col-span-7 flex flex-col gap-1.5 h-full">
+      <div className="h-1.5 w-8 mx-auto rounded-full bg-[#27272A]" />
+      <div className="grid grid-cols-2 grid-rows-2 gap-1.5 flex-1">
+        {[1, 2, 3, 4].map((slotNum) => (
+          <div
+            key={slotNum}
+            className="rounded-[4px] border border-dashed border-[#27272A] bg-[#141417]/60 flex items-center justify-center text-[8.5px] font-medium text-[#A1A1AA]"
+          >
+            V{slotNum}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function CompoMakeModal({
   isOpen,
   onClose,
   onCreateSuccess,
   onSelectTalent,
+  initialTalent = null,
   initialTalentName = '',
-  initialDesign = COMPOMAKE_DESIGNS[0],
+  initialDesign = COMPOSITE_LAYOUTS[0].id,
   customTalents = [],
   mode = 'create',
 }) {
   const navigate = useNavigate();
   const dropdownRef = useRef(null);
+  const layoutDropdownRef = useRef(null);
 
   const normalizedTalents = useMemo(() => {
     if (!Array.isArray(customTalents)) return [];
@@ -63,43 +176,68 @@ export default function CompoMakeModal({
 
   const [searchQuery, setSearchQuery] = useState(initialTalentName);
   const [selectedTalent, setSelectedTalent] = useState(null);
-  const [selectedDesign, setSelectedDesign] = useState(
-    initialDesign || COMPOMAKE_DESIGNS[0]
+  const [selectedLayoutId, setSelectedLayoutId] = useState(
+    () => resolveCompositeLayout(initialDesign).id
   );
   const [showEmailInCard, setShowEmailInCard] = useState(true);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [isLayoutMenuOpen, setIsLayoutMenuOpen] = useState(false);
+  const [selectionError, setSelectionError] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
-    const trimmed = String(initialTalentName || '').trim();
-    const matched = trimmed
-      ? normalizedTalents.find(
-          (t) =>
-            getTalentDisplayName(t).toLowerCase() === trimmed.toLowerCase()
-        )
-      : null;
 
-    setSelectedTalent(
-      matched || (trimmed ? { id: null, stageName: trimmed, name: trimmed } : null)
+    let resolvedInitial = null;
+    if (initialTalent && (initialTalent.id || initialTalent.stageName || initialTalent.fullName)) {
+      resolvedInitial = initialTalent;
+    } else {
+      const trimmed = String(initialTalentName || '').trim();
+      if (trimmed) {
+        resolvedInitial =
+          normalizedTalents.find(
+            (t) => getTalentDisplayName(t).toLowerCase() === trimmed.toLowerCase()
+          ) || null;
+      }
+    }
+
+    setSelectedTalent(resolvedInitial);
+    setSearchQuery(
+      resolvedInitial
+        ? getTalentDisplayName(resolvedInitial)
+        : String(initialTalentName || '').trim()
     );
-    setSearchQuery(matched ? getTalentDisplayName(matched) : trimmed);
-    setSelectedDesign(initialDesign || COMPOMAKE_DESIGNS[0]);
+    setSelectedLayoutId(resolveCompositeLayout(initialDesign).id);
     setShowEmailInCard(true);
     setShowSuggestions(false);
-  }, [isOpen, initialTalentName, initialDesign, normalizedTalents]);
+    setIsLayoutMenuOpen(false);
+    setSelectionError('');
+  }, [isOpen, initialTalent, initialTalentName, initialDesign, normalizedTalents]);
 
   useEffect(() => {
-    if (!showSuggestions) return;
+    if (!showSuggestions && !isLayoutMenuOpen) return undefined;
     const handleOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+      if (
+        showSuggestions &&
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target)
+      ) {
         setShowSuggestions(false);
+      }
+      if (
+        isLayoutMenuOpen &&
+        layoutDropdownRef.current &&
+        !layoutDropdownRef.current.contains(event.target)
+      ) {
+        setIsLayoutMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
-  }, [showSuggestions]);
+  }, [showSuggestions, isLayoutMenuOpen]);
 
   if (!isOpen) return null;
+
+  const selectedLayout = resolveCompositeLayout(selectedLayoutId);
 
   const filteredTalents = normalizedTalents.filter((talent) => {
     const q = searchQuery.trim().toLowerCase();
@@ -118,40 +256,22 @@ export default function CompoMakeModal({
     setSelectedTalent(talent);
     setSearchQuery(getTalentDisplayName(talent));
     setShowSuggestions(false);
+    setSelectionError('');
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    const fallbackFirst = normalizedTalents[0] || null;
-    const trimmedQuery = searchQuery.trim();
-
-    let resolvedTalent = selectedTalent;
-    if (!resolvedTalent) {
-      if (trimmedQuery) {
-        resolvedTalent =
-          normalizedTalents.find(
-            (t) =>
-              getTalentDisplayName(t).toLowerCase() === trimmedQuery.toLowerCase()
-          ) || {
-            id: null,
-            stageName: trimmedQuery,
-            name: trimmedQuery,
-            category: 'Modelo',
-          };
-      } else {
-        resolvedTalent = fallbackFirst || {
-          id: null,
-          stageName: 'Novo Composite',
-          name: 'Novo Composite',
-          category: 'Modelo',
-        };
-      }
+    if (!selectedTalent) {
+      setSelectionError('Selecione um talento antes de criar o composite.');
+      setShowSuggestions(true);
+      return;
     }
 
     const payload = {
-      talent: resolvedTalent,
-      designTemplate: selectedDesign,
+      talent: selectedTalent,
+      layoutId: selectedLayout.id,
+      designTemplate: selectedLayout.label,
       showEmailInCard,
       timestamp: new Date().toISOString(),
     };
@@ -166,8 +286,8 @@ export default function CompoMakeModal({
       onCreateSuccess({
         ...payload,
         talent: {
-          ...resolvedTalent,
-          name: getTalentDisplayName(resolvedTalent),
+          ...selectedTalent,
+          name: getTalentDisplayName(selectedTalent),
         },
       });
     }
@@ -180,7 +300,7 @@ export default function CompoMakeModal({
     selectedTalent?.photoUrl || selectedTalent?.coverUrl || null;
   const previewName = selectedTalent
     ? getTalentDisplayName(selectedTalent)
-    : searchQuery.trim() || 'Selecione um talento';
+    : 'Selecione um talento';
   const previewPhotoCount = getTalentPhotoCount(selectedTalent);
 
   return (
@@ -189,18 +309,19 @@ export default function CompoMakeModal({
       onClick={onClose}
     >
       <div
-        className="bg-[#141417] border border-[#27272A] ring-1 ring-inset ring-white/[0.06] rounded-2xl shadow-2xl w-full max-w-[560px] overflow-visible relative"
+        className="bg-[#141417] border border-[#27272A] ring-1 ring-inset ring-white/[0.06] rounded-2xl shadow-2xl w-[calc(100vw-2rem)] sm:w-full max-w-[580px] overflow-visible relative"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabeçalho Editorial */}
-        <div className="px-6 pt-6 pb-4 border-b border-[#27272A] flex items-start justify-between gap-4">
-          <div className="border-l-2 border-white pl-3.5">
-            <div className="flex items-center gap-2">
+        <div className="px-5 sm:px-6 pt-5 sm:pt-6 pb-4 border-b border-[#27272A] flex items-start justify-between gap-4">
+          <div className="border-l-2 border-white pl-3.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-serif text-2xl font-medium text-[#F4F4F5] tracking-tight leading-none">
                 {mode === 'switch' ? 'Trocar Talento' : 'CompoMake'}
               </h2>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#27272A]/70 border border-[#27272A] text-[10px] font-medium text-[#A1A1AA]">
-                <Layers className="w-3 h-3" />5 Slots
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#27272A]/70 border border-[#27272A] text-[10px] font-medium text-[#A1A1AA] tabular-nums">
+                <Layers className="w-3 h-3 shrink-0" />
+                <span>{selectedLayout.totalSlots} Slots</span>
               </span>
             </div>
             <p className="text-xs text-[#A1A1AA] mt-1.5">
@@ -214,57 +335,84 @@ export default function CompoMakeModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar modal CompoMake"
-            className="p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Formulário */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
-            {/* Preview Esquemático 1 Capa + 4 Verso */}
+        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-5">
+          {selectionError && (
+            <div
+              role="alert"
+              className="bg-red-500/10 border border-red-500/35 rounded-xl px-3.5 py-2.5 flex items-center gap-2 text-xs text-red-400"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{selectionError}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start">
+            {/* Preview Esquemático Dinâmico do Layout */}
             <div className="sm:col-span-5">
               <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-3.5 space-y-2.5">
                 <div className="grid grid-cols-12 gap-2 h-28">
                   {/* Capa */}
-                  <div className="col-span-5 rounded-md border border-[#27272A] bg-[#141417] overflow-hidden flex items-center justify-center relative">
-                    {previewPhoto ? (
-                      <img
-                        src={previewPhoto}
-                        alt={previewName}
-                        className="w-full h-full object-cover object-top"
-                      />
-                    ) : (
-                      <span className="font-serif text-sm font-semibold text-[#A1A1AA]">
-                        {getTalentInitials(previewName)}
+                  <div className="col-span-5 rounded-md border border-[#27272A] bg-[#141417] overflow-hidden flex flex-col items-center justify-center relative p-1">
+                    <div className="h-1.5 w-7 rounded-full bg-[#27272A] mb-1 shrink-0" />
+                    <div className="w-full flex-1 rounded-[3px] overflow-hidden bg-[#09090B] flex items-center justify-center relative">
+                      {previewPhoto ? (
+                        <img
+                          src={previewPhoto}
+                          alt={previewName}
+                          className="w-full h-full object-cover object-top"
+                        />
+                      ) : (
+                        <UserPlus className="w-4 h-4 text-zinc-500" />
+                      )}
+                      <span className="photo-overlay-badge absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/75 text-[7.5px] font-medium text-white uppercase tracking-wider">
+                        Capa
                       </span>
-                    )}
-                    <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/75 text-[8px] font-medium text-white uppercase tracking-wider">
-                      Capa
-                    </span>
+                    </div>
                   </div>
 
-                  {/* Verso 2x2 */}
-                  <div className="col-span-7 grid grid-cols-2 grid-rows-2 gap-1.5">
-                    {[1, 2, 3, 4].map((slotNum) => (
-                      <div
-                        key={slotNum}
-                        className="rounded-[4px] border border-dashed border-[#27272A] bg-[#141417]/60 flex items-center justify-center text-[9px] font-medium text-[#A1A1AA]"
-                      >
-                        V{slotNum}
-                      </div>
-                    ))}
-                  </div>
+                  {/* Verso Dinâmico */}
+                  <LayoutBackWireframe layout={selectedLayout} />
                 </div>
 
+                {/* Status de Seleção do Talento */}
                 <div className="pt-2 border-t border-[#27272A] flex items-center justify-between gap-2 text-[11px]">
-                  <span className="text-[#F4F4F5] font-medium truncate">
-                    {previewName}
-                  </span>
-                  {selectedTalent?.id && (
-                    <span className="text-[#A1A1AA] shrink-0 tabular-nums">
-                      {previewPhotoCount} {previewPhotoCount === 1 ? 'foto' : 'fotos'}
+                  {selectedTalent ? (
+                    <>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="w-4 h-4 rounded-full bg-[#141417] border border-[#27272A] overflow-hidden flex items-center justify-center shrink-0">
+                          {previewPhoto ? (
+                            <img
+                              src={previewPhoto}
+                              alt={previewName}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          ) : (
+                            <span className="text-[8px] font-semibold text-[#F4F4F5]">
+                              {getTalentInitials(previewName)}
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-[#F4F4F5] font-medium truncate">
+                          {previewName}
+                        </span>
+                      </div>
+                      {selectedTalent?.id && (
+                        <span className="text-[#A1A1AA] shrink-0 tabular-nums">
+                          {previewPhotoCount}{' '}
+                          {previewPhotoCount === 1 ? 'foto' : 'fotos'}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-zinc-500 italic truncate">
+                      Selecione um talento
                     </span>
                   )}
                 </div>
@@ -276,7 +424,7 @@ export default function CompoMakeModal({
               {/* Campo 1: Selecione um talento */}
               <div ref={dropdownRef} className="relative">
                 <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
-                  Selecione um talento
+                  Selecione um talento <span className="text-red-400">*</span>
                 </label>
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -285,12 +433,17 @@ export default function CompoMakeModal({
                     value={searchQuery}
                     onFocus={() => setShowSuggestions(true)}
                     onChange={(e) => {
-                      setSearchQuery(e.target.value);
+                      setSearchQuery(stripEmojis(e.target.value));
                       setSelectedTalent(null);
+                      setSelectionError('');
                       setShowSuggestions(true);
                     }}
                     placeholder="Buscar talento por nome ou categoria..."
-                    className="w-full pl-9 pr-3 py-2 text-xs text-[#F4F4F5] placeholder:text-[#A1A1AA] bg-[#09090B] border border-[#27272A] rounded-xl focus:border-zinc-500 outline-none transition-colors"
+                    className={`w-full pl-9 pr-3 py-2 text-base sm:text-xs text-[#F4F4F5] placeholder:text-[#A1A1AA] bg-[#09090B] border rounded-xl outline-none transition-colors ${
+                      selectionError && !selectedTalent
+                        ? 'border-red-500 focus:border-red-500'
+                        : 'border-[#27272A] focus:border-zinc-500'
+                    }`}
                   />
                 </div>
 
@@ -361,22 +514,62 @@ export default function CompoMakeModal({
                 )}
               </div>
 
-              {/* Campo 2: Layout editorial */}
-              <div>
+              {/* Campo 2: Layout editorial (abre para cima para nunca cobrir o rodapé) */}
+              <div ref={layoutDropdownRef} className="relative">
                 <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
                   Layout do Composite
                 </label>
-                <select
-                  value={selectedDesign}
-                  onChange={(e) => setSelectedDesign(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-medium text-[#F4F4F5] bg-[#09090B] border border-[#27272A] rounded-xl focus:border-zinc-500 outline-none cursor-pointer"
+                <button
+                  type="button"
+                  onClick={() => setIsLayoutMenuOpen((prev) => !prev)}
+                  aria-expanded={isLayoutMenuOpen}
+                  className="w-full px-3 py-2 text-left text-xs font-medium text-[#F4F4F5] bg-[#09090B] border border-[#27272A] hover:border-zinc-500 rounded-xl flex items-center justify-between gap-2 transition-colors cursor-pointer"
                 >
-                  {COMPOMAKE_DESIGNS.map((designName) => (
-                    <option key={designName} value={designName}>
-                      {designName}
-                    </option>
-                  ))}
-                </select>
+                  <span className="truncate">{selectedLayout.label}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-[#A1A1AA] shrink-0 transition-transform ${
+                      isLayoutMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {isLayoutMenuOpen && (
+                  <div className="absolute left-0 right-0 bottom-full mb-1.5 z-50 bg-[#09090B] border border-[#27272A] rounded-xl shadow-2xl max-h-64 overflow-y-auto divide-y divide-[#27272A]/80">
+                    {COMPOSITE_LAYOUTS.map((layout) => {
+                      const active = layout.id === selectedLayout.id;
+                      return (
+                        <button
+                          key={layout.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedLayoutId(layout.id);
+                            setIsLayoutMenuOpen(false);
+                          }}
+                          className={`w-full px-3 py-2.5 text-left flex items-start justify-between gap-2 transition-colors cursor-pointer ${
+                            active ? 'bg-[#141417]' : 'hover:bg-[#141417]/70'
+                          }`}
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-semibold text-[#F4F4F5]">
+                                {layout.shortLabel}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-[#27272A]/70 text-[9.5px] font-medium text-[#A1A1AA] tabular-nums">
+                                {layout.totalSlots} slots
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#A1A1AA] leading-snug">
+                              {layout.description}
+                            </p>
+                          </div>
+                          {active && (
+                            <Check className="w-3.5 h-3.5 text-[#FAFAFA] shrink-0 mt-0.5" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Opção discreta de rodapé */}
@@ -393,12 +586,12 @@ export default function CompoMakeModal({
           </div>
 
           {/* Rodapé: Outline Fechar + Single White CTA */}
-          <div className="pt-4 border-t border-[#27272A] flex items-center justify-between gap-3">
+          <div className="pt-4 border-t border-[#27272A] flex flex-wrap items-center justify-between gap-3">
             <span className="inline-flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
               <Sparkles className="w-3.5 h-3.5 text-zinc-400" />
               Sincronizado com elenco Firestore
             </span>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 ml-auto">
               <button
                 type="button"
                 onClick={onClose}
@@ -409,7 +602,13 @@ export default function CompoMakeModal({
 
               <button
                 type="submit"
-                className="px-5 py-2 bg-[#FAFAFA] hover:bg-zinc-200 active:scale-[0.99] text-[#09090B] text-xs font-semibold rounded-xl transition-all cursor-pointer"
+                disabled={!selectedTalent}
+                title={
+                  !selectedTalent
+                    ? 'Selecione um talento antes de criar o composite.'
+                    : undefined
+                }
+                className="px-5 py-2 bg-[#FAFAFA] hover:bg-zinc-200 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed text-[#09090B] text-xs font-semibold rounded-xl transition-all cursor-pointer"
               >
                 {mode === 'switch' ? 'Trocar Talento' : 'Criar'}
               </button>
