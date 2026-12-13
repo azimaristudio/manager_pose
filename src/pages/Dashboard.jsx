@@ -14,6 +14,7 @@ import {
   Layers,
   Link2,
   MessageCircle,
+  Package,
   Plus,
   Sparkles,
   Trash2,
@@ -37,6 +38,8 @@ import { CATEGORY_OPTIONS } from '../data/talentFormOptions';
 import ActivityLogModal from '../components/dashboard/ActivityLogModal';
 import ActivityActionBadge from '../components/dashboard/ActivityActionBadge';
 import TalentOverviewModal from '../components/talents/TalentOverviewModal';
+import PackageEvaluationModal from '../components/packages/PackageEvaluationModal';
+import { subscribePackages } from '../services/packagesService';
 import {
   formatActivityDateTime,
   getActivityActionMeta,
@@ -368,6 +371,8 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
   const [toastMessage, setToastMessage] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [packages, setPackages] = useState([]);
+  const [evaluatingPkg, setEvaluatingPkg] = useState(null);
 
   const toastTimerRef = useRef(null);
 
@@ -382,6 +387,17 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
       purgeExpiredTrashMedia(trashItems);
     }
   }, [trashItems]);
+
+  useEffect(() => {
+    if (!auth.currentUser) return undefined;
+    const unsub = subscribePackages(
+      (items) => setPackages(items),
+      (err) => console.error('Erro ao carregar pacotes no Dashboard:', err)
+    );
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [user?.uid]);
 
   const showDashboardToast = (toastObj, duration = 6000) => {
     setToastMessage(toastObj);
@@ -710,8 +726,15 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
     },
   ];
 
+  const pendingPackageReviews = useMemo(
+    () => packages.filter((p) => p && p.needsBookerReview === true),
+    [packages]
+  );
+
   const hasAnyPendingInbox =
-    pendingUpdates.length > 0 || standbyList.length > 0;
+    pendingUpdates.length > 0 ||
+    standbyList.length > 0 ||
+    pendingPackageReviews.length > 0;
 
   return (
     <div className="min-h-screen bg-[#09090B] text-[#F4F4F5] pb-12 overflow-x-clip">
@@ -848,8 +871,16 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                 </div>
                 {!isLoading && hasAnyPendingInbox && (
                   <span className="px-2.5 py-1 rounded-full bg-[#09090B] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5] tabular-nums">
-                    {pendingUpdates.length + standbyList.length} pendente
-                    {pendingUpdates.length + standbyList.length === 1 ? '' : 's'}
+                    {pendingUpdates.length +
+                      standbyList.length +
+                      pendingPackageReviews.length}{' '}
+                    pendente
+                    {pendingUpdates.length +
+                      standbyList.length +
+                      pendingPackageReviews.length ===
+                    1
+                      ? ''
+                      : 's'}
                   </span>
                 )}
               </div>
@@ -887,6 +918,78 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                 </div>
               ) : (
                 <div className="space-y-6">
+                  {/* Avaliação de Pacotes (Respostas de Clientes) */}
+                  {pendingPackageReviews.length > 0 && (
+                    <div className="space-y-3 pb-2 border-b border-[#27272A]">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] flex items-center gap-2">
+                          <Package className="w-3.5 h-3.5 text-sky-400" />
+                          <span>Avaliação de Pacotes</span>
+                        </h3>
+                        <span className="text-[11px] text-[#71717A] tabular-nums">
+                          {pendingPackageReviews.length}
+                        </span>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {pendingPackageReviews.map((pkg) => {
+                          const totalCount = Array.isArray(pkg.talents)
+                            ? pkg.talents.length
+                            : 0;
+                          const selectedCount = Array.isArray(
+                            pkg.clientSelection?.selectedTalentIds
+                          )
+                            ? pkg.clientSelection.selectedTalentIds.length
+                            : 0;
+
+                          return (
+                            <div
+                              key={pkg.token || pkg.id}
+                              className="bg-[#09090B] border border-sky-500/30 hover:border-sky-400/60 rounded-xl px-4 py-3 flex items-center justify-between gap-3 transition-colors"
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-sm font-medium text-[#F4F4F5] truncate">
+                                    {pkg.clientName} — {pkg.title}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/35 text-[10px] font-medium text-sky-300">
+                                    <Package className="w-2.5 h-2.5" />
+                                    <span>Avaliação de Pacotes</span>
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[10px] font-semibold text-[#A1A1AA]">
+                                    {pkg.type}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#71717A]">
+                                  <span className="text-sky-300 font-medium">
+                                    {selectedCount} de {totalCount} talentos
+                                    selecionados
+                                  </span>
+                                  {pkg.clientSelection?.submittedAt && (
+                                    <span>
+                                      •{' '}
+                                      {formatDatePtBr(
+                                        pkg.clientSelection.submittedAt
+                                      )}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => setEvaluatingPkg(pkg)}
+                                className="px-3 py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                              >
+                                Revisar seleção
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Atualizações de Polas & Medidas Pendentes */}
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
@@ -1500,6 +1603,22 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
         isOpen={isInviteModalOpen}
         onClose={() => setIsInviteModalOpen(false)}
         unit={workspaceName}
+      />
+
+      <PackageEvaluationModal
+        isOpen={Boolean(evaluatingPkg)}
+        pkg={evaluatingPkg}
+        onClose={() => setEvaluatingPkg(null)}
+        onMarkedReviewed={() =>
+          showDashboardToast({
+            type: 'success',
+            title: 'Avaliação de pacote marcada como revisada.',
+          })
+        }
+        onOpenTalent={(talentId) => {
+          setEvaluatingPkg(null);
+          navigate(`/talentos?talent=${encodeURIComponent(talentId)}`);
+        }}
       />
 
       {toastMessage && (

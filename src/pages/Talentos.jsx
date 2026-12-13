@@ -33,6 +33,8 @@ import SharePolasModal from '../components/talents/SharePolasModal';
 import PendingUpdatesModal from '../components/talents/PendingUpdatesModal';
 import { OnlineInfosheetModal } from '../components/talent-form/OnlineInfosheetModal';
 import ImportTalentsModal from '../components/ImportTalentsModal';
+import CreateOrAddPackageModal from '../components/packages/CreateOrAddPackageModal';
+import { subscribePackages } from '../services/packagesService';
 import { TalentCardSkeleton } from '../components/ui/Skeleton';
 import { INITIAL_NORMALIZED_FILTERS } from '../data/mockFilters';
 import {
@@ -128,6 +130,12 @@ export default function Talentos({
   const [deleteError, setDeleteError] = useState('');
   const [isShareFichaOpen, setIsShareFichaOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [packagesList, setPackagesList] = useState([]);
+  const [packageModalState, setPackageModalState] = useState({
+    isOpen: false,
+    mode: 'create',
+    talents: [],
+  });
   const [isPendingUpdatesOpen, setIsPendingUpdatesOpen] = useState(false);
   const [pendingUpdatesFocusTalentId, setPendingUpdatesFocusTalentId] =
     useState(null);
@@ -524,6 +532,33 @@ export default function Talentos({
     if (selectedTalents.length === 0) return;
     setDeleteError('');
     setDeleteTargets(selectedTalents);
+  };
+
+  useEffect(() => {
+    const unsub = subscribePackages(
+      (items) => setPackagesList(items),
+      (err) => console.error('Erro ao carregar pacotes em Talentos:', err)
+    );
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, []);
+
+  const handleOpenPackageAction = (targetMode = 'create') => {
+    setIsActionsOpen(false);
+    const chosen = activeTalents.filter((t) => selectedIds.includes(t.id));
+    if (chosen.length === 0) {
+      setToastMessage({
+        type: 'warning',
+        title: 'Selecione pelo menos um talento para a criação do pacote.',
+      });
+      return;
+    }
+    setPackageModalState({
+      isOpen: true,
+      mode: targetMode,
+      talents: chosen,
+    });
   };
 
   const handleConfirmDelete = async () => {
@@ -1305,15 +1340,22 @@ export default function Talentos({
                 <div className="absolute left-0 top-9 z-30 w-56 max-w-[calc(100vw-2rem)] bg-[#141417] border border-[#27272A] rounded-xl shadow-2xl py-1.5 text-xs">
                   <button
                     type="button"
-                    onClick={() => {
-                      setIsActionsOpen(false);
-                      navigate('/pacotes/novo');
-                    }}
+                    onClick={() => handleOpenPackageAction('create')}
                     className="w-full px-3.5 py-2 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
                   >
                     <Package className="w-3.5 h-3.5 text-[#A1A1AA]" />
                     <span>Criar pacote com seleção</span>
                   </button>
+                  {packagesList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenPackageAction('add')}
+                      className="w-full px-3.5 py-2 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                      <span>Incluir em pacote existente</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleOpenSelectedInCompoMake}
@@ -1611,6 +1653,13 @@ export default function Talentos({
             state: { talent: t || overviewState.talent },
           })
         }
+        onOpenPackages={(t) =>
+          setPackageModalState({
+            isOpen: true,
+            mode: 'create',
+            talents: t ? [t] : [],
+          })
+        }
         onSharePolas={(t) => setPolasShareTalent(t || overviewState.talent)}
         onEditTalent={handleEditTalent}
         onActivateTalent={handleActivateTalent}
@@ -1665,6 +1714,36 @@ export default function Talentos({
           }
         }}
         onConfirm={handleConfirmDelete}
+      />
+
+      {/* Modal Criar / Incluir em Pacote */}
+      <CreateOrAddPackageModal
+        isOpen={packageModalState.isOpen}
+        onClose={() =>
+          setPackageModalState((prev) => ({ ...prev, isOpen: false }))
+        }
+        initialTalents={packageModalState.talents}
+        allTalents={activeTalents}
+        existingPackages={packagesList}
+        defaultMode={packageModalState.mode}
+        onPackageCreated={(res) => {
+          setToastMessage({
+            type: 'success',
+            title: `Pacote "${res?.pkg?.title || 'Novo pacote'}" criado!`,
+            subtitle: 'Link exclusivo pronto para compartilhamento.',
+          });
+        }}
+        onTalentsAdded={({ pkg, addedCount }) => {
+          setToastMessage({
+            type: 'success',
+            title:
+              addedCount > 0
+                ? `${addedCount} ${
+                    addedCount === 1 ? 'talento incluído' : 'talentos incluídos'
+                  } em "${pkg.title}".`
+                : `Talentos já estão incluídos em "${pkg.title}".`,
+          });
+        }}
       />
 
       {/* Modal Compartilhar Ficha Online */}

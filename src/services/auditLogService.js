@@ -134,6 +134,20 @@ export const ACTIVITY_ACTION_META = {
     iconName: 'Pencil',
     badgeClass: 'bg-zinc-800/70 text-zinc-300 border border-zinc-700',
   },
+  package_created: {
+    label: 'Pacote',
+    filterGroup: 'created',
+    variant: 'positive',
+    iconName: 'Plus',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+  },
+  package_reviewed: {
+    label: 'Pacote revisado',
+    filterGroup: 'status',
+    variant: 'positive',
+    iconName: 'Check',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+  },
   approved: {
     label: 'Aprovado',
     filterGroup: 'status',

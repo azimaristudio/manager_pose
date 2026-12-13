@@ -32,8 +32,8 @@ Complete handoff guide for AI coding agents working on this repository. Keep all
 
 ### Active vs. Under-Development Modules
 
-- **Active & Live:** `Dashboard`, `Talentos`, `Projetos`, `CompoMake`, plus public forms `/ficha-online`, `/atualizar-polas`, `/atualizar-polas/:talentId`.
-- **Temporarily Routed to `ComingSoon.jsx`:** `Contatos`, `Webmail`, `Calendário`, `Pacotes`, `Estatísticas`, `Contabilidade` (original page files remain intact for future activation).
+- **Active & Live:** `Dashboard`, `Talentos`, `Pacotes`, `CompoMake`, plus public forms `/ficha-online`, `/atualizar-polas`, `/atualizar-polas/:talentId`, `/pacote/:token`.
+- **Temporarily Gated in Navbar (`LAUNCH_ENABLED_MODULES`):** `Contatos`, `Webmail`, `Projetos`, `Calendário`, `Estatísticas`, `Contabilidade` (original page files remain intact for future activation).
 
 ---
 
@@ -144,14 +144,24 @@ Complete handoff guide for AI coding agents working on this repository. Keep all
 - **Zero-PII & Timestamp Guardrails:** `talent_invites/{token}` uses a 24-char cryptographically random URL-safe token (`crypto.getRandomValues`), stores zero PII (only `recipientName`, optional `expectedEmail`, `agencyUnit`, `status`, `createdAt`, `expiresAt`, `createdBy`, `usedAt`, `usedByTalentId`, `submittedName`), and stores `expiresAt` as a Firestore `Timestamp` so `firestore.rules` enforces `expiresAt > request.time` server-side (`allow get: if true`, `allow list: if request.auth != null`).
 - **Atomic `writeBatch` & Divergence Detection:** `createPublicTalentFromFichaOnline` uses `writeBatch(db)` to create `talents/{newId}` and update `talent_invites/{token}` to `status: 'used'` atomically, enforced by `get()` + `getAfter()` in `firestore.rules`. `hasInviteNameMismatch(recipientName, submittedName)` in `src/utils/fichaValidation.js` flags possible forwarded links in `OnlineInfosheetModal` (`Nome divergente` pill) and `TalentInfoTab.jsx` (top warning banner for `Stand by` talents).
 
+### Client Casting Packages (`Pacotes` / `packages/{token}`)
+- `src/services/packagesService.js`, `src/pages/Pacotes.jsx`, `src/pages/PacotePublico.jsx`, `src/components/packages/CreateOrAddPackageModal.jsx`, `src/components/packages/PackageEvaluationModal.jsx`, `firestore.rules`.
+- **Zero-PII Snapshots:** Public `packages/{token}` documents (`allow get: if true`, `allow list: if request.auth != null`) store only `talentId`, `nomeArtistico`, `codigo`, `coverPhoto`, public casting `measurements`, and `mediaItems` filtered strictly by package type:
+  - `COMPO`: Composites (`composites` / `overview.compo`, with `frontUrl`/`backUrl`/`url`).
+  - `MODELS`: Non-trashed portfolio photos (`collectTalentPhotos` from `Fotos`).
+  - `POLA`: Strictly `curatedPolas` (`extractCuratedPolas` — `"Polas prontas para clientes"` / Estúdio).
+- **Entry Points:** `Talentos.jsx` `Ações` menu (`Criar pacote com seleção` / `Incluir em pacote existente` requiring >= 1 selected talent), `TalentOverviewModal.jsx` footer (`Pacotes`), and `/pacotes` (`+ Novo pacote`).
+- **Public Client Flow (`/pacote/:token`):** Displays a ~1.4s dark `#09090B` splash intro with `/Management.svg`, then `/evora_models.svg` header, read-only per-model folders + lightbox, and a sticky selection bar calling `submitClientPackageSelection` (updating only `status: 'client_responded'`, `needsBookerReview: true`, `clientSelection`, `updatedAt`).
+- **Booker Review (`Dashboard.jsx`):** Subscribes to `needsBookerReview === true` inside `Pendências & Avaliações` under `Avaliação de Pacotes`, opening `PackageEvaluationModal` (`Marcar como revisado`).
+
 ---
 
 ## 5. Exact Stopping Point & Next Steps
 
 - **Just Completed & Verified:**
-  - Implemented all 5 CompoMake fixes & enhancements (`src/constants/compositeLayouts.js`, `src/utils/compositeMeasurements.js`, `CompoMakeModal.jsx`, `CompoMakeEditor.jsx`, `src/utils/compositeExporter.js`, `TalentCompositesTab.jsx`, `TalentOverviewModal.jsx`): hard-blocked creation without selected talent + fixed upward layout dropdown, 5 distinct modeling layouts (`3`–`6` slots), 100% English comp card with Metric/Imperial/Dual unit conversion, dual-page `/evora_models.svg` header branding on Front & Back, multi-asset R2 save (`frontUrl`, `backUrl`, `url` with `{ preset: 'composite' }`), and direct `PDF`/`PNG`/`JPG` exports inside `Talentos > Modelo > Compo` (`npm run build` and `npm run test:validation` passed cleanly, exit `0`).
+  - Reactivated and implemented the end-to-end **Pacotes (Client Casting Packages)** module (`packagesService.js`, `CreateOrAddPackageModal.jsx`, `PackageEvaluationModal.jsx`, `Pacotes.jsx`, `PacotePublico.jsx`, `Talentos.jsx`, `TalentOverviewModal.jsx`, `Dashboard.jsx`, `Header.jsx`, `App.jsx`, `firestore.rules`, `auditLogService.js`) (`npm run build` and `npm run test:validation` passed cleanly, exit `0`).
 - **Deployment Note:**
   - Always deploy `firestore.rules` to Firebase (`firebase deploy --only firestore:rules` or via Firebase Console) whenever rules are updated so production matches local rules.
 - **Future Backlog (Not Implemented Yet):**
   - Recurring Pola reminders (1-click reminder queue or WhatsApp API integration).
-  - Enabling the 6 modules currently behind `ComingSoon.jsx` (including client-facing `Pacotes` sharing using `curatedPolas` + international `getEthnicityLabelEn()`).
+  - Enabling the remaining modules gated behind `LAUNCH_ENABLED_MODULES` / `ComingSoon.jsx`.

@@ -27,6 +27,7 @@ import {
   AlertTriangle,
   RotateCcw,
   Lock,
+  Package,
 } from 'lucide-react';
 import {
   STATUS_BADGE_MAP,
@@ -224,6 +225,7 @@ export default function TalentOverviewModal({
   onReviewPendingPolas,
   onClose,
   onOpenCompoMake,
+  onOpenPackages,
   onSharePolas,
   onEditTalent,
   onActivateTalent,
@@ -1240,6 +1242,17 @@ export default function TalentOverviewModal({
               >
                 <ExternalLink className="w-3.5 h-3.5 text-[#A1A1AA]" />
                 <span>CompoMake</span>
+              </button>
+            )}
+            {!isSoftDeleted && onOpenPackages && (
+              <button
+                type="button"
+                data-drawer-footer-btn="outline"
+                onClick={() => onOpenPackages(talent)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
+              >
+                <Package className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                <span>Pacotes</span>
               </button>
             )}
             <button

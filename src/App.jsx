@@ -19,6 +19,8 @@ import MyAccount from './components/MyAccount';
 import SettingsLayout from './components/settings/SettingsLayout';
 import Dashboard from './pages/Dashboard';
 import Talentos from './pages/Talentos';
+import Pacotes from './pages/Pacotes';
+import PacotePublico from './pages/PacotePublico';
 import FichaOnline from './pages/FichaOnline';
 import AtualizarPolas from './pages/AtualizarPolas';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -618,7 +620,7 @@ function AppRoutes() {
           }
         />
 
-        {/* Rota (/pacotes): Em desenvolvimento (ComingSoon) */}
+        {/* Rota (/pacotes): Pacotes de Casting para Clientes */}
         <Route
           path="/pacotes"
           element={
@@ -629,13 +631,13 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <ComingSoon moduleName="Pacotes" />
+                <Pacotes talents={activeTalents} />
               </AppLayout>
             </ProtectedRoute>
           }
         />
 
-        {/* Rota (/pacotes/novo): Em desenvolvimento (ComingSoon) */}
+        {/* Rota (/pacotes/novo): Novo Pacote de Casting */}
         <Route
           path="/pacotes/novo"
           element={
@@ -646,7 +648,7 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <ComingSoon moduleName="Pacotes" />
+                <Pacotes talents={activeTalents} autoOpenCreate={true} />
               </AppLayout>
             </ProtectedRoute>
           }
@@ -763,6 +765,9 @@ function AppRoutes() {
         {/* Rotas Públicas (/atualizar-polas): Atualização semanal de Medidas & Polas */}
         <Route path="/atualizar-polas" element={<AtualizarPolas />} />
         <Route path="/atualizar-polas/:talentId" element={<AtualizarPolas />} />
+
+        {/* Rota Pública (/pacote/:token): Visualização de Pacotes para Clientes */}
+        <Route path="/pacote/:token" element={<PacotePublico />} />
 
         {/* Fallback para rotas desconhecidas */}
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
