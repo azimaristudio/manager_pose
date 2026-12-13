@@ -36,16 +36,20 @@ import {
   normalizeMeasurementsBodyDetails,
 } from '../utils/bodyDetailsUtils';
 import {
+  deepStripEmojis,
   formatBankAccountMask,
   formatBankAgencyMask,
   formatCpfCnpjMask,
+  formatPixKeyByType,
   formatRgMask,
+  getPixKeyInputProps,
   getTodayIsoLocal,
   isEmergencyContactComplete,
   getEmergencyPhoneConflict,
   maskSensitiveValue,
   sanitizeNameValue,
   sanitizeSocialHandle,
+  stripEmojis,
   validateBirthDateField,
   validateCpfCnpjField,
   validateCpfField,
@@ -436,8 +440,9 @@ export default function FichaOnline() {
     ]
   );
 
-  const applyDraftData = useCallback((restored) => {
-    if (!restored || typeof restored !== 'object') return;
+  const applyDraftData = useCallback((rawRestored) => {
+    if (!rawRestored || typeof rawRestored !== 'object') return;
+    const restored = deepStripEmojis(rawRestored);
     if (
       typeof restored.currentStep === 'number' &&
       Number.isInteger(restored.currentStep)
@@ -729,11 +734,11 @@ export default function FichaOnline() {
   };
 
   const handleUpdateEmergencyContact = (id, field, value) => {
-    let nextValue = value;
+    let nextValue = stripEmojis(value);
     if (field === 'phone') {
-      nextValue = formatPhoneBR(value);
+      nextValue = formatPhoneBR(nextValue);
     } else if (field === 'name') {
-      const { sanitized, hadInvalidChars } = sanitizeNameValue(value);
+      const { sanitized, hadInvalidChars } = sanitizeNameValue(nextValue);
       nextValue = sanitized;
       if (hadInvalidChars) {
         triggerNameInvalidHint(`emergency_${id}_name`);
@@ -755,18 +760,34 @@ export default function FichaOnline() {
   };
 
   const updatePaymentField = (field, value) => {
-    let nextValue = value;
-    if (field === 'pixHolderName' || field === 'holderName') {
-      const { sanitized, hadInvalidChars } = sanitizeNameValue(value);
-      nextValue = sanitized;
-      if (hadInvalidChars) {
-        triggerNameInvalidHint(field);
+    setPaymentInfo((prev) => {
+      if (field === 'keyType') {
+        const nextType = stripEmojis(value);
+        return {
+          ...prev,
+          keyType: nextType,
+          pixKey: formatPixKeyByType(prev.pixKey, nextType),
+        };
       }
-    }
-    setPaymentInfo((prev) => ({
-      ...prev,
-      [field]: nextValue,
-    }));
+      if (field === 'pixKey') {
+        return {
+          ...prev,
+          pixKey: formatPixKeyByType(value, prev.keyType),
+        };
+      }
+      let nextValue = stripEmojis(value);
+      if (field === 'pixHolderName' || field === 'holderName') {
+        const { sanitized, hadInvalidChars } = sanitizeNameValue(nextValue);
+        nextValue = sanitized;
+        if (hadInvalidChars) {
+          triggerNameInvalidHint(field);
+        }
+      }
+      return {
+        ...prev,
+        [field]: nextValue,
+      };
+    });
   };
 
   const handleChangeInvoicesAsCompany = (nextVal) => {
@@ -1894,7 +1915,7 @@ export default function FichaOnline() {
     setIsSubmitting(true);
     try {
       await createPublicTalentFromFichaOnline({
-        formData,
+        formData: deepStripEmojis(formData),
         profilePhotoFile,
         galleryItems: [],
         unit,
@@ -2636,7 +2657,7 @@ export default function FichaOnline() {
                         required
                         data-field-invalid={Boolean(getFieldError('stateName'))}
                         value={stateName}
-                        onChange={(e) => setStateName(e.target.value)}
+                        onChange={(e) => setStateName(stripEmojis(e.target.value))}
                         onBlur={() => markFieldTouched('stateName')}
                         placeholder="Estado / Província / Região"
                         className={
@@ -2662,7 +2683,7 @@ export default function FichaOnline() {
                       required
                       data-field-invalid={Boolean(getFieldError('city'))}
                       value={city}
-                      onChange={(e) => setCity(e.target.value)}
+                      onChange={(e) => setCity(stripEmojis(e.target.value))}
                       onBlur={() => markFieldTouched('city')}
                       placeholder="Ex: São Paulo"
                       className={
@@ -2688,7 +2709,7 @@ export default function FichaOnline() {
                       required
                       data-field-invalid={Boolean(getFieldError('street'))}
                       value={street}
-                      onChange={(e) => setStreet(e.target.value)}
+                      onChange={(e) => setStreet(stripEmojis(e.target.value))}
                       onBlur={() => markFieldTouched('street')}
                       placeholder="Rua, Avenida, Praça..."
                       className={
@@ -2712,7 +2733,9 @@ export default function FichaOnline() {
                       required
                       data-field-invalid={Boolean(getFieldError('streetNumber'))}
                       value={streetNumber}
-                      onChange={(e) => setStreetNumber(e.target.value)}
+                      onChange={(e) =>
+                        setStreetNumber(stripEmojis(e.target.value))
+                      }
                       onBlur={() => markFieldTouched('streetNumber')}
                       placeholder="Ex: 120"
                       className={
@@ -2740,7 +2763,9 @@ export default function FichaOnline() {
                       required
                       data-field-invalid={Boolean(getFieldError('neighborhood'))}
                       value={neighborhood}
-                      onChange={(e) => setNeighborhood(e.target.value)}
+                      onChange={(e) =>
+                        setNeighborhood(stripEmojis(e.target.value))
+                      }
                       onBlur={() => markFieldTouched('neighborhood')}
                       placeholder="Ex: Jardins"
                       className={
@@ -2764,7 +2789,7 @@ export default function FichaOnline() {
                     <input
                       type="text"
                       value={complement}
-                      onChange={(e) => setComplement(e.target.value)}
+                      onChange={(e) => setComplement(stripEmojis(e.target.value))}
                       placeholder="Apto, bloco, ponto de referência..."
                       className={INPUT_CLASS}
                     />
@@ -2801,7 +2826,9 @@ export default function FichaOnline() {
                       required
                       data-field-invalid={Boolean(getFieldError('email'))}
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) =>
+                        setEmail(stripEmojis(e.target.value).replace(/\s+/g, ''))
+                      }
                       onBlur={() => markFieldTouched('email')}
                       placeholder="seuemail@exemplo.com"
                       className={
@@ -2901,7 +2928,9 @@ export default function FichaOnline() {
                   <input
                     type="text"
                     value={portfolioLink}
-                    onChange={(e) => setPortfolioLink(e.target.value)}
+                    onChange={(e) =>
+                      setPortfolioLink(stripEmojis(e.target.value))
+                    }
                     placeholder="https://models.com/... ou link do portfólio"
                     className={INPUT_CLASS}
                   />
@@ -3598,7 +3627,7 @@ export default function FichaOnline() {
                             data-field-invalid={Boolean(rowErr)}
                             value={flagValue === 'yes' ? notesValue : ''}
                             onChange={(e) => {
-                              const nextNotes = e.target.value;
+                              const nextNotes = stripEmojis(e.target.value);
                               setBodyDetails((prev) => ({
                                 ...prev,
                                 [row.notesField]: nextNotes,
@@ -3881,7 +3910,9 @@ export default function FichaOnline() {
                     <input
                       type="text"
                       value={municipalRegistration}
-                      onChange={(e) => setMunicipalRegistration(e.target.value)}
+                      onChange={(e) =>
+                        setMunicipalRegistration(stripEmojis(e.target.value))
+                      }
                       placeholder="Número da inscrição municipal (se houver)"
                       className={INPUT_CLASS}
                     />
@@ -3959,7 +3990,7 @@ export default function FichaOnline() {
                         updatePaymentField('pixKey', e.target.value)
                       }
                       onBlur={() => markFieldTouched('pixKey')}
-                      placeholder="Informe sua chave PIX"
+                      {...getPixKeyInputProps(paymentInfo.keyType)}
                       className={
                         getFieldError('pixKey') ? INPUT_ERROR_CLASS : INPUT_CLASS
                       }
@@ -4246,7 +4277,7 @@ export default function FichaOnline() {
                         type="text"
                         data-field-invalid={Boolean(getFieldError('drtNumbers'))}
                         value={drtActor}
-                        onChange={(e) => setDrtActor(e.target.value)}
+                        onChange={(e) => setDrtActor(stripEmojis(e.target.value))}
                         onBlur={() => markFieldTouched('drtNumbers')}
                         placeholder="Nº Registro DRT de ator"
                         className={
@@ -4263,7 +4294,7 @@ export default function FichaOnline() {
                         type="text"
                         data-field-invalid={Boolean(getFieldError('drtNumbers'))}
                         value={drtModel}
-                        onChange={(e) => setDrtModel(e.target.value)}
+                        onChange={(e) => setDrtModel(stripEmojis(e.target.value))}
                         onBlur={() => markFieldTouched('drtNumbers')}
                         placeholder="Nº Registro SATED / DRT de modelo"
                         className={
@@ -4280,7 +4311,9 @@ export default function FichaOnline() {
                         type="text"
                         data-field-invalid={Boolean(getFieldError('drtNumbers'))}
                         value={drtPresenter}
-                        onChange={(e) => setDrtPresenter(e.target.value)}
+                        onChange={(e) =>
+                          setDrtPresenter(stripEmojis(e.target.value))
+                        }
                         onBlur={() => markFieldTouched('drtNumbers')}
                         placeholder="Nº Registro DRT de apresentador"
                         className={

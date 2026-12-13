@@ -1,6 +1,41 @@
 export const NAME_REGEX = /^[\p{L}\s'-]+$/u;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+// Safe Unicode emoji regex: NEVER use bare \p{Emoji}, which matches 0-9, #, and *.
+const EMOJI_STRIP_REGEX =
+  /(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[\u{1F000}-\u{1FAFF}]|[\u{1F1E6}-\u{1F1FF}]|[\u2600-\u27BF]|[\u{1F3FB}-\u{1F3FF}]|[\u200D\uFE0E\uFE0F\u20E3])/gu;
+
+export function stripEmojis(value) {
+  if (value === null || value === undefined) return '';
+  return String(value).replace(EMOJI_STRIP_REGEX, '');
+}
+
+export function containsEmoji(value) {
+  return stripEmojis(value) !== String(value ?? '');
+}
+
+export function deepStripEmojis(value) {
+  if (typeof value === 'string') return stripEmojis(value);
+  if (value === null || value === undefined || typeof value !== 'object') {
+    return value;
+  }
+  if (
+    value instanceof Date ||
+    (typeof File !== 'undefined' &&
+      (value instanceof File || value instanceof Blob))
+  ) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(deepStripEmojis);
+  }
+  const out = {};
+  Object.keys(value).forEach((key) => {
+    out[key] = deepStripEmojis(value[key]);
+  });
+  return out;
+}
+
 export function getTodayIsoLocal() {
   const now = new Date();
   const yyyy = String(now.getFullYear());
@@ -80,7 +115,7 @@ export function validatePhoneField(value, { required = false } = {}) {
 }
 
 export function sanitizeSocialHandle(raw = '') {
-  let clean = String(raw || '').trim();
+  let clean = stripEmojis(raw).trim();
   if (!clean) return '';
   clean = clean.replace(
     /^https?:\/\/(?:www\.)?(?:instagram\.com|instagr\.am|tiktok\.com)\//i,
@@ -90,6 +125,7 @@ export function sanitizeSocialHandle(raw = '') {
   clean = clean.replace(/\/+$/, '');
   clean = clean.replace(/^@+/, '');
   clean = clean.replace(/\s+/g, '');
+  clean = clean.replace(/[^a-zA-Z0-9._]/g, '');
   return clean;
 }
 
@@ -242,4 +278,74 @@ export function getEmergencyPhoneConflict({
     }
   }
   return null;
+}
+
+export function formatPixKeyByType(raw = '', keyType = 'CPF / CNPJ') {
+  const clean = stripEmojis(raw);
+  const normalizedType = String(keyType || '').trim().toLowerCase();
+
+  if (normalizedType.includes('cpf') || normalizedType.includes('cnpj')) {
+    return formatCpfCnpjMask(clean);
+  }
+
+  if (
+    normalizedType.includes('telefone') ||
+    normalizedType.includes('celular')
+  ) {
+    const digits = clean.replace(/\D/g, '').slice(0, 11);
+    if (!digits) return '';
+    if (digits.length <= 2) return `(${digits}`;
+    if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+    if (digits.length <= 10) {
+      return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+    }
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
+  }
+
+  if (normalizedType.includes('e-mail') || normalizedType.includes('email')) {
+    return clean.replace(/\s+/g, '');
+  }
+
+  if (normalizedType.includes('aleatória') || normalizedType.includes('aleatoria')) {
+    return clean.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
+  }
+
+  return clean;
+}
+
+export function getPixKeyInputProps(keyType = 'CPF / CNPJ') {
+  const normalizedType = String(keyType || '').trim().toLowerCase();
+
+  if (normalizedType.includes('cpf') || normalizedType.includes('cnpj')) {
+    return {
+      inputMode: 'numeric',
+      maxLength: 18,
+      placeholder: '000.000.000-00 ou 00.000.000/0000-00',
+    };
+  }
+
+  if (
+    normalizedType.includes('telefone') ||
+    normalizedType.includes('celular')
+  ) {
+    return {
+      inputMode: 'numeric',
+      maxLength: 15,
+      placeholder: '(11) 99999-9999',
+    };
+  }
+
+  if (normalizedType.includes('e-mail') || normalizedType.includes('email')) {
+    return {
+      inputMode: 'email',
+      maxLength: 120,
+      placeholder: 'nome@dominio.com',
+    };
+  }
+
+  return {
+    inputMode: 'text',
+    maxLength: 36,
+    placeholder: 'Chave aleatória (letras, números e hífens)',
+  };
 }

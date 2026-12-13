@@ -26,6 +26,11 @@ import {
   POLA_SLOT_DEFS,
   submitTalentPolasUpdate,
 } from '../services/talentUpdatesService';
+import {
+  deepStripEmojis,
+  sanitizeSocialHandle,
+  stripEmojis,
+} from '../utils/fichaValidation';
 
 const INPUT_CLASS =
   'w-full px-3 py-2.5 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors';
@@ -337,10 +342,10 @@ export default function AtualizarPolas() {
     try {
       await submitTalentPolasUpdate({
         talentId: talentId || null,
-        talentName: talentName.trim() || queryName,
-        instagram: instagram.trim(),
+        talentName: stripEmojis(talentName).trim() || stripEmojis(queryName),
+        instagram: sanitizeSocialHandle(instagram),
         unit,
-        measurements,
+        measurements: deepStripEmojis(measurements),
         polaSlots: {
           frente: polaSlots.frente?.file || polaSlots.frente?.url || null,
           costas: polaSlots.costas?.file || polaSlots.costas?.url || null,
@@ -349,7 +354,7 @@ export default function AtualizarPolas() {
           ladoEsquerdo:
             polaSlots.ladoEsquerdo?.file || polaSlots.ladoEsquerdo?.url || null,
         },
-        notes,
+        notes: stripEmojis(notes),
         onProgress: setUploadProgress,
       });
 
@@ -510,7 +515,7 @@ export default function AtualizarPolas() {
                     type="text"
                     required
                     value={talentName}
-                    onChange={(e) => setTalentName(e.target.value)}
+                    onChange={(e) => setTalentName(stripEmojis(e.target.value))}
                     placeholder="Seu nome artístico ou completo"
                     className={INPUT_CLASS}
                   />
@@ -524,7 +529,9 @@ export default function AtualizarPolas() {
                     type="text"
                     required
                     value={instagram}
-                    onChange={(e) => setInstagram(e.target.value)}
+                    onChange={(e) =>
+                      setInstagram(sanitizeSocialHandle(e.target.value))
+                    }
                     placeholder="@usuario"
                     className={INPUT_CLASS}
                   />
@@ -823,7 +830,7 @@ export default function AtualizarPolas() {
               <input
                 type="text"
                 value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+                onChange={(e) => setNotes(stripEmojis(e.target.value))}
                 placeholder='Ex: "Cortei o cabelo esta semana"'
                 className={INPUT_CLASS}
               />

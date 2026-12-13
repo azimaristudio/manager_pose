@@ -45,6 +45,7 @@ import {
 } from '../data/talentFormOptions';
 import { normalizeCountryName, normalizeStateName } from '../constants/locations';
 import { normalizeMeasurementsBodyDetails } from '../utils/bodyDetailsUtils';
+import { deepStripEmojis } from '../utils/fichaValidation';
 
 const TABS = [
   { id: 'geral', label: 'Geral', icon: User },
@@ -538,15 +539,16 @@ export default function AddTalent({
   };
 
   const handleNestedChange = (section, field, value) => {
+    const safeValue = deepStripEmojis(value);
     setFormData((prev) => {
       if (field === null) {
-        return { ...prev, [section]: value };
+        return { ...prev, [section]: safeValue };
       }
       return {
         ...prev,
         [section]: {
           ...prev[section],
-          [field]: value,
+          [field]: safeValue,
         },
       };
     });
@@ -969,7 +971,7 @@ export default function AddTalent({
 
         const updatedTalent = await updateTalentWithMedia({
           talentId: editTalentId,
-          formData,
+          formData: deepStripEmojis(formData),
           profilePhotoFile,
           profilePhotoPreviewUrl: profilePhotoUrl,
           mediaItems,
@@ -1015,7 +1017,7 @@ export default function AddTalent({
         });
       } else {
         const savedTalent = await createTalentWithMedia({
-          formData,
+          formData: deepStripEmojis(formData),
           profilePhotoFile,
           profilePhotoPreviewUrl: profilePhotoUrl,
           mediaItems,
