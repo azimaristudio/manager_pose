@@ -42,8 +42,8 @@ import {
   subscribeToRecentActivityLogs,
 } from '../services/auditLogService';
 import {
-  confirmScheduledDeletion,
   normalizeTalentDoc,
+  permanentlyDeleteTalent,
   purgeExpiredDeletedTalents,
   restoreDeletedTalent,
 } from '../services/talentsService';
@@ -609,22 +609,23 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
   const handleConfirmDeletion = async (talent) => {
     if (!talent?.id) return;
     try {
-      const { formattedRemaining } = await confirmScheduledDeletion(talent);
-      setReviewTalentId(null);
-      showDashboardToast(
-        {
-          type: 'warning',
-          title: `O perfil será excluído em ${formattedRemaining} horas`,
-        },
-        7000
+      await permanentlyDeleteTalent(talent);
+      setTalents((prev) =>
+        prev.filter((item) => String(item.id) !== String(talent.id))
       );
+      setReviewTalentId(null);
+      showDashboardToast({
+        type: 'success',
+        title: 'Talento excluído definitivamente do sistema.',
+      });
     } catch (err) {
-      console.error('Erro ao confirmar exclusão agendada:', err);
+      console.error('Erro ao excluir talento definitivamente:', err);
       showDashboardToast({
         type: 'error',
-        title: 'Não foi possível confirmar a exclusão agendada.',
+        title: 'Não foi possível excluir o talento definitivamente.',
         subtitle: err?.message || 'Verifique suas permissões e tente novamente.',
       });
+      throw err;
     }
   };
 
@@ -1310,6 +1311,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                         : meta.label;
                     const canClick =
                       isReviewDeletion ||
+                      isPurged ||
                       target.mode === 'open_active' ||
                       target.mode === 'navigate';
 
@@ -1378,6 +1380,12 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                           onClick={() => {
                             if (isReviewDeletion) {
                               setReviewTalentId(target.talent.id);
+                            } else if (isPurged) {
+                              showDashboardToast({
+                                type: 'info',
+                                title:
+                                  'Este perfil já foi excluído definitivamente do sistema.',
+                              });
                             } else {
                               navigate(
                                 log.talentId
@@ -1494,6 +1502,12 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
             setReviewTalentId(talent.id);
           }
         }}
+        onPurgedTalentClick={() =>
+          showDashboardToast({
+            type: 'info',
+            title: 'Este perfil já foi excluído definitivamente do sistema.',
+          })
+        }
       />
 
       <TalentOverviewModal
@@ -1514,6 +1528,8 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
         >
           {toastMessage.type === 'error' || toastMessage.type === 'warning' ? (
             <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+          ) : toastMessage.type === 'info' ? (
+            <AlertCircle className="w-4 h-4 text-[#FAFAFA] shrink-0 mt-0.5" />
           ) : (
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
           )}

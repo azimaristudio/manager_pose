@@ -125,7 +125,7 @@ Complete handoff guide for AI coding agents working on this repository. Keep all
 ### Audit Log & 24h Soft-Delete Quarantine
 - `src/services/auditLogService.js`, `src/services/talentsService.js`, `src/pages/Dashboard.jsx`, `src/pages/Talentos.jsx`, `src/components/talents/TalentOverviewModal.jsx`.
 - Deletions set `isDeleted: true`, `previousStatus`, `deletedAt`, `scheduledDeleteAt` (`+24h`), `deletedBy`, `deletionConfirmed: false`; `purgeExpiredDeletedTalents(talents)` deletes expired records automatically.
-- `Dashboard.jsx` (`Últimas Atualizações do Elenco` + `Ver log completo` modal) displays who, when, and what changed, and opens `TalentOverviewModal` in Deletion Review Mode (`Cancelar exclusão` restores; `Confirmar exclusão` warns exact `H:MM horas` remaining).
+- `Dashboard.jsx` (`Últimas Atualizações do Elenco` + `Ver log completo` modal) uses `ActivityActionBadge.jsx` (`getActivityActionMeta`) to display semantic badges and opens `TalentOverviewModal` in Deletion Review Mode (`Cancelar exclusão` restores; `Confirmar exclusão` opens an irreversible confirmation modal requiring typed `excluir` that calls `permanentlyDeleteTalent(talent)` to immediately `deleteDoc` from `talents/{id}`, clean up pending `talent_updates`, and log `talent_purged` with `"{actorName} realizou a exclusão do sistema"`). Clicking logs of already-purged talents shows a safe info toast without opening a broken modal.
 
 ### Pending Tasks Visibility
 - `src/context/PendingActionsContext.jsx` + `src/App.jsx`: real-time Firestore subscription excluding `isDeleted === true`.
@@ -137,7 +137,7 @@ Complete handoff guide for AI coding agents working on this repository. Keep all
 ## 5. Exact Stopping Point & Next Steps
 
 - **Just Completed & Verified:**
-  - Implemented the 30-Day Media Trash (`Lixeira`) system (`src/services/mediaTrashService.js`, `src/context/MediaTrashContext.jsx`, `src/components/MediaTrashModal.jsx`, `src/components/talents/TalentCompositesTab.jsx`), intercepted all photo/image deletions across `TalentPhotosManager.jsx`, `TalentCuratedPolasTab.jsx`, `TalentPolasTab.jsx`, `TalentOverviewModal.jsx`, and `AddTalent.jsx`, added `media_trash` rules to `firestore.rules` and audit actions to `auditLogService.js`, and added `Lixeira` entry points in `Talentos.jsx` and `Header.jsx` (`npm run build` and `npm run test:validation` passed cleanly, exit `0`).
+  - Refined Activity Log semantic badges (`ActivityActionBadge.jsx`), added `NumericCombobox.jsx` for Step 5 numeric measurements in `FichaOnline.jsx`, fixed mobile horizontal overflow in `Talentos.jsx` and modals, fixed mobile `ProfilePhotoEditorModal.jsx` 1px-dot preview (`react-easy-crop.css` + Canvas downscale + `ResizeObserver`), implemented global emoji blocking (`stripEmojis` / `deepStripEmojis`) + PIX/social sanitizers, and upgraded `Confirmar exclusão` in `TalentOverviewModal.jsx` to an immediate permanent-deletion modal requiring typed `excluir` (`permanentlyDeleteTalent` + `talent_purged` audit log). (`npm run build` and `npm run test:validation` passed cleanly, exit `0`).
 - **Deployment Note:**
   - Always deploy `firestore.rules` to Firebase (`firebase deploy --only firestore:rules` or via Firebase Console) whenever rules are updated so production matches local rules.
 - **Future Backlog (Not Implemented Yet):**

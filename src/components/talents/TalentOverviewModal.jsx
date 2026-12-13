@@ -48,6 +48,7 @@ import {
 } from '../../services/auditLogService';
 import ActivityActionBadge from '../dashboard/ActivityActionBadge';
 import { formatRemainingDeleteTime } from '../../services/talentsService';
+import { stripEmojis } from '../../utils/fichaValidation';
 import { Skeleton } from '../ui/Skeleton';
 
 export const OVERVIEW_SECTIONS = [
@@ -227,6 +228,9 @@ export default function TalentOverviewModal({
   const [isDownloadingLightbox, setIsDownloadingLightbox] = useState(false);
   const [isActivating, setIsActivating] = useState(false);
   const [deletionActionLoading, setDeletionActionLoading] = useState(null);
+  const [isPermanentDeleteModalOpen, setIsPermanentDeleteModalOpen] =
+    useState(false);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
   const [remainingDeleteLabel, setRemainingDeleteLabel] = useState(() =>
     formatRemainingDeleteTime(talent?.scheduledDeleteAt)
   );
@@ -247,6 +251,8 @@ export default function TalentOverviewModal({
     setLightboxState(null);
     setIsActivating(false);
     setDeletionActionLoading(null);
+    setIsPermanentDeleteModalOpen(false);
+    setDeleteConfirmInput('');
     setLocallyDeletedPolaUrls(new Set());
     setLocallyAddedCuratedPolas([]);
     setLocallyDeletedCuratedPolaUrls(new Set());
@@ -324,12 +330,27 @@ export default function TalentOverviewModal({
         return;
       }
 
+      if (isPermanentDeleteModalOpen) {
+        if (event.key === 'Escape' && deletionActionLoading !== 'confirm') {
+          event.stopPropagation();
+          setIsPermanentDeleteModalOpen(false);
+          setDeleteConfirmInput('');
+        }
+        return;
+      }
+
       if (event.key === 'Escape') onClose?.();
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [talent, onClose, lightboxState]);
+  }, [
+    talent,
+    onClose,
+    lightboxState,
+    isPermanentDeleteModalOpen,
+    deletionActionLoading,
+  ]);
 
   const allTalentPhotos = useMemo(() => collectTalentPhotos(talent), [talent]);
   const curatedPolasList = useMemo(
@@ -448,11 +469,25 @@ export default function TalentOverviewModal({
     }
   };
 
-  const handleClickConfirmDeletion = async () => {
+  const handleOpenPermanentDeleteModal = () => {
     if (!onConfirmDeletion || deletionActionLoading) return;
+    setDeleteConfirmInput('');
+    setIsPermanentDeleteModalOpen(true);
+  };
+
+  const handleClickConfirmDeletion = async () => {
+    if (
+      !onConfirmDeletion ||
+      deletionActionLoading ||
+      deleteConfirmInput.trim().toLowerCase() !== 'excluir'
+    ) {
+      return;
+    }
     setDeletionActionLoading('confirm');
     try {
       await onConfirmDeletion(talent);
+      setIsPermanentDeleteModalOpen(false);
+      setDeleteConfirmInput('');
     } finally {
       setDeletionActionLoading(null);
     }
@@ -670,11 +705,6 @@ export default function TalentOverviewModal({
                     </span>{' '}
                     horas.
                   </p>
-                  {talent.deletionConfirmed && (
-                    <p className="text-[11px] text-[#A1A1AA]">
-                      Exclusão já confirmada — aguardando prazo final de 24h.
-                    </p>
-                  )}
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0 flex-wrap">
@@ -702,20 +732,11 @@ export default function TalentOverviewModal({
                   <button
                     type="button"
                     disabled={Boolean(deletionActionLoading)}
-                    onClick={handleClickConfirmDeletion}
+                    onClick={handleOpenPermanentDeleteModal}
                     className="theme-dark-preserve inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-medium transition-colors cursor-pointer shrink-0"
                   >
-                    {deletionActionLoading === 'confirm' ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Confirmando...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Confirmar exclusão</span>
-                      </>
-                    )}
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Confirmar exclusão</span>
                   </button>
                 )}
               </div>
@@ -1258,6 +1279,116 @@ export default function TalentOverviewModal({
           </div>
 
           <div className="h-2" />
+        </div>
+      )}
+
+      {/* Modal de Confirmação Irreversível (Exclusão Definitiva) */}
+      {isPermanentDeleteModalOpen && (
+        <div
+          onClick={(e) => {
+            e.stopPropagation();
+            if (deletionActionLoading !== 'confirm') {
+              setIsPermanentDeleteModalOpen(false);
+              setDeleteConfirmInput('');
+            }
+          }}
+          className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-content-fade"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="permanent-delete-title"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-[calc(100vw-2rem)] sm:w-full max-w-md bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/25 flex items-center justify-center text-red-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <h3
+                  id="permanent-delete-title"
+                  className="text-base font-semibold text-[#F4F4F5]"
+                >
+                  Excluir talento permanentemente?
+                </h3>
+              </div>
+            </div>
+
+            <div className="bg-red-500/10 border border-red-500/30 rounded-xl px-3.5 py-2.5 text-xs font-medium text-red-400">
+              Atenção: esta ação é permanente e irreversível.
+            </div>
+
+            <p className="text-xs text-[#A1A1AA] leading-relaxed">
+              Ao confirmar, o perfil de{' '}
+              <span className="font-semibold text-[#F4F4F5]">
+                {displayName}
+              </span>{' '}
+              e todos os seus dados cadastrais (documentos, medidas, contatos e
+              histórico) serão removidos definitivamente do sistema e não poderão
+              ser recuperados.
+            </p>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="confirm-permanent-delete-input"
+                className="block text-xs text-[#A1A1AA]"
+              >
+                Para confirmar, digite{' '}
+                <code className="px-1.5 py-0.5 rounded bg-[#09090B] border border-[#27272A] font-mono font-semibold text-red-400">
+                  excluir
+                </code>{' '}
+                no campo abaixo:
+              </label>
+              <input
+                id="confirm-permanent-delete-input"
+                type="text"
+                autoComplete="off"
+                placeholder="Digite excluir"
+                value={deleteConfirmInput}
+                disabled={deletionActionLoading === 'confirm'}
+                onChange={(e) =>
+                  setDeleteConfirmInput(stripEmojis(e.target.value))
+                }
+                className="w-full min-w-0 px-3 py-2.5 bg-[#09090B] border border-[#27272A] focus:border-red-500 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#27272A]">
+              <button
+                type="button"
+                disabled={deletionActionLoading === 'confirm'}
+                onClick={() => {
+                  setIsPermanentDeleteModalOpen(false);
+                  setDeleteConfirmInput('');
+                }}
+                className="px-4 py-2 rounded-lg bg-[#09090B] hover:bg-[#1C1C21] border border-[#27272A] text-xs font-medium text-[#F4F4F5] disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={
+                  deletionActionLoading === 'confirm' ||
+                  deleteConfirmInput.trim().toLowerCase() !== 'excluir'
+                }
+                onClick={handleClickConfirmDeletion}
+                className="theme-dark-preserve inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {deletionActionLoading === 'confirm' ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Excluindo...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Excluir definitivamente</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -4,12 +4,14 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
@@ -894,6 +896,61 @@ export async function confirmScheduledDeletion(talent) {
   });
 
   return { formattedRemaining };
+}
+
+export async function permanentlyDeleteTalent(talent) {
+  if (!talent?.id) {
+    throw new Error('ID do talento inválido para exclusão definitiva.');
+  }
+
+  const talentId = String(talent.id);
+  const actorName =
+    auth.currentUser?.displayName?.trim() ||
+    auth.currentUser?.email?.trim() ||
+    resolveActorName();
+
+  // 1. Capture snapshot before deleting from Firestore
+  const snapshotName = talent.stageName || talent.fullName || 'Talento';
+  const snapshotCode = talent.code || '';
+  const snapshotPhoto = talent.photoUrl || talent.coverUrl || null;
+
+  // 2. Permanently remove talent document from Firestore (never touches media_trash)
+  await deleteDoc(doc(db, 'talents', talentId));
+
+  // 3. Best-effort cleanup of pending talent_updates linked to this talentId
+  try {
+    const updatesSnap = await getDocs(
+      query(collection(db, 'talent_updates'), where('talentId', '==', talentId))
+    );
+    if (!updatesSnap.empty) {
+      const docs = updatesSnap.docs;
+      const CHUNK_SIZE = 450;
+      for (let i = 0; i < docs.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        docs.slice(i, i + CHUNK_SIZE).forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    }
+  } catch (cleanupErr) {
+    console.warn(
+      `[permanentlyDeleteTalent] Falha ao limpar talent_updates (${talentId}):`,
+      cleanupErr
+    );
+  }
+
+  // 4. Record immutable audit log entry with talent snapshot
+  try {
+    await logActivity({
+      action: 'talent_purged',
+      talentId,
+      talentName: snapshotName,
+      talentCode: snapshotCode,
+      talentPhoto: snapshotPhoto,
+      details: `${actorName} realizou a exclusão do sistema`,
+    });
+  } catch {
+    // Audit log failure must never block permanent deletion
+  }
 }
 
 export async function purgeExpiredDeletedTalents(talents = []) {

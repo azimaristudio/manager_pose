@@ -24,6 +24,7 @@ export default function ActivityLogModal({
   talentsById = null,
   onSelectTalent,
   onReviewDeletedTalent,
+  onPurgedTalentClick,
 }) {
   const [filterGroup, setFilterGroup] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -178,7 +179,10 @@ export default function ActivityLogModal({
               const target = resolveActivityLogTarget(log, talentsById);
               const isReviewDeletion = target.mode === 'review_deletion';
               const isPurged = target.mode === 'purged';
-              const isDeletedLog = log.action === 'deleted' || isReviewDeletion;
+              const isDeletedLog =
+                log.action === 'deleted' ||
+                log.action === 'talent_purged' ||
+                isReviewDeletion;
               const displayName = formatTitleCase(log.talentName || 'Talento');
               const formattedWhen = formatActivityDateTime(log);
               const badgeLabel =
@@ -187,6 +191,7 @@ export default function ActivityLogModal({
                   : meta.label;
               const canClick =
                 (isReviewDeletion && Boolean(onReviewDeletedTalent)) ||
+                (isPurged && Boolean(onPurgedTalentClick)) ||
                 ((target.mode === 'open_active' || target.mode === 'navigate') &&
                   Boolean(onSelectTalent));
 
@@ -260,6 +265,8 @@ export default function ActivityLogModal({
                     onClick={() => {
                       if (isReviewDeletion) {
                         onReviewDeletedTalent(target.talent);
+                      } else if (isPurged) {
+                        onPurgedTalentClick?.();
                       } else {
                         onSelectTalent(log.talentId);
                       }

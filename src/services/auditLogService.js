@@ -61,7 +61,7 @@ export const ACTIVITY_ACTION_META = {
     badgeClass: 'bg-red-500/15 text-red-400 border border-red-500/45',
   },
   talent_purged: {
-    label: 'Excluído',
+    label: 'Exclusão definitiva',
     filterGroup: 'deleted',
     variant: 'danger',
     iconName: 'AlertTriangle',
@@ -535,6 +535,10 @@ export function resolveActivityLogTarget(log, talentsById) {
   const liveTalent =
     talentId && talentsById instanceof Map ? talentsById.get(talentId) : null;
 
+  if (log?.action === 'talent_purged') {
+    return { mode: 'purged', talent: null, pillLabel: 'Exclusão definitiva' };
+  }
+
   if (log?.action === 'deleted') {
     if (liveTalent?.isDeleted === true) {
       const scheduledMs = liveTalent.scheduledDeleteAt
@@ -544,9 +548,7 @@ export function resolveActivityLogTarget(log, talentsById) {
         return {
           mode: 'review_deletion',
           talent: liveTalent,
-          pillLabel: liveTalent.deletionConfirmed
-            ? 'Exclusão confirmada'
-            : 'Exclusão em 24h',
+          pillLabel: 'Exclusão em 24h',
         };
       }
       return { mode: 'purged', talent: null, pillLabel: 'Excluído' };
@@ -565,9 +567,7 @@ export function resolveActivityLogTarget(log, talentsById) {
       return {
         mode: 'review_deletion',
         talent: liveTalent,
-        pillLabel: liveTalent.deletionConfirmed
-          ? 'Exclusão confirmada'
-          : 'Exclusão em 24h',
+        pillLabel: 'Exclusão em 24h',
       };
     }
     return { mode: 'purged', talent: null, pillLabel: null };
@@ -575,6 +575,10 @@ export function resolveActivityLogTarget(log, talentsById) {
 
   if (liveTalent) {
     return { mode: 'open_active', talent: liveTalent, pillLabel: null };
+  }
+
+  if (talentsById instanceof Map && talentsById.size > 0 && talentId) {
+    return { mode: 'purged', talent: null, pillLabel: null };
   }
 
   if (talentId) {
