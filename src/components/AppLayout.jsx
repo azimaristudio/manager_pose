@@ -87,7 +87,7 @@ export default function AppLayout({
   };
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-white flex flex-col font-sans">
+    <div className="min-h-screen bg-[#09090B] text-white flex flex-col font-sans overflow-x-clip">
       {/* 1. CABEÇALHO SUPERIOR (Header.jsx com Link para "/" no logótipo Pose Manager) */}
       <Header
         onOpenCompoMake={() => setIsCompoMakeOpen(true)}
@@ -181,7 +181,7 @@ export default function AppLayout({
       )}
 
       {/* 3. CORPO PRINCIPAL */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto p-4 md:px-8 md:py-5 flex flex-col md:flex-row items-start gap-5">
+      <main className="flex-1 max-w-[1440px] w-full min-w-0 mx-auto p-4 md:px-8 md:py-5 flex flex-col md:flex-row items-start gap-5">
         {!hideSidebar && (
           <div className="hidden md:block shrink-0">
             <FilterSidebar />

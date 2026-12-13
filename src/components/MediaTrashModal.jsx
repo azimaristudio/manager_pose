@@ -312,7 +312,7 @@ export default function MediaTrashModal({ isOpen, onClose, talents = [] }) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-5xl max-h-[90vh] bg-[#09090B] border border-[#27272A] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        className="w-[calc(100vw-1.5rem)] sm:w-full max-w-5xl min-w-0 max-h-[90vh] bg-[#09090B] border border-[#27272A] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Top Header */}
         <div className="px-5 py-4 bg-[#141417] border-b border-[#27272A] flex flex-wrap items-center justify-between gap-3 shrink-0">

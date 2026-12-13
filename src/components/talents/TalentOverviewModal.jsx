@@ -569,7 +569,7 @@ export default function TalentOverviewModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl h-full bg-[#09090B] border-l border-[#27272A] shadow-2xl flex flex-col"
+        className="w-full max-w-[100vw] sm:max-w-2xl h-full bg-[#09090B] border-l border-[#27272A] shadow-2xl flex flex-col overflow-x-clip"
       >
         {/* Header do Panorama */}
         <div className="p-5 bg-[#141417] border-b border-[#27272A] flex items-start justify-between gap-4">

@@ -21,12 +21,14 @@ html {
   color: var(--text-primary);
   color-scheme: dark;
   font-family: var(--font-sans);
+  overflow-x: clip;
 }
 
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
+  overflow-x: clip;
 }
 
 input:-webkit-autofill,

@@ -772,7 +772,7 @@ export default function Talentos({
   const endCount = Math.min(safePage * PAGE_SIZE, filteredTalents.length);
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-[#F4F4F5]">
+    <div className="min-h-screen bg-[#09090B] text-[#F4F4F5] overflow-x-clip">
       {toastMessage && (
         <div
           className={`fixed top-20 right-6 z-50 max-w-md px-4 py-3.5 rounded-xl shadow-2xl border border-l-4 ${
@@ -826,7 +826,7 @@ export default function Talentos({
         </div>
       )}
 
-      <div className="max-w-[1600px] mx-auto px-4 md:px-6 lg:px-8 py-6 space-y-5">
+      <div className="max-w-[1600px] w-full mx-auto px-4 md:px-6 lg:px-8 py-6 space-y-5 min-w-0">
         {/* 1. Header & KPI Strip */}
         <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
@@ -841,11 +841,11 @@ export default function Talentos({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => handleQuickStatusFilter(null)}
-              className="bg-[#141417] border border-[#27272A] hover:border-zinc-500 rounded-xl px-3.5 py-2.5 flex items-center gap-3 text-left transition-colors cursor-pointer"
+              className="min-w-0 bg-[#141417] border border-[#27272A] hover:border-zinc-500 rounded-xl p-3 sm:px-3.5 sm:py-2.5 flex items-center gap-2.5 sm:gap-3 text-left transition-colors cursor-pointer"
             >
               <div className="w-8 h-8 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#A1A1AA] shrink-0">
                 <Users className="w-4 h-4" />
@@ -854,7 +854,7 @@ export default function Talentos({
                 <div className="text-lg font-bold text-[#F4F4F5] leading-none tabular-nums">
                   {kpiStats.total}
                 </div>
-                <div className="text-[11px] text-[#A1A1AA] truncate mt-1">
+                <div className="text-[11px] leading-tight text-[#A1A1AA] mt-1">
                   Total de talentos
                 </div>
               </div>
@@ -863,7 +863,7 @@ export default function Talentos({
             <button
               type="button"
               onClick={() => handleQuickStatusFilter('1')}
-              className="bg-[#141417] border border-[#27272A] hover:border-zinc-500 rounded-xl px-3.5 py-2.5 flex items-center gap-3 text-left transition-colors cursor-pointer"
+              className="min-w-0 bg-[#141417] border border-[#27272A] hover:border-zinc-500 rounded-xl p-3 sm:px-3.5 sm:py-2.5 flex items-center gap-2.5 sm:gap-3 text-left transition-colors cursor-pointer"
             >
               <div className="w-8 h-8 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#10B981] shrink-0">
                 <UserCheck className="w-4 h-4" />
@@ -872,7 +872,7 @@ export default function Talentos({
                 <div className="text-lg font-bold text-[#F4F4F5] leading-none tabular-nums">
                   {kpiStats.ativos}
                 </div>
-                <div className="text-[11px] text-[#A1A1AA] truncate mt-1">
+                <div className="text-[11px] leading-tight text-[#A1A1AA] mt-1">
                   Ativos
                 </div>
               </div>
@@ -888,7 +888,7 @@ export default function Talentos({
                     : 'alert'
                   : 'neutral'
               }
-              className={`rounded-xl px-3.5 py-2.5 flex items-center gap-3 text-left transition-colors cursor-pointer border ${
+              className={`min-w-0 rounded-xl p-3 sm:px-3.5 sm:py-2.5 flex items-center gap-2.5 sm:gap-3 text-left transition-colors cursor-pointer border ${
                 pendingFilter === 'standby'
                   ? 'bg-amber-500/15 border-amber-500 ring-1 ring-amber-500/40'
                   : kpiStats.standby > 0
@@ -909,7 +909,7 @@ export default function Talentos({
                 <div className="text-lg font-bold text-[#F4F4F5] leading-none tabular-nums">
                   {kpiStats.standby}
                 </div>
-                <div className="text-[11px] text-[#A1A1AA] truncate mt-1">
+                <div className="text-[11px] leading-tight text-[#A1A1AA] mt-1">
                   Stand by
                 </div>
               </div>
@@ -918,7 +918,7 @@ export default function Talentos({
             <button
               type="button"
               onClick={handleToggleNewThisMonth}
-              className={`border rounded-xl px-3.5 py-2.5 flex items-center gap-3 text-left transition-colors cursor-pointer ${
+              className={`min-w-0 border rounded-xl p-3 sm:px-3.5 sm:py-2.5 flex items-center gap-2.5 sm:gap-3 text-left transition-colors cursor-pointer ${
                 onlyNewThisMonth
                   ? 'bg-[#1C1C21] border-[#FAFAFA]/60'
                   : 'bg-[#141417] border-[#27272A] hover:border-zinc-500'
@@ -935,13 +935,13 @@ export default function Talentos({
                 <div className="text-lg font-bold text-[#F4F4F5] leading-none tabular-nums">
                   {kpiStats.novosMes}
                 </div>
-                <div className="text-[11px] text-[#A1A1AA] truncate mt-1">
+                <div className="text-[11px] leading-tight text-[#A1A1AA] mt-1">
                   Novos no mês
                 </div>
               </div>
             </button>
 
-            <div className="col-span-2 sm:col-span-1 bg-[#141417] border border-[#27272A] rounded-xl px-3.5 py-2.5 flex items-center gap-3">
+            <div className="col-span-2 sm:col-span-1 min-w-0 bg-[#141417] border border-[#27272A] rounded-xl p-3 sm:px-3.5 sm:py-2.5 flex items-center gap-2.5 sm:gap-3">
               <div className="w-8 h-8 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#F4F4F5] shrink-0">
                 <CheckSquare className="w-4 h-4" />
               </div>
@@ -949,7 +949,7 @@ export default function Talentos({
                 <div className="text-lg font-bold text-[#F4F4F5] leading-none tabular-nums">
                   {kpiStats.selecionados}
                 </div>
-                <div className="text-[11px] text-[#A1A1AA] truncate mt-1">
+                <div className="text-[11px] leading-tight text-[#A1A1AA] mt-1">
                   Selecionados
                 </div>
               </div>
@@ -962,7 +962,7 @@ export default function Talentos({
           <section
             data-pending-banner="true"
             aria-label="Ações pendentes do elenco"
-            className="bg-amber-500/10 border border-amber-500/40 rounded-xl px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 animate-content-fade"
+            className="min-w-0 max-w-full bg-amber-500/10 border border-amber-500/40 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-content-fade"
           >
             <div className="flex items-start sm:items-center gap-3 min-w-0">
               <span className="relative flex h-2.5 w-2.5 shrink-0 mt-1 sm:mt-0">
@@ -1002,7 +1002,7 @@ export default function Talentos({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0 lg:shrink-0">
               {standByCount > 0 && (
                 <button
                   type="button"
@@ -1068,35 +1068,35 @@ export default function Talentos({
         )}
 
         {/* 2. Busca + Ação Primária */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <div className="flex-1 relative flex items-center bg-[#141417] border border-[#27272A] rounded-xl focus-within:border-[#FAFAFA]/45 transition-colors">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3 min-w-0 max-w-full">
+          <div className="w-full min-w-0 lg:flex-1 relative flex items-center bg-[#141417] border border-[#27272A] rounded-xl focus-within:border-[#FAFAFA]/45 transition-colors">
             <Search className="w-4 h-4 text-[#A1A1AA] ml-3.5 shrink-0" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar talento por nome, apelido, código ou palavra-chave..."
-              className="w-full px-3 py-2.5 text-sm text-[#F4F4F5] placeholder:text-[#A1A1AA] bg-transparent outline-none"
+              className="w-full min-w-0 px-3 py-2.5 text-base sm:text-sm text-[#F4F4F5] placeholder:text-[#A1A1AA] bg-transparent outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Limpar busca"
-                className="mr-3 p-1 text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
+                className="mr-3 p-1 text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full lg:w-auto lg:flex lg:items-center lg:gap-2.5 lg:shrink-0 min-w-0">
             <button
               type="button"
               onClick={() => setIsMobileFiltersOpen(true)}
-              className="lg:hidden flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 rounded-xl text-sm font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+              className="lg:hidden min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 rounded-xl text-xs sm:text-sm font-medium text-[#F4F4F5] transition-colors cursor-pointer whitespace-nowrap"
             >
-              <SlidersHorizontal className="w-4 h-4 text-[#A1A1AA]" />
+              <SlidersHorizontal className="w-4 h-4 text-[#A1A1AA] shrink-0" />
               <span>Filtros</span>
             </button>
 
@@ -1104,14 +1104,14 @@ export default function Talentos({
               type="button"
               onClick={openTrash}
               title="Lixeira de Mídias (30 dias)"
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 rounded-xl text-sm font-medium text-[#F4F4F5] transition-colors cursor-pointer whitespace-nowrap"
+              className="min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 lg:px-4 lg:py-2.5 bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 rounded-xl text-xs sm:text-sm font-medium text-[#F4F4F5] transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Trash2 className="w-4 h-4 text-[#A1A1AA]" />
+              <Trash2 className="w-4 h-4 text-[#A1A1AA] shrink-0" />
               <span>Lixeira</span>
               {trashCount > 0 && (
                 <span
                   data-trash-count-badge="true"
-                  className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold leading-none tabular-nums"
+                  className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold leading-none tabular-nums shrink-0"
                 >
                   {trashCount}
                 </span>
@@ -1121,35 +1121,35 @@ export default function Talentos({
             <button
               type="button"
               onClick={() => setIsShareFichaOpen(true)}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 rounded-xl text-sm font-medium text-[#F4F4F5] transition-colors cursor-pointer whitespace-nowrap"
+              className="min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 lg:px-4 lg:py-2.5 bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 rounded-xl text-xs sm:text-sm font-medium text-[#F4F4F5] transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Link2 className="w-4 h-4 text-[#A1A1AA]" />
+              <Link2 className="w-4 h-4 text-[#A1A1AA] shrink-0" />
               <span>Ficha Online</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsImportModalOpen(true)}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 rounded-xl text-sm font-medium text-[#F4F4F5] transition-colors cursor-pointer whitespace-nowrap"
+              className="min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 lg:px-4 lg:py-2.5 bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 rounded-xl text-xs sm:text-sm font-medium text-[#F4F4F5] transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Upload className="w-4 h-4 text-[#A1A1AA]" />
+              <Upload className="w-4 h-4 text-[#A1A1AA] shrink-0" />
               <span>Importar CSV</span>
             </button>
 
             <button
               type="button"
               onClick={handleAddTalent}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-sm font-medium shadow-md transition-colors cursor-pointer whitespace-nowrap"
+              className="col-span-2 sm:col-span-4 lg:col-span-1 lg:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 lg:px-5 rounded-xl bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-sm font-medium shadow-md transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Plus className="w-4 h-4 stroke-[2.25]" />
+              <Plus className="w-4 h-4 stroke-[2.25] shrink-0" />
               <span>Adicionar talento</span>
             </button>
           </div>
         </div>
 
         {/* 3. Barra de Visualização & Filtro Alfabético */}
-        <div className="bg-[#141417] border border-[#27272A] rounded-xl px-3 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="bg-[#09090B] p-1 rounded-lg border border-[#27272A] inline-flex items-center gap-1 self-start">
+        <div className="w-full max-w-full min-w-0 bg-[#141417] border border-[#27272A] rounded-xl px-3 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="bg-[#09090B] p-1 rounded-lg border border-[#27272A] inline-flex items-center gap-1 self-start shrink-0">
             <button
               type="button"
               onClick={() => setViewMode('CARDS')}
@@ -1176,7 +1176,7 @@ export default function Talentos({
             </button>
           </div>
 
-          <div className="flex items-center gap-1 overflow-x-auto pb-0.5 lg:pb-0">
+          <div className="w-full max-w-full min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
             <button
               type="button"
               onClick={() => setActiveLetter('ALL')}
@@ -1271,8 +1271,8 @@ export default function Talentos({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 px-1 min-w-0 max-w-full">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 min-w-0">
             <label className="inline-flex items-center gap-2 text-xs text-[#F4F4F5] cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -1302,7 +1302,7 @@ export default function Talentos({
               </button>
 
               {isActionsOpen && (
-                <div className="absolute left-0 top-9 z-30 w-56 bg-[#141417] border border-[#27272A] rounded-xl shadow-2xl py-1.5 text-xs">
+                <div className="absolute left-0 top-9 z-30 w-56 max-w-[calc(100vw-2rem)] bg-[#141417] border border-[#27272A] rounded-xl shadow-2xl py-1.5 text-xs">
                   <button
                     type="button"
                     onClick={() => {
@@ -1359,10 +1359,10 @@ export default function Talentos({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0 max-w-full">
             <label
               htmlFor="talentos-sort"
-              className="text-xs text-[#A1A1AA] whitespace-nowrap"
+              className="text-xs text-[#A1A1AA] whitespace-nowrap shrink-0"
             >
               Ordenar por:
             </label>
@@ -1370,7 +1370,7 @@ export default function Talentos({
               id="talentos-sort"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="bg-[#141417] border border-[#27272A] rounded-lg px-3 py-1.5 text-xs text-[#F4F4F5] focus:border-[#FAFAFA]/45 outline-none cursor-pointer"
+              className="min-w-0 max-w-full bg-[#141417] border border-[#27272A] rounded-lg px-3 py-1.5 text-xs text-[#F4F4F5] focus:border-[#FAFAFA]/45 outline-none cursor-pointer"
             >
               <option value="pending_first">Pendências primeiro</option>
               <option value="updated_desc">Última atualização</option>
@@ -1383,7 +1383,7 @@ export default function Talentos({
         </div>
 
         {/* 5. Área Principal: Filtros + Grid/Lista */}
-        <div className="flex flex-col lg:flex-row items-start gap-5">
+        <div className="flex flex-col lg:flex-row items-start gap-5 min-w-0 max-w-full">
           {/* Sidebar Desktop */}
           <div className="hidden lg:block w-[260px] shrink-0 sticky top-4">
             <FilterSidebar
@@ -1416,7 +1416,7 @@ export default function Talentos({
           )}
 
           {/* Conteúdo de Talentos */}
-          <div className="flex-1 min-w-0 w-full space-y-5">
+          <div className="flex-1 min-w-0 w-full max-w-full space-y-5">
             {user && !authLoading && loadError && (
               <div className="bg-[#141417] border border-[#EF4444]/40 rounded-xl px-4 py-3 flex items-center gap-3 text-xs text-[#EF4444]">
                 <AlertCircle className="w-4 h-4 shrink-0" />
