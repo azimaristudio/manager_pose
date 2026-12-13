@@ -50,6 +50,8 @@ import {
 import { logActivity } from '../services/auditLogService';
 import { useAuth } from '../context/AuthContext';
 import { usePendingActions } from '../context/PendingActionsContext';
+import { useMediaTrash } from '../context/MediaTrashContext';
+import { purgeExpiredTrashMedia } from '../services/mediaTrashService';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const PAGE_SIZE = 12;
@@ -104,6 +106,7 @@ export default function Talentos({
     standByCount,
     pendingPolasCount,
   } = usePendingActions();
+  const { trashItems, trashCount, openTrash } = useMediaTrash();
   const [filters, setFilters] = useState(createDefaultTalentosFilters);
   const [onlyNewThisMonth, setOnlyNewThisMonth] = useState(
     () => searchParams.get('filter') === 'novos-mes'
@@ -150,6 +153,12 @@ export default function Talentos({
       purgeExpiredDeletedTalents(talents);
     }
   }, [talents]);
+
+  useEffect(() => {
+    if (Array.isArray(trashItems) && trashItems.length > 0) {
+      purgeExpiredTrashMedia(trashItems);
+    }
+  }, [trashItems]);
 
   useEffect(() => {
     if (location.state?.toast) {
@@ -1089,6 +1098,24 @@ export default function Talentos({
             >
               <SlidersHorizontal className="w-4 h-4 text-[#A1A1AA]" />
               <span>Filtros</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={openTrash}
+              title="Lixeira de Mídias (30 dias)"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 rounded-xl text-sm font-medium text-[#F4F4F5] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Trash2 className="w-4 h-4 text-[#A1A1AA]" />
+              <span>Lixeira</span>
+              {trashCount > 0 && (
+                <span
+                  data-trash-count-badge="true"
+                  className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold leading-none tabular-nums"
+                >
+                  {trashCount}
+                </span>
+              )}
             </button>
 
             <button

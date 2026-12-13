@@ -19,6 +19,7 @@ import SmartImage from '../ui/SmartImage';
 import { uploadMediaToR2 } from '../../services/storageService';
 import { POLA_SLOT_DEFS } from '../../services/talentUpdatesService';
 import { logActivity } from '../../services/auditLogService';
+import { moveMediaToTrash } from '../../services/mediaTrashService';
 import {
   MediaBulkActionBar,
   MediaGridSizeToggle,
@@ -421,6 +422,27 @@ export default function TalentPhotosManager({
     }
   }, [talent?.id, talent?.photoFolders, talent?.photoFolderMap, photos]);
 
+  useEffect(() => {
+    const deletedInDoc = new Set(
+      Array.isArray(talent?.deletedPhotoUrls)
+        ? talent.deletedPhotoUrls.map(extractSafeUrl).filter(Boolean)
+        : []
+    );
+    setLocallyDeletedUrls((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set();
+      prev.forEach((url) => {
+        if (deletedInDoc.has(url)) {
+          next.add(url);
+        } else {
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [talent?.deletedPhotoUrls]);
+
   // Focus inline folder input on open
   useEffect(() => {
     if (creatingFolder && createInputRef.current) {
@@ -755,27 +777,44 @@ export default function TalentPhotosManager({
     });
 
     const payload = buildDeletedPhotoPayload(talent, cleanList, nextMap);
+    const galleryMediaList = Array.isArray(talent?.galleryMedia)
+      ? talent.galleryMedia
+      : [];
+    const trashItemsPayload = cleanList.map((url) => {
+      const photoMeta = visiblePhotos.find((p) => p.url === url);
+      const galleryMediaEntry =
+        galleryMediaList.find((m) => extractSafeUrl(m) === url) || null;
+      return {
+        url,
+        originalItem: {
+          url,
+          folderId: previousMap[url] || 'unselected',
+          tag: photoMeta?.tag || 'Galeria',
+          label: photoMeta?.label || 'Foto da Galeria',
+          wasProfilePhoto:
+            typeof talent?.photoUrl === 'string' &&
+            talent.photoUrl.trim() === url,
+          galleryMediaEntry,
+        },
+      };
+    });
+
     setSaving(true);
     try {
-      await updateTalent(talent.id, payload);
-      await logActivity({
-        action: 'media_updated',
-        talentId: talent.id,
-        talentName: talent.stageName || talent.fullName || 'Talento',
-        talentCode: talent.code || '',
-        talentPhoto: talent.photoUrl || talent.coverUrl || null,
-        details: `Excluiu ${cleanList.length} ${
-          cleanList.length === 1 ? 'foto' : 'fotos'
-        } da galeria`,
+      await moveMediaToTrash({
+        talent,
+        items: trashItemsPayload,
+        originalSection: 'portfolio',
       });
+      await updateTalent(talent.id, payload);
       setToast(
-        `${cleanList.length} ${
-          cleanList.length === 1 ? 'foto excluída' : 'fotos excluídas'
-        }.`
+        cleanList.length === 1
+          ? 'Imagem movida para a Lixeira (mantida por 30 dias).'
+          : `${cleanList.length} imagens movidas para a Lixeira (mantidas por 30 dias).`
       );
     } catch (err) {
-      console.error('Erro ao excluir foto(s):', err);
-      setErrorMsg('Não foi possível excluir as fotos selecionadas.');
+      console.error('Erro ao mover foto(s) para a Lixeira:', err);
+      setErrorMsg('Não foi possível mover as fotos selecionadas para a Lixeira.');
       setFolderMap(previousMap);
       setLocallyDeletedUrls((prev) => {
         const next = new Set(prev);
@@ -1495,7 +1534,7 @@ export default function TalentPhotosManager({
                 <p className="text-xs text-[#A1A1AA] leading-relaxed">
                   {confirmModal.type === 'delete-folder'
                     ? 'As fotos desta pasta não serão apagadas — elas serão movidas automaticamente para "Não selecionadas".'
-                    : 'A imagem será removida permanentemente do perfil e das galerias deste talento.'}
+                    : 'A imagem será movida para a Lixeira e permanecerá disponível para restauração por 30 dias.'}
                 </p>
               </div>
             </div>

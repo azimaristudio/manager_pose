@@ -38,6 +38,7 @@ import TalentPhotosManager, {
 import TalentCuratedPolasTab, {
   extractCuratedPolas,
 } from './TalentCuratedPolasTab';
+import TalentCompositesTab from './TalentCompositesTab';
 import TalentPolasTab from './TalentPolasTab';
 import { POLA_SLOT_DEFS } from '../../services/talentUpdatesService';
 import SmartImage from '../ui/SmartImage';
@@ -235,6 +236,9 @@ export default function TalentOverviewModal({
   const [locallyAddedCuratedPolas, setLocallyAddedCuratedPolas] = useState([]);
   const [locallyDeletedCuratedPolaUrls, setLocallyDeletedCuratedPolaUrls] =
     useState(() => new Set());
+  const [locallyDeletedCompoUrls, setLocallyDeletedCompoUrls] = useState(
+    () => new Set()
+  );
   const [talentLogs, setTalentLogs] = useState([]);
   const [talentLogsLoading, setTalentLogsLoading] = useState(false);
 
@@ -246,7 +250,14 @@ export default function TalentOverviewModal({
     setLocallyDeletedPolaUrls(new Set());
     setLocallyAddedCuratedPolas([]);
     setLocallyDeletedCuratedPolaUrls(new Set());
+    setLocallyDeletedCompoUrls(new Set());
   }, [talent?.id, initialTab]);
+
+  useEffect(() => {
+    setLocallyDeletedPolaUrls(new Set());
+    setLocallyDeletedCuratedPolaUrls(new Set());
+    setLocallyDeletedCompoUrls(new Set());
+  }, [talent?.updatedAtIso]);
 
   useEffect(() => {
     if (talent?.isDeleted !== true || !talent?.scheduledDeleteAt) return undefined;
@@ -398,8 +409,8 @@ export default function TalentOverviewModal({
       pushCompo(talent.compositeData.compositeImageUrl);
     }
 
-    return list;
-  }, [talent]);
+    return list.filter((item) => !locallyDeletedCompoUrls.has(item.url));
+  }, [talent, locallyDeletedCompoUrls]);
 
   if (!talent) return null;
 
@@ -864,6 +875,29 @@ export default function TalentOverviewModal({
               onCuratedPolaDeleteRevert={(urlOrList) => {
                 const urls = Array.isArray(urlOrList) ? urlOrList : [urlOrList];
                 setLocallyDeletedCuratedPolaUrls((prev) => {
+                  const next = new Set(prev);
+                  urls.forEach((u) => next.delete(u));
+                  return next;
+                });
+              }}
+            />
+          ) : activeTab === 'Compo' ? (
+            <TalentCompositesTab
+              talent={talent}
+              compoItems={compoItems}
+              onOpenLightbox={openLightbox}
+              onOpenCompoMake={onOpenCompoMake}
+              onCompoDeleted={(urlOrList) => {
+                const urls = Array.isArray(urlOrList) ? urlOrList : [urlOrList];
+                setLocallyDeletedCompoUrls((prev) => {
+                  const next = new Set(prev);
+                  urls.forEach((u) => next.add(u));
+                  return next;
+                });
+              }}
+              onCompoDeleteRevert={(urlOrList) => {
+                const urls = Array.isArray(urlOrList) ? urlOrList : [urlOrList];
+                setLocallyDeletedCompoUrls((prev) => {
                   const next = new Set(prev);
                   urls.forEach((u) => next.delete(u));
                   return next;

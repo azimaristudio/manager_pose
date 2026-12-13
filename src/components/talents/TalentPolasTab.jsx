@@ -14,6 +14,7 @@ import { updateTalent } from '../../services/talentsService';
 import SmartImage from '../ui/SmartImage';
 import { resolvePhotoFolders } from './TalentPhotosManager';
 import { logActivity } from '../../services/auditLogService';
+import { moveMediaToTrash } from '../../services/mediaTrashService';
 import {
   MediaBulkActionBar,
   MediaGridSizeToggle,
@@ -433,31 +434,72 @@ export default function TalentPolasTab({
     onPolaDeleted?.(cleanUrls);
 
     const payload = buildDeletedPolaPayload(talent, cleanUrls);
+    const trashItemsPayload = cleanUrls.map((url) => {
+      let matchedMeta = null;
+      if (Array.isArray(talent?.polaHistory)) {
+        for (const entry of talent.polaHistory) {
+          if (!entry || typeof entry !== 'object') continue;
+          if (entry.slots && typeof entry.slots === 'object') {
+            const slotKey = Object.keys(entry.slots).find(
+              (k) => String(entry.slots[k] || '').trim() === url
+            );
+            if (slotKey) {
+              matchedMeta = {
+                entryId: entry.id || null,
+                date: entry.date || null,
+                notes: entry.notes || '',
+                slotKey,
+              };
+              break;
+            }
+          }
+          if (
+            Array.isArray(entry.urls) &&
+            entry.urls.some((u) => String(u || '').trim() === url)
+          ) {
+            matchedMeta = {
+              entryId: entry.id || null,
+              date: entry.date || null,
+              notes: entry.notes || '',
+              slotKey: null,
+            };
+            break;
+          }
+        }
+      }
+      const flatItem = allPolasFlat.find((p) => p.url === url);
+      return {
+        url,
+        originalItem: {
+          url,
+          fromTab: 'registro',
+          label: flatItem?.label || 'Pola',
+          ...(matchedMeta || {}),
+        },
+      };
+    });
+
     setSaving(true);
     try {
-      await updateTalent(talent.id, payload);
-      await logActivity({
-        action: 'media_updated',
-        talentId: talent.id,
-        talentName: talent.stageName || talent.fullName || 'Talento',
-        talentCode: talent.code || '',
-        talentPhoto: talent.photoUrl || talent.coverUrl || null,
-        details: `Removeu ${cleanUrls.length} ${
-          cleanUrls.length === 1 ? 'pola do registro' : 'polas do registro'
-        }`,
+      await moveMediaToTrash({
+        talent,
+        items: trashItemsPayload,
+        originalSection: 'polas',
       });
+      await updateTalent(talent.id, payload);
       setToast({
         type: 'success',
-        message: `${cleanUrls.length} ${
-          cleanUrls.length === 1 ? 'pola excluída' : 'polas excluídas'
-        } com sucesso.`,
+        message:
+          cleanUrls.length === 1
+            ? 'Imagem movida para a Lixeira (mantida por 30 dias).'
+            : `${cleanUrls.length} imagens movidas para a Lixeira (mantidas por 30 dias).`,
       });
     } catch (err) {
-      console.error('Erro ao excluir pola(s):', err);
+      console.error('Erro ao mover pola(s) para a Lixeira:', err);
       onPolaDeleteRevert?.(cleanUrls);
       setToast({
         type: 'error',
-        message: 'Não foi possível excluir as Polas selecionadas.',
+        message: 'Não foi possível mover as Polas selecionadas para a Lixeira.',
       });
     } finally {
       setSaving(false);
@@ -850,8 +892,8 @@ export default function TalentPolasTab({
                 </h4>
                 <p className="text-xs text-[#A1A1AA] leading-relaxed">
                   {confirmDeleteUrls.length > 1
-                    ? 'As imagens selecionadas serão removidas do histórico de Polas deste talento e a contagem da aba será atualizada.'
-                    : 'A imagem será removida do histórico de Polas deste talento e a contagem da aba será atualizada.'}
+                    ? 'As imagens selecionadas serão movidas para a Lixeira (mantidas por 30 dias).'
+                    : 'A imagem será movida para a Lixeira (mantida por 30 dias).'}
                 </p>
               </div>
             </div>

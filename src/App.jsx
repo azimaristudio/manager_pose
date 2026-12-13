@@ -24,12 +24,18 @@ import AtualizarPolas from './pages/AtualizarPolas';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { PendingActionsContext } from './context/PendingActionsContext';
+import { MediaTrashContext } from './context/MediaTrashContext';
+import MediaTrashModal from './components/MediaTrashModal';
 import { auth } from './firebase';
 import {
   purgeExpiredDeletedTalents,
   subscribeToTalents,
 } from './services/talentsService';
 import { subscribeToPendingTalentUpdates } from './services/talentUpdatesService';
+import {
+  purgeExpiredTrashMedia,
+  subscribeToMediaTrash,
+} from './services/mediaTrashService';
 
 const INITIAL_CONTACTS = {
   clientes: [],
@@ -90,6 +96,9 @@ function AppRoutes() {
   const [talentsLoading, setTalentsLoading] = useState(true);
   const [talentsError, setTalentsError] = useState(null);
   const [pendingUpdates, setPendingUpdates] = useState([]);
+  const [trashItems, setTrashItems] = useState([]);
+  const [trashLoading, setTrashLoading] = useState(true);
+  const [isTrashOpen, setIsTrashOpen] = useState(false);
   const [contactsData, setContactsData] = useState(INITIAL_CONTACTS);
   const [projectsMap, setProjectsMap] = useState(INITIAL_PROJECTS_MAP);
 
@@ -130,6 +139,34 @@ function AppRoutes() {
     }
 
     if (!user || !auth.currentUser) {
+      setTrashItems([]);
+      setTrashLoading(false);
+      return undefined;
+    }
+
+    setTrashLoading(true);
+    const unsubscribe = subscribeToMediaTrash(
+      (items) => {
+        const list = Array.isArray(items) ? items : [];
+        setTrashItems(list);
+        setTrashLoading(false);
+        purgeExpiredTrashMedia(list);
+      },
+      (err) => {
+        console.error('Erro ao carregar Lixeira de mídias:', err);
+        setTrashLoading(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [user?.uid, authLoading]);
+
+  useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
       setPendingUpdates([]);
       return undefined;
     }
@@ -140,6 +177,34 @@ function AppRoutes() {
       },
       (err) => {
         console.error('Erro ao carregar atualizações pendentes:', err);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [user?.uid, authLoading]);
+
+  useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
+      setTrashItems([]);
+      setTrashLoading(false);
+      return undefined;
+    }
+
+    setTrashLoading(true);
+    const unsubscribe = subscribeToMediaTrash(
+      (items) => {
+        const list = Array.isArray(items) ? items : [];
+        setTrashItems(list);
+        setTrashLoading(false);
+        purgeExpiredTrashMedia(list);
+      },
+      (err) => {
+        console.error('Erro ao carregar Lixeira de mídias:', err);
+        setTrashLoading(false);
       }
     );
 
@@ -189,6 +254,18 @@ function AppRoutes() {
       totalPendingCount: standByCount + pendingPolasCount,
     };
   }, [pendingUpdates, deletedTalentIds, activeTalents]);
+
+  const mediaTrashValue = useMemo(
+    () => ({
+      trashItems,
+      trashCount: trashItems.length,
+      trashLoading,
+      isTrashOpen,
+      openTrash: () => setIsTrashOpen(true),
+      closeTrash: () => setIsTrashOpen(false),
+    }),
+    [trashItems, trashLoading, isTrashOpen]
+  );
 
   const handleTalentCreated = (savedTalent) => {
     if (!savedTalent?.id) return;
@@ -300,8 +377,9 @@ function AppRoutes() {
 
   return (
     <PendingActionsContext.Provider value={pendingActionsValue}>
-      <div className="relative min-h-screen">
-        <Routes>
+      <MediaTrashContext.Provider value={mediaTrashValue}>
+        <div className="relative min-h-screen">
+          <Routes>
         {/* Rota Inicial (/): Protegida — exibe Dashboard se autenticado ou redireciona para /login */}
         <Route
           path="/"
@@ -687,7 +765,13 @@ function AppRoutes() {
         {/* Fallback para rotas desconhecidas */}
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
+      <MediaTrashModal
+        isOpen={isTrashOpen}
+        onClose={() => setIsTrashOpen(false)}
+        talents={talents}
+      />
       </div>
+      </MediaTrashContext.Provider>
     </PendingActionsContext.Provider>
   );
 }

@@ -12,6 +12,7 @@ import {
   Menu,
   X,
   SlidersHorizontal,
+  Trash2,
 } from 'lucide-react';
 import ContractsDropdown from './ContractsDropdown';
 import TasksDropdown from './TasksDropdown';
@@ -19,6 +20,7 @@ import UserDropdown from './UserDropdown';
 import ThemeToggle from './ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { usePendingActions } from '../context/PendingActionsContext';
+import { useMediaTrash } from '../context/MediaTrashContext';
 
 const NAV_ITEMS = [
   { label: 'Dashboard', path: '/dashboard' },
@@ -37,6 +39,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { totalPendingCount } = usePendingActions();
+  const { trashCount, openTrash } = useMediaTrash();
 
   const [isContractsOpen, setIsContractsOpen] = useState(false);
   const [isTasksOpen, setIsTasksOpen] = useState(false);
@@ -269,6 +272,30 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               </span>
             </button>
 
+            {/* Lixeira de Mídias (30 dias) */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsContractsOpen(false);
+                setIsTasksOpen(false);
+                setIsUserMenuOpen(false);
+                openTrash();
+              }}
+              title="Lixeira de Mídias (30 dias)"
+              aria-label="Lixeira de Mídias"
+              className="relative flex items-center gap-1 p-1.5 rounded-lg hover:bg-[#141417] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+              {trashCount > 0 && (
+                <span
+                  data-trash-count-badge="true"
+                  className="px-1.5 py-0.5 bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold rounded leading-none tabular-nums"
+                >
+                  {trashCount}
+                </span>
+              )}
+            </button>
+
             {/* Suporte */}
             <button
               type="button"
@@ -365,6 +392,28 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               </button>
             );
           })}
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsMobileMenuOpen(false);
+              openTrash();
+            }}
+            className="w-full px-3.5 py-2.5 rounded-lg text-left text-sm text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5] transition-colors cursor-pointer flex items-center justify-between gap-2"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Trash2 className="w-4 h-4" />
+              <span>Lixeira</span>
+            </span>
+            {trashCount > 0 && (
+              <span
+                data-trash-count-badge="true"
+                className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold leading-none tabular-nums"
+              >
+                {trashCount}
+              </span>
+            )}
+          </button>
 
           {onToggleMobileFilters && (
             <button

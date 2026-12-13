@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import { auth, db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
+import { useMediaTrash } from '../context/MediaTrashContext';
+import { purgeExpiredTrashMedia } from '../services/mediaTrashService';
 import { KpiCardSkeleton, Skeleton } from '../components/ui/Skeleton';
 import SmartImage from '../components/ui/SmartImage';
 import {
@@ -350,6 +352,7 @@ function normalizeUpdate(snap) {
 export default function Dashboard({ workspaceName = 'Évora Models' }) {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { trashItems } = useMediaTrash();
 
   const [talents, setTalents] = useState([]);
   const [talentUpdates, setTalentUpdates] = useState([]);
@@ -372,6 +375,12 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (Array.isArray(trashItems) && trashItems.length > 0) {
+      purgeExpiredTrashMedia(trashItems);
+    }
+  }, [trashItems]);
 
   const showDashboardToast = (toastObj, duration = 6000) => {
     setToastMessage(toastObj);

@@ -844,3 +844,13 @@ html[data-theme='light'] #root [data-smart-image-fallback='true'] {
   background-color: #f4f4f5 !important;
   color: #a1a1aa !important;
 }
+
+/* Media Trash (Lixeira): Light Mode contrast hooks */
+html[data-theme='light'] #root [data-trash-count-badge='true'] {
+  background-color: #09090b !important;
+  color: #fafafa !important;
+}
+
+html[data-theme='light'] #root p[data-trash-expiry='urgent'] {
+  color: #dc2626 !important;
+}

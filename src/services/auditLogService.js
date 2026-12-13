@@ -52,6 +52,21 @@ export const ACTIVITY_ACTION_META = {
     filterGroup: 'media',
     badgeClass: 'bg-[#141417] border-[#27272A] text-[#A1A1AA]',
   },
+  media_trashed: {
+    label: 'Lixeira',
+    filterGroup: 'media',
+    badgeClass: 'bg-amber-500/10 border-amber-500/30 text-amber-400',
+  },
+  media_restored: {
+    label: 'Mídia restaurada',
+    filterGroup: 'media',
+    badgeClass: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400',
+  },
+  media_deleted_permanently: {
+    label: 'Mídia excluída',
+    filterGroup: 'deleted',
+    badgeClass: 'bg-red-500/10 border-red-500/30 text-red-400',
+  },
 };
 
 export function resolveActorName(actorOverride = null) {

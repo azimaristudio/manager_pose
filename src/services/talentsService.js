@@ -439,7 +439,13 @@ function buildTalentDocumentFields({
     typeof existingTalent.photoFolderMap === 'object'
       ? { ...existingTalent.photoFolderMap }
       : {};
-  const nextPhotoFolderMap = { ...existingFolderMap };
+  const photoUrlSet = new Set(photos);
+  const nextPhotoFolderMap = {};
+  Object.keys(existingFolderMap).forEach((url) => {
+    if (photoUrlSet.has(url)) {
+      nextPhotoFolderMap[url] = existingFolderMap[url];
+    }
+  });
   photos.forEach((url) => {
     if (!nextPhotoFolderMap[url]) {
       nextPhotoFolderMap[url] = 'portfolio';

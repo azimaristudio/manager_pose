@@ -9,7 +9,8 @@ Complete handoff guide for AI coding agents working on this repository. Keep all
 - **Product / Client:** Pose Manager (`manager_-vora`), talent & casting agency management platform built for **Évora Models**.
 - **Frontend:** React + Vite 6 + Tailwind CSS + Lucide icons (`lucide-react`) + `react-easy-crop` + `jspdf`.
 - **Backend / Data / Auth:** Firebase (`firebase/firestore`, `firebase/auth`).
-- **Media Storage:** Cloudflare R2 via Netlify Function (`netlify/functions/r2-upload-url.js`) and client-side WebP compression (`browser-image-compression`) in `src/services/storageService.js` (`uploadMediaToR2`). Legacy Cloudinary URLs already stored in Firestore remain 100% compatible.
+- **Media Storage:** Cloudflare R2 via Netlify Function (`netlify/functions/r2-upload-url.js`) and client-side WebP-first compression (`browser-image-compression`) in `src/services/storageService.js` (`uploadMediaToR2` with `IMAGE_COMPRESSION_PRESETS`: `photo` 1600px/0.82/0.4MB and `composite` 2200px/0.88/1.2MB, JPEG fallback). Legacy `cloudinaryService.js` has been removed, while legacy Cloudinary URLs already stored in Firestore remain 100% compatible.
+- **Image Rendering:** `src/components/ui/SmartImage.jsx` provides `IntersectionObserver` lazy loading, shimmer skeleton placeholders, smooth fade-in, and fallback icons across cards, lists, dashboard, overview tabs, and the Media Trash.
 - **Hosting / Config:** Netlify (`netlify.toml`, `netlify/functions/`).
 - **Package Manager:** `npm` ONLY (`npm install ...`, `npm run build`). Never create `pnpm-lock.yaml`.
 - **Shell Environment:** Windows PowerShell 5.1 (`;` for command separation; do not use `&&` or `||`).
@@ -68,8 +69,12 @@ Complete handoff guide for AI coding agents working on this repository. Keep all
 - **Local Drafts Privacy:**
   - Never persist sensitive `paymentInfo` (PIX / bank fields) in `localStorage` via `useFormDraft`.
   - Strip/ignore browser `File` / `Blob` objects when serializing drafts.
+- **30-Day Media Trash (`media_trash`) Guardrails:**
+  - `firestore.rules` restricts `media_trash` (`allow read, write: if request.auth != null;`) to authenticated agency users only.
+  - **NEVER** delete Cloudflare R2 objects when moving images to the Trash (`moveMediaToTrash`) — keep R2 files intact for 30 days so thumbnails render in `MediaTrashModal` and restoration is instant. Optional R2 cleanup (`/.netlify/functions/r2-delete-object`, gracefully ignored if unavailable) runs only on permanent delete or 30-day automatic purge (`permanentlyDeleteTrashMedia` / `purgeExpiredTrashMedia`).
+  - Keep `media_trash` (30-day photo/image trash) completely separate from the 24-hour Talent profile soft-delete quarantine (`isDeleted` / `scheduledDeleteAt`).
 - **Build & Verification Gate:**
-  - Always verify code changes with `npm run build` (must exit `0`), and keep unit checks for `src/utils/fichaValidation.js` and `src/constants/ethnicityOptions.js` passing.
+  - Always verify code changes with `npm run build` (must exit `0`) and `npm run test:validation` (`scripts/check-ficha-validation.mjs`, must exit `0`).
 
 ---
 
@@ -78,11 +83,12 @@ Complete handoff guide for AI coding agents working on this repository. Keep all
 ### Ficha Online (`src/pages/FichaOnline.jsx`, `src/components/ficha/FichaReviewModal.jsx`, `src/utils/fichaValidation.js`)
 - **10-Step Paginated Wizard:** Renders 1 card per step (`Dados`, `Endereço`, `Contato`, `Emergência`, `Medidas`, `Admin`, `Pagamento`, `DRT`, `Foto`, `Termos`).
   - Sticky top progress bar displays concise mobile-safe header (`Etapa X de 10 • Y/10 (Z%)` on `< sm`, full title on `sm:+`) beside `ThemeToggle` without clipping.
-  - All 10 category pills are horizontally scrollable (`auto-scrolled` on step change), freely clickable to jump to any step, and styled across 3 distinct states (`active`, `completed` with `✓`, `pending`).
+  - All 10 category pills are horizontally scrollable (`auto-scrolled` on step change) with progressive lock (`maxVisitedStep` + `Lock` icon + `data-wizard-pill="locked"` for unvisited future steps) and 4 visual states (`active`, `completed` with `✓`, `pending`, `locked`).
   - Step footer: `← Voltar` (Steps 2–10), `Próximo →` (Steps 1–9, validates current step inline + toast + scrolls to first invalid field), and `REVISAR E ENVIAR FICHA` (Step 10, validates all 10 steps, auto-jumps to the first incomplete step with toast naming the section, or opens `FichaReviewModal`).
-  - `currentStep` is saved in `useFormDraft` and resets to `0` when confirming `ClearFormConfirmModal` (`Limpar`).
+  - `currentStep` and `maxVisitedStep` are saved in `useFormDraft` and reset to `0` when confirming `ClearFormConfirmModal` (`Limpar`).
 - **Masks, Validations & Field Fixes:**
   - **Letters-only names:** `sanitizeNameValue` / `validateNameField` (`Nome Artístico`, `Nome Completo`, `Cidade de Nascimento`, Emergency Contact `Nome`, `Titular PIX`, `Nome do Titular`).
+  - **Duplicate Emergency Phone Validation:** `normalizePhoneForComparison` / `getEmergencyPhoneConflict` in `src/utils/fichaValidation.js` blocks emergency contacts from reusing the talent's own personal phone(s) or duplicating an earlier emergency contact's phone (covered by `npm run test:validation`).
   - **Dates & CEP:** No future dates on `birthDate`; changing `CEP` or `País` resets stale address fields.
   - **RG, CPF & Banking Masks:** `formatRgMask` / `validateRgField` (digits only, `maxLength={14}`, min 7 digits, supports 9-digit RG & 11-digit CIN), `formatCpfMask` / `validateCpfField`, `formatBankAgencyMask` (max 5 digits `0000-0`, `maxLength={6}`), `formatBankAccountMask` (max 12 digits `00000000-0`, `maxLength={14}`), `formatCpfCnpjMask` / `validateCpfCnpjField` (11-digit CPF or 14-digit CNPJ, `maxLength={18}`), `formatPhoneBR` (`(11) 11111-1111`).
   - Fixed `@` prefix input groups for `Instagram` and `TikTok`; conditional `Possui DRT?`; `ProfilePhotoEditorModal` (3:4 crop/zoom/rotate) returning a Web-optimized `File`; mandatory PIX + Bank Account + LGPD `bankingDataConsent` (`true` + `bankingDataConsentAt`).
@@ -101,9 +107,15 @@ Complete handoff guide for AI coding agents working on this repository. Keep all
 - **Strict Isolation:**
   - `Fotos` (`TalentPhotosManager.jsx`): Folder-based (`Portfolio`, `Não selecionadas`, custom folders) with direct `uploadMediaToR2` upload; excludes Polas, Registro, and Composites.
   - `Polas` (`TalentCuratedPolasTab.jsx`): Client-ready studio polas (`curatedPolas`, subtitle `"Polas prontas para clientes"`), completely decoupled from `CompoMake`.
-  - `Compo`: Composites (`composites` / `compositeUrl`) created/exported on white paper backgrounds (`#FFFFFF`) in `CompoMakeEditor.jsx` + `src/utils/compositeExporter.js`.
+  - `Compo` (`TalentCompositesTab.jsx`): Composites (`composites` / `compositeUrl` / `overview.compo`) created/exported on white paper backgrounds (`#FFFFFF`) in `CompoMakeEditor.jsx` + `src/utils/compositeExporter.js`, with selection checkboxes, context menu, Lightbox, and Trash interception.
   - `Registro` (`TalentPolasTab.jsx`): Chronological weekly submissions from `/atualizar-polas`.
   - Supports Lightbox preview, bulk multi-selection, grid size toggles, and right-click / hover `⋯` context menus (`Enviar para ▸` / `Excluir`).
+
+### 30-Day Media Trash (`Lixeira`)
+- `src/services/mediaTrashService.js`, `src/context/MediaTrashContext.jsx`, `src/components/MediaTrashModal.jsx`.
+- Real-time `media_trash` subscription in `src/App.jsx` with automatic 30-day purge (`purgeExpiredTrashMedia`) on load in `App.jsx`, `Dashboard.jsx`, `Talentos.jsx`, and `MediaTrashModal.jsx`.
+- **Intercepted Deletions:** All photo/image deletions in `TalentPhotosManager.jsx` (`portfolio`), `TalentCuratedPolasTab.jsx` (`polas`), `TalentPolasTab.jsx` (`polas` / `registro`), `TalentCompositesTab.jsx` (`composites`), and `AddTalent.jsx` (`portfolio` / `polas` / `composites` / `profile` in edit mode) call `moveMediaToTrash` before updating `talents/{id}`, showing the 30-day Lixeira toast and logging via `auditLogService.js` (`media_trashed`, `media_restored`, `media_deleted_permanently`).
+- **Folder UI (`MediaTrashModal.jsx`):** Level 1 groups trashed items by model (`talentId` / normalized `talentName`) with `SmartImage` 2x2 preview thumbnails, item count, expiration countdown, search, and `Esvaziar lixeira`. Level 2 shows per-model grid with `Restaurar`, `Excluir`, bulk actions, original album badge, attribution (`deletedBy • DD/MM/AAAA`), and Lightbox preview. Accessible from `Talentos.jsx` (`Lixeira` button) and `Header.jsx` (utility bar + mobile menu).
 
 ### Atualizar Polas (`src/pages/AtualizarPolas.jsx`)
 - 4 weekly body measurements (`Peso`, `Busto / Tórax`, `Cintura`, `Quadril`) + 4 mannequin-guided slots (`Frente`, `Costas`, `Lado Esquerdo`, `Lado Direito`).
@@ -125,7 +137,7 @@ Complete handoff guide for AI coding agents working on this repository. Keep all
 ## 5. Exact Stopping Point & Next Steps
 
 - **Just Completed & Verified:**
-  - Refactored `src/pages/FichaOnline.jsx` into a 10-step paginated wizard, added numeric masks/limits in `src/utils/fichaValidation.js` (`RG`, `Agência`, `Conta`, `CPF / CNPJ do Titular`), locked `Detalhes de corpo` `Notas` inputs when `Não`, and fixed desktop baseline alignment for `Manequim` / `Camisa` / `Olhos` (`npm run build` passed cleanly, exit `0`).
+  - Implemented the 30-Day Media Trash (`Lixeira`) system (`src/services/mediaTrashService.js`, `src/context/MediaTrashContext.jsx`, `src/components/MediaTrashModal.jsx`, `src/components/talents/TalentCompositesTab.jsx`), intercepted all photo/image deletions across `TalentPhotosManager.jsx`, `TalentCuratedPolasTab.jsx`, `TalentPolasTab.jsx`, `TalentOverviewModal.jsx`, and `AddTalent.jsx`, added `media_trash` rules to `firestore.rules` and audit actions to `auditLogService.js`, and added `Lixeira` entry points in `Talentos.jsx` and `Header.jsx` (`npm run build` and `npm run test:validation` passed cleanly, exit `0`).
 - **Deployment Note:**
   - Always deploy `firestore.rules` to Firebase (`firebase deploy --only firestore:rules` or via Firebase Console) whenever rules are updated so production matches local rules.
 - **Future Backlog (Not Implemented Yet):**

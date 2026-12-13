@@ -36,6 +36,7 @@ import {
   logActivity,
   summarizeTalentChanges,
 } from '../services/auditLogService';
+import { moveMediaToTrash } from '../services/mediaTrashService';
 import {
   CATEGORY_OPTIONS,
   STATUS_OPTIONS,
@@ -293,6 +294,21 @@ function extractSafeMediaUrl(item) {
   return typeof candidate === 'string' ? candidate.trim() : '';
 }
 
+function isPersistedMediaUrl(url) {
+  return typeof url === 'string' && /^https?:\/\//i.test(url.trim());
+}
+
+function mapMediaCategoryToSection(category) {
+  const normalized = String(category || '').toLowerCase();
+  if (normalized.includes('polaroid') || normalized.includes('snap')) {
+    return 'polas';
+  }
+  if (normalized.includes('composite')) {
+    return 'composites';
+  }
+  return 'portfolio';
+}
+
 function hydrateMediaFromTalent(talent) {
   if (!talent || typeof talent !== 'object') return [];
 
@@ -422,6 +438,7 @@ export default function AddTalent({
 
   const createdObjectUrlsRef = useRef([]);
   const hydratedIdRef = useRef(null);
+  const removedExistingMediaRef = useRef(new Map());
 
   const { hasRestoredDraft, lastSavedAt, clearDraft } = useFormDraft(
     'pose_draft_cadastro_novo',
@@ -450,6 +467,7 @@ export default function AddTalent({
     }
 
     const applyLoadedTalent = (talent) => {
+      removedExistingMediaRef.current = new Map();
       setExistingTalent(talent);
       setFormData(hydrateFormFromTalent(talent));
       setMediaItems(hydrateMediaFromTalent(talent));
@@ -568,6 +586,24 @@ export default function AddTalent({
   };
 
   const handleClearProfilePhoto = () => {
+    if (isEditMode && isPersistedMediaUrl(profilePhotoUrl)) {
+      const cleanUrl = profilePhotoUrl.trim();
+      if (!removedExistingMediaRef.current.has(cleanUrl)) {
+        removedExistingMediaRef.current.set(cleanUrl, {
+          url: cleanUrl,
+          originalSection: 'profile',
+          originalItem: {
+            url: cleanUrl,
+            label: 'Foto de Perfil',
+          },
+        });
+      }
+      showToast({
+        type: 'info',
+        title: 'Imagem movida para a Lixeira (mantida por 30 dias).',
+        subtitle: 'A alteração será confirmada ao salvar a ficha.',
+      });
+    }
     setProfilePhotoFile(null);
     setProfilePhotoUrl('');
   };
@@ -613,10 +649,34 @@ export default function AddTalent({
   };
 
   const handleRemoveMediaItem = (id) => {
+    const target = mediaItems.find((item) => item.id === id);
+    if (isEditMode && target?.url && isPersistedMediaUrl(target.url)) {
+      const cleanUrl = target.url.trim();
+      const section = mapMediaCategoryToSection(target.category);
+      removedExistingMediaRef.current.set(cleanUrl, {
+        url: cleanUrl,
+        originalSection: section,
+        originalItem: {
+          id: target.id,
+          name: target.name,
+          category: target.category,
+          sizeKB: target.sizeKB || 0,
+          mimeType: target.mimeType || 'image/jpeg',
+          url: cleanUrl,
+          folderId: existingTalent?.photoFolderMap?.[cleanUrl] || 'portfolio',
+        },
+      });
+      showToast({
+        type: 'info',
+        title: 'Imagem movida para a Lixeira (mantida por 30 dias).',
+        subtitle: 'A alteração será confirmada ao salvar a ficha.',
+      });
+    }
+
     setMediaItems((prev) => {
-      const target = prev.find((item) => item.id === id);
+      const targetItem = prev.find((item) => item.id === id);
       const remaining = prev.filter((item) => item.id !== id);
-      if (target?.previewUrl && target.previewUrl === profilePhotoUrl) {
+      if (targetItem?.previewUrl && targetItem.previewUrl === profilePhotoUrl) {
         setProfilePhotoFile(null);
         setProfilePhotoUrl(remaining[0]?.previewUrl || '');
       }
@@ -645,6 +705,39 @@ export default function AddTalent({
   const handleBulkRemoveMediaItems = (ids) => {
     const idSet = new Set(Array.isArray(ids) ? ids : []);
     if (idSet.size === 0) return;
+
+    if (isEditMode) {
+      const persistedRemoved = mediaItems.filter(
+        (item) => idSet.has(item.id) && isPersistedMediaUrl(item.url)
+      );
+      persistedRemoved.forEach((target) => {
+        const cleanUrl = target.url.trim();
+        removedExistingMediaRef.current.set(cleanUrl, {
+          url: cleanUrl,
+          originalSection: mapMediaCategoryToSection(target.category),
+          originalItem: {
+            id: target.id,
+            name: target.name,
+            category: target.category,
+            sizeKB: target.sizeKB || 0,
+            mimeType: target.mimeType || 'image/jpeg',
+            url: cleanUrl,
+            folderId: existingTalent?.photoFolderMap?.[cleanUrl] || 'portfolio',
+          },
+        });
+      });
+      if (persistedRemoved.length > 0) {
+        showToast({
+          type: 'info',
+          title:
+            persistedRemoved.length === 1
+              ? 'Imagem movida para a Lixeira (mantida por 30 dias).'
+              : `${persistedRemoved.length} imagens movidas para a Lixeira (mantidas por 30 dias).`,
+          subtitle: 'A alteração será confirmada ao salvar a ficha.',
+        });
+      }
+    }
+
     setMediaItems((prev) => {
       const removedProfile = prev.some(
         (item) => idSet.has(item.id) && item.previewUrl === profilePhotoUrl
@@ -827,6 +920,53 @@ export default function AddTalent({
     setIsSaving(true);
     try {
       if (isEditMode) {
+        if (existingTalent?.id) {
+          const keptUrls = new Set(
+            mediaItems
+              .map((m) => (isPersistedMediaUrl(m?.url) ? m.url.trim() : ''))
+              .filter(Boolean)
+          );
+          if (!profilePhotoFile && isPersistedMediaUrl(profilePhotoUrl)) {
+            keptUrls.add(profilePhotoUrl.trim());
+          }
+
+          const prevProfileUrl = extractSafeMediaUrl(
+            existingTalent.photoUrl || existingTalent.coverUrl
+          );
+          if (
+            isPersistedMediaUrl(prevProfileUrl) &&
+            !keptUrls.has(prevProfileUrl) &&
+            !removedExistingMediaRef.current.has(prevProfileUrl)
+          ) {
+            removedExistingMediaRef.current.set(prevProfileUrl, {
+              url: prevProfileUrl,
+              originalSection: 'profile',
+              originalItem: {
+                url: prevProfileUrl,
+                label: 'Foto de Perfil',
+              },
+            });
+          }
+
+          const toTrashBySection = new Map();
+          removedExistingMediaRef.current.forEach((entry, url) => {
+            if (keptUrls.has(url)) return;
+            const sec = entry.originalSection || 'portfolio';
+            if (!toTrashBySection.has(sec)) toTrashBySection.set(sec, []);
+            toTrashBySection.get(sec).push(entry);
+          });
+
+          for (const [section, itemsForSection] of toTrashBySection.entries()) {
+            if (itemsForSection.length > 0) {
+              await moveMediaToTrash({
+                talent: existingTalent,
+                items: itemsForSection,
+                originalSection: section,
+              });
+            }
+          }
+        }
+
         const updatedTalent = await updateTalentWithMedia({
           talentId: editTalentId,
           formData,
@@ -1143,6 +1283,7 @@ export default function AddTalent({
                 <div className="xl:col-span-3">
                   <MediaUploadForm
                     compact={true}
+                    isEditMode={isEditMode}
                     mediaItems={mediaItems}
                     profilePhotoUrl={profilePhotoUrl}
                     onSelectProfileFile={handleSelectProfileFile}
@@ -1177,6 +1318,7 @@ export default function AddTalent({
             {activeTab === 'midia' && (
               <MediaUploadForm
                 compact={false}
+                isEditMode={isEditMode}
                 mediaItems={mediaItems}
                 profilePhotoUrl={profilePhotoUrl}
                 onSelectProfileFile={handleSelectProfileFile}

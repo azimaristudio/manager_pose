@@ -33,6 +33,7 @@ export default function MediaUploadForm({
   onSetProfilePhoto,
   onOpenCompoMake,
   compact = false,
+  isEditMode = false,
 }) {
   const profileInputRef = useRef(null);
   const multiInputRef = useRef(null);
@@ -128,9 +129,11 @@ export default function MediaUploadForm({
       selectedIds.forEach((id) => onRemoveMediaItem(id));
     }
     setSelectedIds([]);
-    setBulkToast(
-      `${count} ${count === 1 ? 'foto removida' : 'fotos removidas'} da galeria.`
-    );
+    if (!isEditMode) {
+      setBulkToast(
+        `${count} ${count === 1 ? 'foto removida' : 'fotos removidas'} da galeria.`
+      );
+    }
   };
 
   const activeDestLabel =

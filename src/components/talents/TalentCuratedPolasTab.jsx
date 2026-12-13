@@ -17,6 +17,7 @@ import SmartImage from '../ui/SmartImage';
 import { uploadMediaToR2 } from '../../services/storageService';
 import { resolvePhotoFolders } from './TalentPhotosManager';
 import { logActivity } from '../../services/auditLogService';
+import { moveMediaToTrash } from '../../services/mediaTrashService';
 import {
   MediaBulkActionBar,
   MediaGridSizeToggle,
@@ -417,6 +418,34 @@ export default function TalentCuratedPolasTab({
     const existingCurated = Array.isArray(talent.curatedPolas)
       ? talent.curatedPolas
       : [];
+    const galleryMediaList = Array.isArray(talent.galleryMedia)
+      ? talent.galleryMedia
+      : [];
+
+    const trashItemsPayload = cleanUrls.map((url) => {
+      const matchedCurated = existingCurated.find((entry) => {
+        const candidate =
+          typeof entry === 'string'
+            ? entry.trim()
+            : String(entry?.url || entry?.src || '').trim();
+        return candidate === url;
+      });
+      const galleryMediaEntry =
+        galleryMediaList.find((m) => String(m?.url || '').trim() === url) ||
+        null;
+      const baseObj =
+        matchedCurated && typeof matchedCurated === 'object'
+          ? { ...matchedCurated, url }
+          : { url, source: 'upload' };
+      return {
+        url,
+        originalItem: {
+          ...baseObj,
+          galleryMediaEntry,
+        },
+      };
+    });
+
     const nextCurated = existingCurated.filter((entry) => {
       const candidate =
         typeof entry === 'string'
@@ -427,31 +456,25 @@ export default function TalentCuratedPolasTab({
 
     setSaving(true);
     try {
-      await updateTalent(talent.id, { curatedPolas: nextCurated });
-      await logActivity({
-        action: 'media_updated',
-        talentId: talent.id,
-        talentName: talent.stageName || talent.fullName || 'Talento',
-        talentCode: talent.code || '',
-        talentPhoto: talent.photoUrl || talent.coverUrl || null,
-        details: `Removeu ${cleanUrls.length} ${
-          cleanUrls.length === 1 ? 'pola de estúdio' : 'polas de estúdio'
-        }`,
+      await moveMediaToTrash({
+        talent,
+        items: trashItemsPayload,
+        originalSection: 'polas',
       });
+      await updateTalent(talent.id, { curatedPolas: nextCurated });
       setToast({
         type: 'success',
-        message: `${cleanUrls.length} ${
+        message:
           cleanUrls.length === 1
-            ? 'pola de estúdio removida'
-            : 'polas de estúdio removidas'
-        }.`,
+            ? 'Imagem movida para a Lixeira (mantida por 30 dias).'
+            : `${cleanUrls.length} imagens movidas para a Lixeira (mantidas por 30 dias).`,
       });
     } catch (err) {
-      console.error('Erro ao excluir pola(s) de estúdio:', err);
+      console.error('Erro ao mover pola(s) de estúdio para a Lixeira:', err);
       onCuratedPolaDeleteRevert?.(cleanUrls);
       setToast({
         type: 'error',
-        message: 'Não foi possível excluir as Polas de estúdio.',
+        message: 'Não foi possível mover as Polas de estúdio para a Lixeira.',
       });
     } finally {
       setSaving(false);
@@ -815,8 +838,8 @@ export default function TalentCuratedPolasTab({
                 </h4>
                 <p className="text-xs text-[#A1A1AA] leading-relaxed">
                   {confirmDeleteUrls.length > 1
-                    ? 'As imagens selecionadas serão removidas da aba Polas (Estúdio) deste talento.'
-                    : 'A imagem será removida da aba Polas (Estúdio) deste talento.'}
+                    ? 'As imagens selecionadas serão movidas para a Lixeira (mantidas por 30 dias).'
+                    : 'A imagem será movida para a Lixeira (mantida por 30 dias).'}
                 </p>
               </div>
             </div>
