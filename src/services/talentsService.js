@@ -17,6 +17,7 @@ import {
 import { auth, db } from '../firebase';
 import { uploadMediaToR2 } from './storageService';
 import { logActivity, resolveActorName } from './auditLogService';
+import { verifyCurrentUserIsAdmin } from '../utils/roleUtils';
 import {
   BODY_DETAIL_ROWS,
   normalizeMeasurementsBodyDetails,
@@ -903,6 +904,13 @@ export async function permanentlyDeleteTalent(talent) {
     throw new Error('ID do talento inválido para exclusão definitiva.');
   }
 
+  const callerIsAdmin = await verifyCurrentUserIsAdmin();
+  if (!callerIsAdmin) {
+    throw new Error(
+      'Apenas administradores podem excluir talentos definitivamente.'
+    );
+  }
+
   const talentId = String(talent.id);
   const actorName =
     auth.currentUser?.displayName?.trim() ||
@@ -953,8 +961,11 @@ export async function permanentlyDeleteTalent(talent) {
   }
 }
 
-export async function purgeExpiredDeletedTalents(talents = []) {
-  if (!Array.isArray(talents) || talents.length === 0) return;
+export async function purgeExpiredDeletedTalents(
+  talents = [],
+  { isAdmin = false } = {}
+) {
+  if (!isAdmin || !Array.isArray(talents) || talents.length === 0) return;
 
   const nowMs = Date.now();
   const expired = talents.filter((t) => {
@@ -973,7 +984,12 @@ export async function purgeExpiredDeletedTalents(talents = []) {
       try {
         await deleteDoc(doc(db, 'talents', id));
       } catch (err) {
-        console.warn(`[Purge] Erro ao remover talento expirado (${id}):`, err);
+        if (err?.code !== 'permission-denied') {
+          console.warn(
+            `[Purge] Erro ao remover talento expirado (${id}):`,
+            err
+          );
+        }
       } finally {
         purgingTalentIds.delete(id);
       }

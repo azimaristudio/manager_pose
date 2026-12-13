@@ -352,7 +352,7 @@ function normalizeUpdate(snap) {
 
 export default function Dashboard({ workspaceName = 'Évora Models' }) {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { trashItems } = useMediaTrash();
 
   const [talents, setTalents] = useState([]);
@@ -413,7 +413,9 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
         const normalized = snapshot.docs.map(normalizeTalent);
         setTalents(normalized);
         setTalentsLoading(false);
-        purgeExpiredDeletedTalents(normalized);
+        if (isAdmin) {
+          purgeExpiredDeletedTalents(normalized, { isAdmin });
+        }
       },
       (err) => {
         console.error('Erro ao assinar talentos no Dashboard:', err);
@@ -451,7 +453,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
       unsubUpdates();
       unsubLogs();
     };
-  }, [user?.uid]);
+  }, [user?.uid, isAdmin]);
 
   const isLoading = talentsLoading || updatesLoading;
 
@@ -608,6 +610,13 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
 
   const handleConfirmDeletion = async (talent) => {
     if (!talent?.id) return;
+    if (!isAdmin) {
+      showDashboardToast({
+        type: 'error',
+        title: 'Apenas administradores podem excluir talentos definitivamente.',
+      });
+      return;
+    }
     try {
       await permanentlyDeleteTalent(talent);
       setTalents((prev) =>

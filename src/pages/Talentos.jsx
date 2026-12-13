@@ -99,7 +99,7 @@ export default function Talentos({
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user, authLoading } = useAuth();
+  const { user, isAdmin, authLoading } = useAuth();
   const {
     activePendingUpdates,
     pendingUpdatesByTalentId,
@@ -149,10 +149,10 @@ export default function Talentos({
   );
 
   useEffect(() => {
-    if (Array.isArray(talents) && talents.length > 0) {
-      purgeExpiredDeletedTalents(talents);
+    if (isAdmin && Array.isArray(talents) && talents.length > 0) {
+      purgeExpiredDeletedTalents(talents, { isAdmin });
     }
-  }, [talents]);
+  }, [talents, isAdmin]);
 
   useEffect(() => {
     if (Array.isArray(trashItems) && trashItems.length > 0) {

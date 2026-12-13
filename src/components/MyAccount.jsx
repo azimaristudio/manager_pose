@@ -32,7 +32,7 @@ function getInitials(name, email) {
 }
 
 export default function MyAccount() {
-  const { user, userProfile, updateLocalUserProfile } = useAuth();
+  const { user, userProfile, isAdmin, updateLocalUserProfile } = useAuth();
 
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [photoURL, setPhotoURL] = useState(user?.photoURL || '');
@@ -212,13 +212,17 @@ export default function MyAccount() {
         twitter: twitter.trim(),
       };
 
+      const effectiveRole = isAdmin
+        ? role.trim()
+        : userProfile?.role || 'Booker';
+
       const firestorePayload = {
         displayName: trimmedName,
         photoURL: finalPhotoURL || null,
         email: currentUser.email || email,
         birthDate,
         gender,
-        role: role.trim(),
+        role: effectiveRole,
         department,
         phone: phone.trim(),
         mobile: mobile.trim(),
@@ -236,7 +240,7 @@ export default function MyAccount() {
         photoURL: finalPhotoURL || '',
         birthDate,
         gender,
-        role: role.trim(),
+        role: effectiveRole,
         department,
         phone: phone.trim(),
         mobile: mobile.trim(),
@@ -485,10 +489,20 @@ export default function MyAccount() {
                   <input
                     type="text"
                     value={role}
-                    onChange={(e) => setRole(e.target.value)}
+                    disabled={!isAdmin}
+                    onChange={(e) => {
+                      if (isAdmin) setRole(e.target.value);
+                    }}
                     placeholder="Ex: Booker, Diretor(a), Produtor(a)"
-                    className={INPUT_CLASS}
+                    className={`${INPUT_CLASS} ${
+                      !isAdmin ? 'opacity-60 cursor-not-allowed' : ''
+                    }`}
                   />
+                  {!isAdmin && (
+                    <p className="text-[11px] text-[#71717A] mt-1">
+                      Alteração restrita a administradores
+                    </p>
+                  )}
                 </div>
 
                 <div>

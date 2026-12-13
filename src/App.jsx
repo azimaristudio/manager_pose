@@ -91,7 +91,7 @@ const INITIAL_PROJECTS_MAP = {
 
 function AppRoutes() {
   const navigate = useNavigate();
-  const { user, authLoading } = useAuth();
+  const { user, isAdmin, authLoading } = useAuth();
   const [talents, setTalents] = useState([]);
   const [talentsLoading, setTalentsLoading] = useState(true);
   const [talentsError, setTalentsError] = useState(null);
@@ -122,7 +122,9 @@ function AppRoutes() {
         setTalents(items);
         setTalentsLoading(false);
         setTalentsError(null);
-        purgeExpiredDeletedTalents(items);
+        if (isAdmin) {
+          purgeExpiredDeletedTalents(items, { isAdmin });
+        }
       },
       (err) => {
         console.error('Erro ao carregar talentos do Firestore:', err);
@@ -131,7 +133,7 @@ function AppRoutes() {
       }
     );
     return () => unsubscribe();
-  }, [user?.uid, authLoading]);
+  }, [user?.uid, isAdmin, authLoading]);
 
   useEffect(() => {
     if (authLoading) {

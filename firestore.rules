@@ -1,13 +1,54 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.token.admin == true ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in [
+            'admin', 'Admin', 'ADMIN',
+            'administrador', 'Administrador', 'ADMINISTRADOR',
+            'owner', 'Owner', 'OWNER'
+          ]
+        )
+      );
+    }
+
+    function isAdminRoleValue(roleVal) {
+      return roleVal in [
+        'admin', 'Admin', 'ADMIN',
+        'administrador', 'Administrador', 'ADMINISTRADOR',
+        'owner', 'Owner', 'OWNER'
+      ];
+    }
+
+    match /users/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow create: if isAdmin() || (
+        request.auth != null &&
+        request.auth.uid == userId &&
+        !isAdminRoleValue(request.resource.data.role)
+      );
+      allow update: if isAdmin() || (
+        request.auth != null &&
+        request.auth.uid == userId &&
+        (
+          request.resource.data.role == resource.data.role ||
+          !isAdminRoleValue(request.resource.data.role)
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
     match /talents/{talentId} {
-      allow read, update, delete: if request.auth != null;
+      allow read, update: if request.auth != null;
       allow create: if request.auth != null
         || (
           request.resource.data.source == 'ficha_online'
           && request.resource.data.status == 'Stand by'
         );
+      allow delete: if isAdmin();
     }
 
     match /talent_updates/{updateId} {

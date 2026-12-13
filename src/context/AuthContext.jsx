@@ -2,10 +2,13 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
+import { isAdminRole, normalizeUserRole } from '../utils/roleUtils';
 
 const AuthContext = createContext({
   user: null,
   userProfile: null,
+  userRole: '',
+  isAdmin: false,
   authLoading: true,
   logout: async () => {},
   updateLocalUserProfile: () => {},
@@ -14,6 +17,7 @@ const AuthContext = createContext({
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
+  const [isAdminClaim, setIsAdminClaim] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
@@ -27,6 +31,7 @@ export function AuthProvider({ children }) {
         if (!isMounted) return;
         setUser(null);
         setUserProfile(null);
+        setIsAdminClaim(false);
         setAuthLoading(false);
         return;
       }
@@ -39,11 +44,19 @@ export function AuthProvider({ children }) {
       };
 
       let profileData = {};
+      let hasAdminClaim = false;
       try {
-        const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
+        const [userSnap, tokenResult] = await Promise.all([
+          getDoc(doc(db, 'users', currentUser.uid)),
+          currentUser.getIdTokenResult().catch(() => null),
+        ]);
         if (userSnap.exists()) {
           profileData = userSnap.data() || {};
         }
+        hasAdminClaim = Boolean(
+          tokenResult?.claims?.admin === true ||
+            isAdminRole(tokenResult?.claims?.role)
+        );
       } catch (err) {
         console.warn('[Auth] Não foi possível carregar perfil estendido:', err);
       }
@@ -60,6 +73,7 @@ export function AuthProvider({ children }) {
 
       setUserProfile(profileData);
       setUser(mergedUser);
+      setIsAdminClaim(hasAdminClaim);
       setAuthLoading(false);
     });
 
@@ -85,11 +99,18 @@ export function AuthProvider({ children }) {
     );
   };
 
+  const userRole = normalizeUserRole(userProfile?.role || user?.role || '');
+  const isAdmin = Boolean(
+    !authLoading && user && (isAdminClaim || isAdminRole(userRole))
+  );
+
   return (
     <AuthContext.Provider
       value={{
         user,
         userProfile,
+        userRole,
+        isAdmin,
         authLoading,
         logout,
         updateLocalUserProfile,

@@ -25,6 +25,7 @@ import {
   ClipboardList,
   AlertTriangle,
   RotateCcw,
+  Lock,
 } from 'lucide-react';
 import {
   STATUS_BADGE_MAP,
@@ -48,6 +49,7 @@ import {
 } from '../../services/auditLogService';
 import ActivityActionBadge from '../dashboard/ActivityActionBadge';
 import { formatRemainingDeleteTime } from '../../services/talentsService';
+import { useAuth } from '../../context/AuthContext';
 import { stripEmojis } from '../../utils/fichaValidation';
 import { Skeleton } from '../ui/Skeleton';
 
@@ -223,6 +225,7 @@ export default function TalentOverviewModal({
   onCancelDeletion,
   onConfirmDeletion,
 }) {
+  const { isAdmin } = useAuth();
   const [activeTab, setActiveTab] = useState(initialTab || 'Info');
   const [lightboxState, setLightboxState] = useState(null);
   const [isDownloadingLightbox, setIsDownloadingLightbox] = useState(false);
@@ -470,13 +473,14 @@ export default function TalentOverviewModal({
   };
 
   const handleOpenPermanentDeleteModal = () => {
-    if (!onConfirmDeletion || deletionActionLoading) return;
+    if (!isAdmin || !onConfirmDeletion || deletionActionLoading) return;
     setDeleteConfirmInput('');
     setIsPermanentDeleteModalOpen(true);
   };
 
   const handleClickConfirmDeletion = async () => {
     if (
+      !isAdmin ||
       !onConfirmDeletion ||
       deletionActionLoading ||
       deleteConfirmInput.trim().toLowerCase() !== 'excluir'
@@ -705,6 +709,13 @@ export default function TalentOverviewModal({
                     </span>{' '}
                     horas.
                   </p>
+                  {!isAdmin && onConfirmDeletion && (
+                    <p className="text-[11px] text-[#A1A1AA] leading-relaxed">
+                      Apenas administradores podem confirmar a exclusão
+                      definitiva imediata. Caso não seja cancelada, o perfil
+                      aguardará o prazo de 24h.
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0 flex-wrap">
@@ -728,17 +739,29 @@ export default function TalentOverviewModal({
                     )}
                   </button>
                 )}
-                {onConfirmDeletion && (
-                  <button
-                    type="button"
-                    disabled={Boolean(deletionActionLoading)}
-                    onClick={handleOpenPermanentDeleteModal}
-                    className="theme-dark-preserve inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-medium transition-colors cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Confirmar exclusão</span>
-                  </button>
-                )}
+                {onConfirmDeletion &&
+                  (isAdmin ? (
+                    <button
+                      type="button"
+                      disabled={Boolean(deletionActionLoading)}
+                      onClick={handleOpenPermanentDeleteModal}
+                      className="theme-dark-preserve inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-medium transition-colors cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Confirmar exclusão</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      aria-disabled="true"
+                      title="Apenas administradores podem confirmar a exclusão definitiva imediata."
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] text-[#71717A] opacity-60 cursor-not-allowed text-xs font-medium shrink-0"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Confirmar exclusão</span>
+                    </button>
+                  ))}
               </div>
             </div>
           </div>
@@ -1282,8 +1305,8 @@ export default function TalentOverviewModal({
         </div>
       )}
 
-      {/* Modal de Confirmação Irreversível (Exclusão Definitiva) */}
-      {isPermanentDeleteModalOpen && (
+      {/* Modal de Confirmação Irreversível (Exclusão Definitiva - Admin Only) */}
+      {isAdmin && isPermanentDeleteModalOpen && (
         <div
           onClick={(e) => {
             e.stopPropagation();
