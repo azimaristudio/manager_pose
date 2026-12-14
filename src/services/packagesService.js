@@ -509,6 +509,7 @@ export async function submitClientPackageSelection(
     selectedTalentNames = [],
     clientNote = '',
     clientContactName = '',
+    clientCompanyName = '',
   } = {}
 ) {
   const cleanToken = String(token || '').trim();
@@ -530,7 +531,7 @@ export async function submitClientPackageSelection(
     .filter(Boolean);
 
   const cleanNote = stripEmojis(clientNote).trim();
-  const cleanContact = stripEmojis(clientContactName).trim();
+  const cleanContact = stripEmojis(clientContactName || clientCompanyName).trim();
 
   await updateDoc(doc(db, 'packages', cleanToken), {
     status: 'client_responded',
@@ -540,6 +541,7 @@ export async function submitClientPackageSelection(
       selectedTalentNames: cleanNames,
       clientNote: cleanNote,
       clientContactName: cleanContact,
+      clientCompanyName: cleanContact,
       submittedAt: Timestamp.now(),
     },
     updatedAt: serverTimestamp(),

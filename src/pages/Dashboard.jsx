@@ -941,6 +941,10 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                           )
                             ? pkg.clientSelection.selectedTalentIds.length
                             : 0;
+                          const submittedCompany =
+                            pkg.clientSelection?.clientCompanyName ||
+                            pkg.clientSelection?.clientContactName ||
+                            '';
 
                           return (
                             <div
@@ -965,6 +969,9 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                                     {selectedCount} de {totalCount} talentos
                                     selecionados
                                   </span>
+                                  {submittedCompany && (
+                                    <span>• Enviado por {submittedCompany}</span>
+                                  )}
                                   {pkg.clientSelection?.submittedAt && (
                                     <span>
                                       •{' '}

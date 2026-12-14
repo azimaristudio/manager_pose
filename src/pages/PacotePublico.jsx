@@ -51,12 +51,6 @@ const PACKAGE_TYPE_META = {
   },
 };
 
-const UNIT_SWITCHER_OPTIONS = [
-  { id: 'metric', label: 'CM / EU' },
-  { id: 'imperial', label: 'FT·IN / US' },
-  { id: 'dual', label: 'Dual' },
-];
-
 const CASTING_SPEC_IDS = new Set([
   'height',
   'bust',
@@ -112,8 +106,8 @@ function getEnglishMediaLabel(media, index, packageType) {
   return rawLabel;
 }
 
-function buildPublicCastingSpecs(talentSnapshot, unitPresetKey) {
-  const unitConfig = UNIT_PRESETS[unitPresetKey] || UNIT_PRESETS.metric;
+function buildPublicCastingSpecs(talentSnapshot) {
+  const unitConfig = UNIT_PRESETS.dual;
   const measurements = talentSnapshot?.measurements || {};
   const adaptedTalent = {
     overview: { info: measurements },
@@ -135,10 +129,11 @@ export default function PacotePublico() {
   const [pkg, setPkg] = useState(null);
   const [notFound, setNotFound] = useState(false);
 
-  const [unitPreset, setUnitPreset] = useState('metric');
   const [selectedIds, setSelectedIds] = useState([]);
   const [clientContactName, setClientContactName] = useState('');
   const [clientNote, setClientNote] = useState('');
+  const [isSendModalOpen, setIsSendModalOpen] = useState(false);
+  const [companyNameError, setCompanyNameError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedState, setSubmittedState] = useState(null);
   const [viewingAgain, setViewingAgain] = useState(false);
@@ -179,6 +174,8 @@ export default function PacotePublico() {
           if (result.pkg.clientSelection) {
             setSubmittedState(result.pkg.clientSelection);
             setSelectedIds(result.pkg.clientSelection.selectedTalentIds || []);
+          } else if (result.pkg.clientName) {
+            setClientContactName(stripEmojis(result.pkg.clientName).trim());
           }
         }
       } catch (err) {
@@ -211,11 +208,22 @@ export default function PacotePublico() {
 
   const talents = useMemo(() => (Array.isArray(pkg?.talents) ? pkg.talents : []), [pkg?.talents]);
 
+  const selectedTalents = useMemo(
+    () => talents.filter((t) => selectedIds.includes(t.talentId)),
+    [talents, selectedIds]
+  );
+
   const toggleTalentSelection = (talentId) => {
     if (submittedState) return;
     setSelectedIds((prev) =>
       prev.includes(talentId) ? prev.filter((id) => id !== talentId) : [...prev, talentId]
     );
+  };
+
+  const handleOpenSendModal = () => {
+    if (submittedState || selectedIds.length === 0) return;
+    setCompanyNameError('');
+    setIsSendModalOpen(true);
   };
 
   const handleSubmitSelection = async (e) => {
@@ -227,26 +235,35 @@ export default function PacotePublico() {
       return;
     }
 
-    const selectedTalentNames = talents
-      .filter((t) => selectedIds.includes(t.talentId))
-      .map((t) => t.nomeArtistico || 'Talent');
+    const cleanCompany = stripEmojis(clientContactName).trim();
+    if (!cleanCompany) {
+      setCompanyNameError('Please enter your company or brand name.');
+      return;
+    }
+
+    const cleanNote = stripEmojis(clientNote).trim();
+    const selectedTalentNames = selectedTalents.map((t) => t.nomeArtistico || 'Talent');
 
     setSubmitting(true);
     try {
       await submitClientPackageSelection(token, {
         selectedTalentIds: selectedIds,
         selectedTalentNames,
-        clientNote,
-        clientContactName,
+        clientNote: cleanNote,
+        clientContactName: cleanCompany,
+        clientCompanyName: cleanCompany,
       });
       const localSelection = {
         selectedTalentIds: selectedIds,
         selectedTalentNames,
-        clientNote: stripEmojis(clientNote).trim(),
-        clientContactName: stripEmojis(clientContactName).trim(),
+        clientNote: cleanNote,
+        clientContactName: cleanCompany,
+        clientCompanyName: cleanCompany,
         submittedAt: new Date().toISOString(),
       };
       setSubmittedState(localSelection);
+      setIsSendModalOpen(false);
+      setCompanyNameError('');
       setViewingAgain(false);
       showToast('Selection sent to the agency.', 'success');
     } catch (err) {
@@ -355,38 +372,6 @@ export default function PacotePublico() {
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {pkg && (
-              <div
-                className={`hidden md:flex items-center gap-1 p-1 rounded-xl border ${
-                  isLight ? 'bg-zinc-100 border-zinc-200' : 'bg-[#141417] border-[#27272A]'
-                }`}
-                role="group"
-                aria-label="Measurement units"
-              >
-                {UNIT_SWITCHER_OPTIONS.map((opt) => {
-                  const active = unitPreset === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setUnitPreset(opt.id)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold tracking-wide transition ${
-                        active
-                          ? isLight
-                            ? 'bg-zinc-900 text-white'
-                            : 'bg-zinc-100 text-zinc-950'
-                          : isLight
-                          ? 'text-zinc-600 hover:text-zinc-900'
-                          : 'text-zinc-400 hover:text-zinc-100'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {pkg && (
               <span className="hidden lg:inline-block text-xs text-zinc-400">
                 Prepared for <strong className={isLight ? 'text-zinc-900' : 'text-zinc-100'}>{pkg.clientName}</strong>
               </span>
@@ -397,7 +382,7 @@ export default function PacotePublico() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-36">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24">
         {loading ? (
           <div className="py-28 flex flex-col items-center justify-center gap-3 text-zinc-400">
             <Loader2 size={24} className="animate-spin" />
@@ -440,6 +425,15 @@ export default function PacotePublico() {
                 </h1>
                 <p className="text-sm text-zinc-400 mt-1">
                   Thank you! Your casting selection has been sent to {agencyUnit}.
+                  {(submittedState?.clientCompanyName || submittedState?.clientContactName) && (
+                    <span className="ml-1">
+                      Submitted by{' '}
+                      <strong className={isLight ? 'text-zinc-900' : 'text-zinc-200'}>
+                        {submittedState.clientCompanyName || submittedState.clientContactName}
+                      </strong>
+                      .
+                    </span>
+                  )}
                   {submittedState?.submittedAt && (
                     <span className="ml-1.5 text-zinc-500">
                       ({formatEnglishDate(submittedState.submittedAt)})
@@ -529,37 +523,6 @@ export default function PacotePublico() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {/* Mobile/Tablet Unit Switcher */}
-                <div
-                  className={`flex md:hidden items-center gap-1 p-1 rounded-xl border ${
-                    isLight ? 'bg-white border-zinc-200' : 'bg-[#141417] border-[#27272A]'
-                  }`}
-                  role="group"
-                  aria-label="Measurement units"
-                >
-                  {UNIT_SWITCHER_OPTIONS.map((opt) => {
-                    const active = unitPreset === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setUnitPreset(opt.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold tracking-wide transition ${
-                          active
-                            ? isLight
-                              ? 'bg-zinc-900 text-white'
-                              : 'bg-zinc-100 text-zinc-950'
-                            : isLight
-                            ? 'text-zinc-600 hover:text-zinc-900'
-                            : 'text-zinc-400 hover:text-zinc-100'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
                 {submittedState && viewingAgain && (
                   <button
                     type="button"
@@ -581,7 +544,7 @@ export default function PacotePublico() {
               {talents.map((talent) => {
                 const isSelected = selectedIds.includes(talent.talentId);
                 const mediaCount = talent.mediaItems?.length || 0;
-                const specs = buildPublicCastingSpecs(talent, unitPreset);
+                const specs = buildPublicCastingSpecs(talent);
                 const categoryEnglish = translateCategoryToEnglish(talent.measurements?.categoria);
 
                 return (
@@ -608,7 +571,7 @@ export default function PacotePublico() {
                         alt={talent.nomeArtistico}
                         className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
 
                       {/* Media count badge */}
                       <span className="photo-overlay-badge absolute top-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium backdrop-blur-md">
@@ -623,12 +586,12 @@ export default function PacotePublico() {
                         </span>
                       )}
 
-                      <div className="absolute bottom-3 left-3 right-3 text-white">
-                        <p className="text-lg font-semibold leading-tight truncate">
+                      <div className="theme-dark-preserve absolute bottom-3 left-3 right-3 text-left">
+                        <p className="text-lg font-semibold leading-tight truncate !text-white drop-shadow-sm">
                           {talent.nomeArtistico}
                         </p>
                         {(talent.codigo || categoryEnglish) && (
-                          <p className="text-[11px] text-zinc-300 mt-0.5 truncate">
+                          <p className="text-[11px] !text-zinc-200 mt-0.5 truncate drop-shadow-sm">
                             {[talent.codigo, categoryEnglish].filter(Boolean).join(' • ')}
                           </p>
                         )}
@@ -639,7 +602,11 @@ export default function PacotePublico() {
                     <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                       <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
                         {specs.slice(0, 6).map((spec) => (
-                          <div key={spec.id} className="truncate">
+                          <div
+                            key={spec.id}
+                            className="min-w-0 truncate"
+                            title={`${spec.label} ${spec.value}`}
+                          >
                             <span className="text-zinc-400 uppercase tracking-wider text-[10px]">
                               {spec.label}{' '}
                             </span>
@@ -670,7 +637,7 @@ export default function PacotePublico() {
                               isSelected
                                 ? 'bg-emerald-500 border-emerald-500 text-zinc-950 hover:bg-emerald-400'
                                 : isLight
-                                ? 'bg-zinc-900 border-zinc-900 text-white hover:bg-zinc-800'
+                                ? 'theme-dark-preserve bg-zinc-900 border-zinc-900 text-white hover:bg-zinc-800'
                                 : 'bg-zinc-100 border-zinc-100 text-zinc-950 hover:bg-zinc-200'
                             }`}
                           >
@@ -697,79 +664,235 @@ export default function PacotePublico() {
         )}
       </main>
 
-      {/* Sticky Client Selection Bar */}
+      {/* Slim Single-Line Floating Selection Dock */}
       {!loading && !notFound && pkg && !submittedState && (
-        <div
-          className={`fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-md ${
-            isLight
-              ? 'bg-white/95 border-zinc-200 shadow-[0_-10px_30px_rgba(0,0,0,0.06)]'
-              : 'bg-[#09090B]/95 border-[#27272A] shadow-[0_-10px_30px_rgba(0,0,0,0.5)]'
-          }`}
-        >
-          <form
-            onSubmit={handleSubmitSelection}
-            className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col lg:flex-row lg:items-center gap-3"
+        <div className="fixed bottom-0 inset-x-0 z-40 px-3 sm:px-4 pb-3 pt-1 pointer-events-none">
+          <div
+            className={`pointer-events-auto max-w-xl mx-auto px-4 py-3 rounded-2xl border backdrop-blur-md flex items-center justify-between gap-3 shadow-2xl ${
+              isLight
+                ? 'bg-white/95 border-zinc-200 shadow-zinc-900/10'
+                : 'bg-[#141417]/95 border-[#27272A] shadow-black/60'
+            }`}
           >
-            <div className="flex items-center justify-between lg:justify-start gap-3 shrink-0">
-              <div className="flex items-center gap-2">
-                <span
-                  className={`inline-flex items-center justify-center min-w-[28px] h-7 px-2 rounded-full text-xs font-bold ${
-                    selectedIds.length > 0
-                      ? 'bg-emerald-500 text-zinc-950'
-                      : isLight
-                      ? 'bg-zinc-200 text-zinc-700'
-                      : 'bg-zinc-800 text-zinc-300'
-                  }`}
-                >
-                  {selectedIds.length}
-                </span>
-                <span className="text-xs sm:text-sm font-medium">
-                  {selectedIds.length} of {talents.length} selected
-                </span>
-              </div>
-            </div>
-
-            <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">
-              <input
-                type="text"
-                value={clientContactName}
-                onChange={(e) => setClientContactName(stripEmojis(e.target.value))}
-                placeholder="Your name (optional)"
-                className={`w-full min-w-0 px-3 py-2 rounded-xl border text-base sm:text-sm focus:outline-none ${
-                  isLight
-                    ? 'bg-zinc-50 border-zinc-200 text-zinc-900 placeholder:text-zinc-400'
-                    : 'bg-[#141417] border-[#27272A] text-zinc-100 placeholder:text-zinc-500'
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className={`inline-flex items-center justify-center min-w-[26px] h-6 px-2 rounded-full text-xs font-bold shrink-0 ${
+                  selectedIds.length > 0
+                    ? 'bg-emerald-500 text-zinc-950'
+                    : isLight
+                    ? 'bg-zinc-200 text-zinc-700'
+                    : 'bg-zinc-800 text-zinc-300'
                 }`}
-              />
-              <input
-                type="text"
-                value={clientNote}
-                onChange={(e) => setClientNote(stripEmojis(e.target.value))}
-                placeholder="Add casting notes or feedback (optional)"
-                className={`w-full min-w-0 px-3 py-2 rounded-xl border text-base sm:text-sm focus:outline-none ${
-                  isLight
-                    ? 'bg-zinc-50 border-zinc-200 text-zinc-900 placeholder:text-zinc-400'
-                    : 'bg-[#141417] border-[#27272A] text-zinc-100 placeholder:text-zinc-500'
-                }`}
-              />
+              >
+                {selectedIds.length}
+              </span>
+              <span className="text-xs sm:text-sm font-medium truncate">
+                {selectedIds.length} of {talents.length} selected
+              </span>
             </div>
 
             <button
-              type="submit"
-              disabled={submitting}
-              className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold shrink-0 transition ${
-                submitting ? 'opacity-60 cursor-wait' : ''
-              } ${
+              type="button"
+              onClick={handleOpenSendModal}
+              disabled={selectedIds.length === 0}
+              className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold shrink-0 transition ${
                 selectedIds.length > 0
-                  ? 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400'
+                  ? 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400 cursor-pointer'
                   : isLight
-                  ? 'bg-zinc-900 text-white hover:bg-zinc-800'
-                  : 'bg-zinc-100 text-zinc-950 hover:bg-zinc-200'
+                  ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 cursor-not-allowed'
+                  : 'bg-zinc-900 text-zinc-500 border border-[#27272A] cursor-not-allowed'
               }`}
             >
-              {submitting ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-              {submitting ? 'Sending...' : 'Send Selection to Agency'}
+              <Send size={14} />
+              {selectedIds.length > 0 ? 'Review & Send' : 'Select talents'}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Send Casting Selection Modal */}
+      {isSendModalOpen && !submittedState && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          onClick={() => !submitting && setIsSendModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="send-casting-modal-title"
+        >
+          <form
+            onSubmit={handleSubmitSelection}
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-lg max-h-[90vh] rounded-2xl border overflow-hidden flex flex-col shadow-2xl ${
+              isLight
+                ? 'bg-white border-zinc-200 text-zinc-900'
+                : 'bg-[#141417] border-[#27272A] text-zinc-100'
+            }`}
+          >
+            {/* Modal Header */}
+            <div
+              className={`px-5 py-4 border-b flex items-start justify-between gap-3 ${
+                isLight ? 'border-zinc-200' : 'border-[#27272A]'
+              }`}
+            >
+              <div className="min-w-0">
+                <h2 id="send-casting-modal-title" className="text-lg font-semibold leading-tight">
+                  Send Casting Selection
+                </h2>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Confirm your shortlisted talents for {agencyUnit}.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setIsSendModalOpen(false)}
+                aria-label="Close"
+                className={`p-2 rounded-xl border transition shrink-0 ${
+                  isLight
+                    ? 'border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                    : 'border-[#27272A] text-zinc-400 hover:bg-zinc-800'
+                }`}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-5 overflow-y-auto space-y-4">
+              {/* Selected Talents Summary Strip */}
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+                  Selected Talents ({selectedTalents.length})
+                </p>
+                <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto pr-1">
+                  {selectedTalents.map((talent) => (
+                    <span
+                      key={talent.talentId}
+                      className={`inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-medium border ${
+                        isLight
+                          ? 'bg-zinc-100 border-zinc-200 text-zinc-800'
+                          : 'bg-zinc-900 border-[#27272A] text-zinc-200'
+                      }`}
+                    >
+                      <span className="w-5 h-5 rounded-full overflow-hidden bg-zinc-800 flex items-center justify-center shrink-0">
+                        {talent.coverPhoto ? (
+                          <SmartImage
+                            src={talent.coverPhoto}
+                            alt={talent.nomeArtistico}
+                            className="w-full h-full object-cover object-top"
+                          />
+                        ) : (
+                          <User size={11} className="text-zinc-400" />
+                        )}
+                      </span>
+                      <span className="truncate max-w-[140px]">{talent.nomeArtistico}</span>
+                      {selectedTalents.length > 1 && (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => toggleTalentSelection(talent.talentId)}
+                          aria-label={`Remove ${talent.nomeArtistico}`}
+                          className="ml-0.5 text-zinc-400 hover:text-zinc-200 transition"
+                        >
+                          <X size={12} />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Company / Brand Name * */}
+              <div>
+                <label
+                  htmlFor="casting-company-name"
+                  className="block text-xs font-semibold mb-1.5"
+                >
+                  Company / Brand Name <span className="text-red-400">*</span>
+                </label>
+                <input
+                  id="casting-company-name"
+                  type="text"
+                  value={clientContactName}
+                  onChange={(e) => {
+                    const sanitized = stripEmojis(e.target.value);
+                    setClientContactName(sanitized);
+                    if (companyNameError && sanitized.trim()) {
+                      setCompanyNameError('');
+                    }
+                  }}
+                  placeholder="e.g., Animale, Vogue Brasil..."
+                  className={`w-full min-w-0 px-3.5 py-2.5 rounded-xl border text-base sm:text-sm focus:outline-none transition ${
+                    companyNameError
+                      ? 'border-red-500 focus:border-red-500'
+                      : isLight
+                      ? 'bg-zinc-50 border-zinc-200 text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400'
+                      : 'bg-[#09090B] border-[#27272A] text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500'
+                  }`}
+                />
+                {companyNameError && (
+                  <p className="text-xs text-red-400 mt-1.5 font-medium">
+                    {companyNameError}
+                  </p>
+                )}
+              </div>
+
+              {/* Notes or Feedback (optional) */}
+              <div>
+                <label
+                  htmlFor="casting-client-notes"
+                  className="block text-xs font-semibold mb-1.5"
+                >
+                  Notes or Feedback <span className="text-zinc-400 font-normal">(optional)</span>
+                </label>
+                <textarea
+                  id="casting-client-notes"
+                  rows={3}
+                  value={clientNote}
+                  onChange={(e) => setClientNote(stripEmojis(e.target.value))}
+                  placeholder="Add casting notes, shoot dates, or feedback for the agency..."
+                  className={`w-full min-w-0 px-3.5 py-2.5 rounded-xl border text-base sm:text-sm focus:outline-none resize-none transition ${
+                    isLight
+                      ? 'bg-zinc-50 border-zinc-200 text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400'
+                      : 'bg-[#09090B] border-[#27272A] text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500'
+                  }`}
+                />
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div
+              className={`px-5 py-3.5 border-t flex items-center justify-end gap-2.5 ${
+                isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-[#09090B]/60 border-[#27272A]'
+              }`}
+            >
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setIsSendModalOpen(false)}
+                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border transition ${
+                  isLight
+                    ? 'bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100'
+                    : 'bg-zinc-900 border-[#27272A] text-zinc-300 hover:bg-zinc-800'
+                }`}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className={`inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${
+                  submitting ? 'opacity-60 cursor-wait' : 'cursor-pointer'
+                } ${
+                  isLight
+                    ? 'theme-dark-preserve bg-zinc-900 text-white hover:bg-zinc-800'
+                    : 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400'
+                }`}
+              >
+                {submitting ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+                {submitting ? 'Sending...' : 'Send Selection'}
+              </button>
+            </div>
           </form>
         </div>
       )}
@@ -808,7 +931,7 @@ export default function PacotePublico() {
                   </span>
                 </div>
                 <p className="text-xs text-zinc-400 mt-1">
-                  {buildPublicCastingSpecs(activeFolderTalent, unitPreset)
+                  {buildPublicCastingSpecs(activeFolderTalent)
                     .map((spec) => `${spec.label} ${spec.value}`)
                     .join(' • ')}
                 </p>
@@ -823,7 +946,7 @@ export default function PacotePublico() {
                       selectedIds.includes(activeFolderTalent.talentId)
                         ? 'bg-emerald-500 border-emerald-500 text-zinc-950'
                         : isLight
-                        ? 'bg-zinc-900 border-zinc-900 text-white'
+                        ? 'theme-dark-preserve bg-zinc-900 border-zinc-900 text-white'
                         : 'bg-zinc-100 border-zinc-100 text-zinc-950'
                     }`}
                   >
