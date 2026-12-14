@@ -249,10 +249,7 @@ export default function FichaOnline() {
     inviteState.invite?.agencyUnit?.trim() ||
     searchParams.get('unidade')?.trim() ||
     'ÉVORA MODELS';
-  const lockedExpectedEmail =
-    inviteState.valid && inviteState.invite?.expectedEmail
-      ? String(inviteState.invite.expectedEmail).trim().toLowerCase()
-      : '';
+  const lockedExpectedEmail = '';
   const todayIso = useMemo(() => getTodayIsoLocal(), []);
 
   const profileInputRef = useRef(null);

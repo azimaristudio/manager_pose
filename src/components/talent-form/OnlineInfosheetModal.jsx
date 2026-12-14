@@ -65,7 +65,6 @@ export function OnlineInfosheetModal({
   // Single/Batch invite generator state
   const [recipientName, setRecipientName] = useState('');
   const [maxUsesInput, setMaxUsesInput] = useState('1');
-  const [expectedEmail, setExpectedEmail] = useState('');
   const [expiresInHours, setExpiresInHours] = useState(48);
   const [isCreatingInvite, setIsCreatingInvite] = useState(false);
   const [inviteError, setInviteError] = useState('');
@@ -116,14 +115,8 @@ export function OnlineInfosheetModal({
     return invites.filter((item) => {
       const name = String(item.recipientName || '').toLowerCase();
       const batch = String(item.batchLabel || '').toLowerCase();
-      const email = String(item.expectedEmail || '').toLowerCase();
       const submitted = String(item.submittedName || '').toLowerCase();
-      return (
-        name.includes(q) ||
-        batch.includes(q) ||
-        email.includes(q) ||
-        submitted.includes(q)
-      );
+      return name.includes(q) || batch.includes(q) || submitted.includes(q);
     });
   }, [invites, inviteSearch]);
 
@@ -179,7 +172,6 @@ export function OnlineInfosheetModal({
         recipientName: rawUsesNum === 1 ? cleanName : '',
         batchLabel: rawUsesNum > 1 ? cleanName : '',
         maxUses: rawUsesNum,
-        expectedEmail,
         expiresInHours,
         agencyUnit: unit,
         user,
@@ -187,7 +179,6 @@ export function OnlineInfosheetModal({
       setGeneratedInvite(created);
       setCopiedGenerated(false);
       setRecipientName('');
-      setExpectedEmail('');
       setMaxUsesInput('1');
     } catch (err) {
       setInviteError(
@@ -403,8 +394,8 @@ export function OnlineInfosheetModal({
                   </div>
                   <span className="text-[11px] text-[#A1A1AA]">
                     {isBatchMode
-                      ? `Lote • até ${parsedMaxUses} envios`
-                      : 'Uso único e intransferível'}
+                      ? `Convite em lote (${parsedMaxUses} envios)`
+                      : 'Uso único'}
                   </span>
                 </div>
 
@@ -465,55 +456,31 @@ export function OnlineInfosheetModal({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-300 mb-1">
-                      {isBatchMode ? (
-                        'Rótulo do lote (opcional)'
-                      ) : (
-                        <>
-                          Nome do talento convidado{' '}
-                          <span className="text-red-400">*</span>
-                        </>
-                      )}
-                    </label>
-                    <input
-                      type="text"
-                      value={recipientName}
-                      onChange={(e) => {
-                        setRecipientName(stripEmojis(e.target.value));
-                        if (inviteError) setInviteError('');
-                      }}
-                      placeholder={
-                        isBatchMode
-                          ? 'Ex.: Elenco Dezembro - 20 modelos'
-                          : 'Ex.: Maria Clara Silva'
-                      }
-                      className="w-full min-w-0 px-3 py-2 bg-[#141417] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-300 mb-1">
-                      E-mail esperado (opcional)
-                    </label>
-                    <input
-                      type="email"
-                      inputMode="email"
-                      value={expectedEmail}
-                      onChange={(e) => {
-                        setExpectedEmail(
-                          stripEmojis(e.target.value).replace(/\s+/g, '')
-                        );
-                        if (inviteError) setInviteError('');
-                      }}
-                      placeholder="talento@exemplo.com"
-                      className="w-full min-w-0 px-3 py-2 bg-[#141417] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors"
-                    />
-                    <p className="text-[11px] text-[#71717A] mt-1">
-                      Se preenchido, somente este e-mail poderá enviar a ficha.
-                    </p>
-                  </div>
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1">
+                    {isBatchMode ? (
+                      'Rótulo do lote (opcional)'
+                    ) : (
+                      <>
+                        Nome do talento convidado{' '}
+                        <span className="text-red-400">*</span>
+                      </>
+                    )}
+                  </label>
+                  <input
+                    type="text"
+                    value={recipientName}
+                    onChange={(e) => {
+                      setRecipientName(stripEmojis(e.target.value));
+                      if (inviteError) setInviteError('');
+                    }}
+                    placeholder={
+                      isBatchMode
+                        ? 'Ex.: Elenco Dezembro - 20 modelos'
+                        : 'Ex.: Maria Clara Silva'
+                    }
+                    className="w-full min-w-0 px-3 py-2 bg-[#141417] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors"
+                  />
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-1">
@@ -779,14 +746,6 @@ export function OnlineInfosheetModal({
                                     <span>Último: {inv.submittedName}</span>
                                   </>
                                 )}
-                              {inv.expectedEmail && (
-                                <>
-                                  <span>•</span>
-                                  <span className="truncate max-w-[180px]">
-                                    {inv.expectedEmail}
-                                  </span>
-                                </>
-                              )}
                             </div>
                           </div>
 

@@ -15,7 +15,6 @@ import { logActivity } from './auditLogService';
 import {
   hasInviteNameMismatch,
   stripEmojis,
-  validateEmailField,
 } from '../utils/fichaValidation';
 
 export { hasInviteNameMismatch };
@@ -136,7 +135,6 @@ export async function createTalentInvite({
   recipientName = '',
   batchLabel = '',
   maxUses = 1,
-  expectedEmail = '',
   expiresInHours = 48,
   agencyUnit = 'ÉVORA MODELS',
   user = null,
@@ -164,15 +162,6 @@ export async function createTalentInvite({
     ? cleanBatchLabel || cleanRecipientName || `Lote (${parsedMaxUses} envios)`
     : cleanRecipientName;
 
-  const rawEmail = stripEmojis(expectedEmail).trim().toLowerCase();
-  if (rawEmail) {
-    const emailErr = validateEmailField(rawEmail, { required: false });
-    if (emailErr) {
-      throw new Error(emailErr);
-    }
-  }
-  const normalizedEmail = rawEmail || null;
-
   const parsedHours = Number(expiresInHours);
   const validHours =
     Number.isFinite(parsedHours) && parsedHours > 0 ? parsedHours : 48;
@@ -197,7 +186,7 @@ export async function createTalentInvite({
     batchLabel: isBatch ? cleanBatchLabel || cleanRecipientName || null : null,
     maxUses: parsedMaxUses,
     usesCount: 0,
-    expectedEmail: normalizedEmail,
+    expectedEmail: null,
     agencyUnit: cleanUnit,
     status: 'pending',
     createdAt,
