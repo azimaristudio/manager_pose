@@ -25,7 +25,10 @@ import {
   Camera,
 } from 'lucide-react';
 import FilterSidebar, { cloneFilters } from '../components/FilterSidebar';
-import TalentCard, { formatTitleCase } from '../components/talents/TalentCard';
+import TalentCard, {
+  TalentActionMenuItems,
+  formatTitleCase,
+} from '../components/talents/TalentCard';
 import TalentList from '../components/talents/TalentList';
 import TalentOverviewModal from '../components/talents/TalentOverviewModal';
 import ConfirmDeleteModal from '../components/talents/ConfirmDeleteModal';
@@ -140,11 +143,13 @@ export default function Talentos({
   const [pendingUpdatesFocusTalentId, setPendingUpdatesFocusTalentId] =
     useState(null);
   const [polasShareTalent, setPolasShareTalent] = useState(null);
+  const [contextMenu, setContextMenu] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [toastMessage, setToastMessage] = useState(
     () => location.state?.toast || null
   );
   const actionsRef = useRef(null);
+  const contextMenuRef = useRef(null);
 
   const isLoading = Boolean(authLoading || externalLoading);
 
@@ -194,6 +199,61 @@ export default function Talentos({
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [isActionsOpen]);
+
+  useEffect(() => {
+    if (!contextMenu) return undefined;
+
+    const menuEl = contextMenuRef.current;
+    if (menuEl) {
+      const rect = menuEl.getBoundingClientRect();
+      const margin = 16;
+      const maxX = Math.max(margin, window.innerWidth - rect.width - margin);
+      const maxY = Math.max(margin, window.innerHeight - rect.height - margin);
+      const clampedX = Math.min(Math.max(margin, contextMenu.x), maxX);
+      const clampedY = Math.min(Math.max(margin, contextMenu.y), maxY);
+      if (clampedX !== contextMenu.x || clampedY !== contextMenu.y) {
+        setContextMenu((prev) =>
+          prev ? { ...prev, x: clampedX, y: clampedY } : null
+        );
+      }
+    }
+
+    const handlePointerDown = (event) => {
+      if (event.target?.closest?.('[data-talent-context-menu="true"]')) return;
+      setContextMenu(null);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setContextMenu(null);
+    };
+    const handleClose = () => setContextMenu(null);
+
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleClose, true);
+    window.addEventListener('resize', handleClose);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleClose, true);
+      window.removeEventListener('resize', handleClose);
+    };
+  }, [contextMenu]);
+
+  const handleOpenTalentContextMenu = (e, talent) => {
+    if (!talent) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const margin = 16;
+    const estimatedWidth = 208;
+    const estimatedHeight = 216;
+    const maxX = Math.max(margin, window.innerWidth - estimatedWidth - margin);
+    const maxY = Math.max(margin, window.innerHeight - estimatedHeight - margin);
+    setContextMenu({
+      x: Math.min(Math.max(margin, e.clientX), maxX),
+      y: Math.min(Math.max(margin, e.clientY), maxY),
+      talent,
+    });
+  };
 
   useEffect(() => {
     const filterParam = searchParams.get('filter');
@@ -1547,6 +1607,7 @@ export default function Talentos({
                     onEditTalent={handleEditTalent}
                     onMarkInactive={handleMarkInactive}
                     onRequestDelete={requestDeleteSingle}
+                    onContextMenu={handleOpenTalentContextMenu}
                   />
                 ))}
               </div>
@@ -1568,6 +1629,7 @@ export default function Talentos({
                 onEditTalent={handleEditTalent}
                 onMarkInactive={handleMarkInactive}
                 onRequestDelete={requestDeleteSingle}
+                onContextMenu={handleOpenTalentContextMenu}
               />
             )}
 
@@ -1775,6 +1837,30 @@ export default function Talentos({
           }
         }}
       />
+      {/* Floating Right-Click Context Menu */}
+      {contextMenu?.talent && (
+        <div
+          ref={contextMenuRef}
+          data-talent-context-menu="true"
+          role="menu"
+          style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+          className="fixed z-[65] w-52 bg-[#141417] border border-[#27272A] rounded-lg shadow-2xl py-1.5 text-xs animate-content-fade"
+        >
+          <TalentActionMenuItems
+            talent={contextMenu.talent}
+            onClose={() => setContextMenu(null)}
+            onOpenOverview={(t, tab = 'Info') =>
+              setOverviewState({ talent: t, tab })
+            }
+            onEditTalent={handleEditTalent}
+            onSharePolas={(t) => setPolasShareTalent(t)}
+            onMarkInactive={handleMarkInactive}
+            onRequestDelete={requestDeleteSingle}
+          />
+        </div>
+      )}
     </div>
   );
 }

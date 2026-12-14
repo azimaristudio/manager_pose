@@ -46,6 +46,93 @@ export function getTalentInitials(talent) {
   return source.slice(0, 2).toUpperCase();
 }
 
+export function TalentActionMenuItems({
+  talent,
+  onClose,
+  onOpenOverview,
+  onEditTalent,
+  onSharePolas,
+  onMarkInactive,
+  onRequestDelete,
+}) {
+  if (!talent) return null;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose?.();
+          onOpenOverview?.(talent, 'Info');
+        }}
+        className="w-full px-3 py-1.5 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
+        role="menuitem"
+      >
+        <Eye className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
+        <span>Ver ficha completa</span>
+      </button>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose?.();
+          onEditTalent?.(talent);
+        }}
+        className="w-full px-3 py-1.5 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
+        role="menuitem"
+      >
+        <Pencil className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
+        <span>Editar talento</span>
+      </button>
+      {onSharePolas && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose?.();
+            onSharePolas(talent);
+          }}
+          className="w-full px-3 py-1.5 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
+          role="menuitem"
+        >
+          <Camera className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
+          <span>Pedir Polas / Medidas</span>
+        </button>
+      )}
+      {(talent.status || 'Ativo') !== 'Inativo' && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose?.();
+            onMarkInactive?.(talent);
+          }}
+          className="w-full px-3 py-1.5 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
+          role="menuitem"
+        >
+          <UserX className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
+          <span>Marcar como Inativo</span>
+        </button>
+      )}
+      <div className="my-1 border-t border-[#27272A]" />
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose?.();
+          onRequestDelete?.(talent);
+        }}
+        className="w-full px-3 py-1.5 text-left text-red-400 hover:bg-red-500/10 flex items-center gap-2 cursor-pointer"
+        role="menuitem"
+      >
+        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+        <span>Excluir talento</span>
+      </button>
+    </>
+  );
+}
+
 export default function TalentCard({
   talent,
   isSelected = false,
@@ -57,6 +144,7 @@ export default function TalentCard({
   onEditTalent,
   onMarkInactive,
   onRequestDelete,
+  onContextMenu,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -92,6 +180,13 @@ export default function TalentCard({
   return (
     <article
       onClick={() => onOpenOverview?.(talent, hasPendingPolas ? 'Registro' : 'Info')}
+      onContextMenu={(e) => {
+        if (!onContextMenu) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setMenuOpen(false);
+        onContextMenu(e, talent);
+      }}
       data-pending-card={isPending && !isSelected ? 'true' : undefined}
       className={`bg-[#141417] rounded-xl border transition-all duration-200 overflow-hidden flex flex-col cursor-pointer group relative ${
         isSelected
@@ -142,71 +237,15 @@ export default function TalentCard({
               onClick={(e) => e.stopPropagation()}
               className="absolute right-0 top-9 z-30 w-48 bg-[#141417] border border-[#27272A] rounded-lg shadow-xl py-1.5 text-xs"
             >
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setMenuOpen(false);
-                  onOpenOverview?.(talent, 'Info');
-                }}
-                className="w-full px-3 py-1.5 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
-              >
-                <Eye className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
-                <span>Ver ficha completa</span>
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setMenuOpen(false);
-                  onEditTalent?.(talent);
-                }}
-                className="w-full px-3 py-1.5 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
-                <span>Editar talento</span>
-              </button>
-              {onSharePolas && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setMenuOpen(false);
-                    onSharePolas(talent);
-                  }}
-                  className="w-full px-3 py-1.5 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
-                >
-                  <Camera className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
-                  <span>Pedir Polas / Medidas</span>
-                </button>
-              )}
-              {(talent.status || 'Ativo') !== 'Inativo' && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setMenuOpen(false);
-                    onMarkInactive?.(talent);
-                  }}
-                  className="w-full px-3 py-1.5 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
-                >
-                  <UserX className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
-                  <span>Marcar como Inativo</span>
-                </button>
-              )}
-              <div className="my-1 border-t border-[#27272A]" />
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setMenuOpen(false);
-                  onRequestDelete?.(talent);
-                }}
-                className="w-full px-3 py-1.5 text-left text-red-400 hover:bg-red-500/10 flex items-center gap-2 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Excluir talento</span>
-              </button>
+              <TalentActionMenuItems
+                talent={talent}
+                onClose={() => setMenuOpen(false)}
+                onOpenOverview={onOpenOverview}
+                onEditTalent={onEditTalent}
+                onSharePolas={onSharePolas}
+                onMarkInactive={onMarkInactive}
+                onRequestDelete={onRequestDelete}
+              />
             </div>
           )}
         </div>
