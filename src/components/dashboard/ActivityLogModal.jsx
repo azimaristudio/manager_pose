@@ -22,8 +22,11 @@ export default function ActivityLogModal({
   onClose,
   logs = [],
   talentsById = null,
+  packagesByToken = null,
   onSelectTalent,
   onReviewDeletedTalent,
+  onReviewTrashedPackage,
+  onSelectPackage,
   onPurgedTalentClick,
 }) {
   const [filterGroup, setFilterGroup] = useState('all');
@@ -176,8 +179,14 @@ export default function ActivityLogModal({
           ) : (
             filteredLogs.map((log) => {
               const meta = getActivityActionMeta(log.action);
-              const target = resolveActivityLogTarget(log, talentsById);
+              const target = resolveActivityLogTarget(
+                log,
+                talentsById,
+                packagesByToken
+              );
               const isReviewDeletion = target.mode === 'review_deletion';
+              const isReviewPackageDeletion =
+                target.mode === 'review_package_deletion';
               const isPurged =
                 target.mode === 'purged' || target.mode === 'purged_package';
               const isDeletedLog =
@@ -189,11 +198,15 @@ export default function ActivityLogModal({
               const displayName = formatTitleCase(log.talentName || 'Talento');
               const formattedWhen = formatActivityDateTime(log);
               const badgeLabel =
-                isReviewDeletion && target.pillLabel
+                (isReviewDeletion || isReviewPackageDeletion) && target.pillLabel
                   ? target.pillLabel
                   : meta.label;
               const canClick =
                 (isReviewDeletion && Boolean(onReviewDeletedTalent)) ||
+                (isReviewPackageDeletion && Boolean(onReviewTrashedPackage)) ||
+                (target.mode === 'navigate_packages_trash' &&
+                  Boolean(onReviewTrashedPackage)) ||
+                (target.mode === 'open_package' && Boolean(onSelectPackage)) ||
                 (isPurged && Boolean(onPurgedTalentClick)) ||
                 ((target.mode === 'open_active' || target.mode === 'navigate') &&
                   Boolean(onSelectTalent));
@@ -252,7 +265,7 @@ export default function ActivityLogModal({
                     </div>
                   </div>
 
-                  {isReviewDeletion && (
+                  {(isReviewDeletion || isReviewPackageDeletion) && (
                     <span className="px-2.5 py-1 rounded-lg bg-[#141417] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5] shrink-0 mt-0.5">
                       Revisar
                     </span>
@@ -268,6 +281,12 @@ export default function ActivityLogModal({
                     onClick={() => {
                       if (isReviewDeletion) {
                         onReviewDeletedTalent(target.talent);
+                      } else if (isReviewPackageDeletion) {
+                        onReviewTrashedPackage(target.pkg);
+                      } else if (target.mode === 'navigate_packages_trash') {
+                        onReviewTrashedPackage(null);
+                      } else if (target.mode === 'open_package') {
+                        onSelectPackage(target.pkg);
                       } else if (isPurged) {
                         onPurgedTalentClick?.(target.mode);
                       } else {
@@ -276,7 +295,7 @@ export default function ActivityLogModal({
                       onClose?.();
                     }}
                     className={`w-full text-left bg-[#09090B] border rounded-xl px-4 py-3 transition-colors cursor-pointer ${
-                      isReviewDeletion
+                      isReviewDeletion || isReviewPackageDeletion
                         ? 'border-red-500/30 hover:border-red-400/60'
                         : 'border-[#27272A] hover:border-zinc-500'
                     }`}

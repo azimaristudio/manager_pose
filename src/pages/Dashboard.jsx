@@ -372,6 +372,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
   const [loadError, setLoadError] = useState('');
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [packages, setPackages] = useState([]);
+  const [allPackages, setAllPackages] = useState([]);
   const [evaluatingPkg, setEvaluatingPkg] = useState(null);
 
   const toastTimerRef = useRef(null);
@@ -391,8 +392,12 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
   useEffect(() => {
     if (!auth.currentUser) return undefined;
     const unsub = subscribePackages(
-      (items) => setPackages(items),
-      (err) => console.error('Erro ao carregar pacotes no Dashboard:', err)
+      (allItems, split) => {
+        setPackages(Array.isArray(split?.active) ? split.active : []);
+        setAllPackages(Array.isArray(allItems) ? allItems : []);
+      },
+      (err) => console.error('Erro ao carregar pacotes no Dashboard:', err),
+      { includeDeleted: true }
     );
     return () => {
       if (typeof unsub === 'function') unsub();
@@ -482,6 +487,15 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
     });
     return map;
   }, [talents]);
+
+  const allPackagesByToken = useMemo(() => {
+    const map = new Map();
+    allPackages.forEach((p) => {
+      const tok = p?.token || p?.id;
+      if (tok) map.set(String(tok), p);
+    });
+    return map;
+  }, [allPackages]);
 
   const reviewTalent = useMemo(() => {
     if (!reviewTalentId) return null;
@@ -1387,14 +1401,18 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                     const meta = getActivityActionMeta(log.action);
                     const target = resolveActivityLogTarget(
                       log,
-                      allTalentsById
+                      allTalentsById,
+                      allPackagesByToken
                     );
                     const isReviewDeletion = target.mode === 'review_deletion';
+                    const isReviewPackageDeletion =
+                      target.mode === 'review_package_deletion';
                     const isPurged =
                       target.mode === 'purged' ||
                       target.mode === 'purged_package';
                     const isDeletedLog =
                       log.action === 'deleted' ||
+                      log.action === 'talent_purged' ||
                       log.action === 'package_purged' ||
                       log.action === 'package_expired' ||
                       isReviewDeletion;
@@ -1403,11 +1421,15 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                     );
                     const formattedWhen = formatActivityDateTime(log);
                     const badgeLabel =
-                      isReviewDeletion && target.pillLabel
+                      (isReviewDeletion || isReviewPackageDeletion) &&
+                      target.pillLabel
                         ? target.pillLabel
                         : meta.label;
                     const canClick =
                       isReviewDeletion ||
+                      isReviewPackageDeletion ||
+                      target.mode === 'navigate_packages_trash' ||
+                      target.mode === 'open_package' ||
                       isPurged ||
                       target.mode === 'open_active' ||
                       target.mode === 'navigate';
@@ -1461,7 +1483,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                           </div>
                         </div>
 
-                        {isReviewDeletion && (
+                        {(isReviewDeletion || isReviewPackageDeletion) && (
                           <span className="px-2.5 py-1 rounded-lg bg-[#09090B] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5] shrink-0">
                             Revisar
                           </span>
@@ -1477,6 +1499,21 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                           onClick={() => {
                             if (isReviewDeletion) {
                               setReviewTalentId(target.talent.id);
+                            } else if (isReviewPackageDeletion) {
+                              const tok = target.pkg?.token || target.pkg?.id;
+                              navigate(
+                                tok
+                                  ? `/pacotes?view=trash&review=${encodeURIComponent(
+                                      tok
+                                    )}`
+                                  : '/pacotes?view=trash'
+                              );
+                            } else if (
+                              target.mode === 'navigate_packages_trash'
+                            ) {
+                              navigate('/pacotes?view=trash');
+                            } else if (target.mode === 'open_package') {
+                              setEvaluatingPkg(target.pkg);
                             } else if (target.mode === 'purged_package') {
                               showDashboardToast({
                                 type: 'info',
@@ -1595,6 +1632,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
         onClose={() => setIsActivityModalOpen(false)}
         logs={activityLogs}
         talentsById={allTalentsById}
+        packagesByToken={allPackagesByToken}
         onSelectTalent={(id) =>
           navigate(
             id ? `/talentos?talent=${encodeURIComponent(id)}` : '/talentos'
@@ -1604,6 +1642,17 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
           if (talent?.id) {
             setReviewTalentId(talent.id);
           }
+        }}
+        onReviewTrashedPackage={(pkg) => {
+          const tok = pkg?.token || pkg?.id;
+          navigate(
+            tok
+              ? `/pacotes?view=trash&review=${encodeURIComponent(tok)}`
+              : '/pacotes?view=trash'
+          );
+        }}
+        onSelectPackage={(pkg) => {
+          if (pkg) setEvaluatingPkg(pkg);
         }}
         onPurgedTalentClick={(mode) =>
           showDashboardToast({

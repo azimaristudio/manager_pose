@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Check,
@@ -44,11 +44,14 @@ import PackageEvaluationModal from '../components/packages/PackageEvaluationModa
 
 export default function Pacotes({ talents = [], autoOpenCreate = false }) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, isAdmin } = useAuth();
 
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState('active');
+  const [viewMode, setViewMode] = useState(() =>
+    searchParams.get('view') === 'trash' ? 'trash' : 'active'
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -253,6 +256,9 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
     setRestoringToken(token);
     try {
       await restorePackageFromTrash(pkg, user);
+      setEvaluatingPkg((curr) =>
+        curr && String(curr.token || curr.id) === String(token) ? null : curr
+      );
       showToast('Pacote restaurado com sucesso.');
     } catch (err) {
       showToast(err?.message || 'Erro ao restaurar pacote.', 'error');
@@ -273,6 +279,9 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
     setIsDeleting(true);
     try {
       await permanentlyDeletePackage(permanentDeletePkg, user);
+      setEvaluatingPkg((curr) =>
+        curr && String(curr.token || curr.id) === String(token) ? null : curr
+      );
       setPermanentDeletePkg(null);
       setDeleteConfirmInput('');
       showToast('Pacote excluído definitivamente.');
@@ -285,6 +294,31 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
       setIsDeleting(false);
     }
   };
+
+  useEffect(() => {
+    const viewParam = searchParams.get('view');
+    const reviewParam = searchParams.get('review');
+    if (viewParam === 'trash') {
+      setViewMode('trash');
+    }
+    if (!reviewParam || loading) return;
+
+    const match = packages.find(
+      (p) => String(p.token || p.id) === String(reviewParam)
+    );
+    if (match) {
+      if (match.isDeleted === true) {
+        setViewMode('trash');
+      }
+      setEvaluatingPkg(match);
+    } else {
+      showToast('Este pacote já foi excluído definitivamente do sistema.');
+    }
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('review');
+    setSearchParams(nextParams, { replace: true });
+  }, [searchParams, setSearchParams, loading, packages]);
 
   const toggleSelectToken = (token) => {
     const clean = String(token || '');
@@ -763,27 +797,59 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                       </span>
                     </div>
 
-                    <p className="text-[11px] text-[#71717A]">
-                      Movido para a lixeira por {pkg.deletedBy || 'Booker'} em{' '}
-                      {formatPackageDateTime(pkg.deletedAt)}
-                    </p>
+                    {/* Deletion Review Banner */}
+                    <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 space-y-1.5">
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0 mt-0.5" />
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-[11px] font-medium text-red-400 leading-snug">
+                            Exclusão solicitada por {pkg.deletedBy || 'Booker'}{' '}
+                            em {formatPackageDateTime(pkg.deletedAt)}
+                          </p>
+                          <p className="text-[11px] text-[#A1A1AA]">
+                            Remoção definitiva automática:{' '}
+                            <span className="font-medium text-[#F4F4F5]">
+                              {remainingLabel.toLowerCase()}
+                            </span>
+                            .
+                          </p>
+                          {!isAdmin && (
+                            <p className="text-[10px] text-[#A1A1AA] leading-relaxed">
+                              Apenas administradores podem confirmar a exclusão
+                              definitiva imediata.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Trash Actions */}
                   <div className="pt-3 border-t border-[#27272A] flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      disabled={restoringToken === token}
-                      onClick={() => handleRestorePackage(pkg)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-emerald-500/50 hover:text-emerald-400 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {restoringToken === token ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      )}
-                      <span>Restaurar</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEvaluatingPkg(pkg)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                        <span>Revisar</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={restoringToken === token}
+                        onClick={() => handleRestorePackage(pkg)}
+                        className="theme-dark-preserve inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {restoringToken === token ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        )}
+                        <span>Restaurar</span>
+                      </button>
+                    </div>
 
                     {isAdmin ? (
                       <button
@@ -792,16 +858,22 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                           setDeleteConfirmInput('');
                           setPermanentDeletePkg(pkg);
                         }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/35 hover:bg-red-500/20 text-xs font-semibold text-red-400 transition-colors cursor-pointer"
+                        className="theme-dark-preserve inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>Excluir definitivamente</span>
+                        <span>Confirmar exclusão</span>
                       </button>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-[#71717A]">
-                        <Lock className="w-3 h-3 shrink-0" />
-                        <span>Apenas administradores podem excluir definitivamente</span>
-                      </span>
+                      <button
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        title="Apenas administradores podem confirmar a exclusão definitiva imediata."
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] text-xs font-medium text-[#71717A] opacity-60 cursor-not-allowed"
+                      >
+                        <Lock className="w-3.5 h-3.5 shrink-0" />
+                        <span>Confirmar exclusão</span>
+                      </button>
                     )}
                   </div>
                 </div>
@@ -1135,6 +1207,15 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
         onOpenTalent={(talentId) => {
           setEvaluatingPkg(null);
           navigate(`/talentos?talent=${encodeURIComponent(talentId)}`);
+        }}
+        isRestoring={
+          Boolean(evaluatingPkg) &&
+          restoringToken === (evaluatingPkg.token || evaluatingPkg.id)
+        }
+        onRestorePackage={handleRestorePackage}
+        onConfirmPermanentDelete={(pkg) => {
+          setDeleteConfirmInput('');
+          setPermanentDeletePkg(pkg);
         }}
       />
 

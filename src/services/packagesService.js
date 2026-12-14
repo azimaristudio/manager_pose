@@ -756,6 +756,8 @@ export async function movePackageToTrash(pkg, user = null) {
       talentCode: pkg?.type || '',
       talentPhoto: pkg?.talents?.[0]?.coverPhoto || null,
       details: `Moveu o pacote "${title}" (${clientName}) para a lixeira (15 dias)`,
+      actorOverride: deletedBy,
+      packageToken: cleanToken,
     });
   } catch {
     // Audit log failure must never block moving package to trash
@@ -789,6 +791,7 @@ export async function restorePackageFromTrash(pkg, user = null) {
       talentPhoto: pkg?.talents?.[0]?.coverPhoto || null,
       details: `Restaurou o pacote "${title}" (${clientName}) da lixeira`,
       actorOverride,
+      packageToken: cleanToken,
     });
   } catch {
     // Audit log failure must never block restoring package from trash
@@ -824,6 +827,8 @@ export async function permanentlyDeletePackage(pkg, user = null) {
       talentCode: pkg?.type || '',
       talentPhoto: null,
       details: `${actorName} realizou a exclusão definitiva do pacote "${title}" (${clientName})`,
+      actorOverride: actorName,
+      packageToken: cleanToken,
     });
   } catch {
     // Audit log failure must never block permanent deletion
@@ -861,6 +866,7 @@ export async function purgeExpiredPackages(
             talentCode: pkg?.type || '',
             talentPhoto: null,
             details: `Pacote "${title}" (${clientName}) expirou após 15 dias na lixeira e foi excluído definitivamente`,
+            packageToken: token,
           });
         } catch {
           // Audit log failure must never block expired purge

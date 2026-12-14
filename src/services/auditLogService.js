@@ -494,10 +494,12 @@ export async function logActivity({
   details = '',
   actorOverride = null,
   scheduledDeleteAt = null,
+  packageToken = '',
 } = {}) {
   try {
     const hasOverride =
       typeof actorOverride === 'string' && actorOverride.trim().length > 0;
+    const cleanPackageToken = String(packageToken || '').trim();
     const payload = {
       action: String(action || 'updated').trim() || 'updated',
       talentId: String(talentId || '').trim(),
@@ -513,6 +515,7 @@ export async function logActivity({
       actorEmail: hasOverride ? null : auth.currentUser?.email || null,
       actorUid: hasOverride ? null : auth.currentUser?.uid || null,
       ...(scheduledDeleteAt ? { scheduledDeleteAt } : {}),
+      ...(cleanPackageToken ? { packageToken: cleanPackageToken } : {}),
       createdAt: serverTimestamp(),
       createdAtIso: new Date().toISOString(),
     };
@@ -539,6 +542,7 @@ function normalizeActivityDoc(snap) {
     actorEmail: data.actorEmail || null,
     actorUid: data.actorUid || null,
     scheduledDeleteAt: data.scheduledDeleteAt || null,
+    packageToken: data.packageToken || '',
     createdAt: data.createdAt || null,
     createdAtIso: data.createdAtIso || '',
   };
@@ -608,7 +612,11 @@ export function subscribeToTalentActivityLogs(
   );
 }
 
-export function resolveActivityLogTarget(log, talentsById) {
+export function resolveActivityLogTarget(
+  log,
+  talentsById,
+  packagesByToken = null
+) {
   const talentId = log?.talentId ? String(log.talentId) : '';
   const liveTalent =
     talentId && talentsById instanceof Map ? talentsById.get(talentId) : null;
@@ -622,6 +630,48 @@ export function resolveActivityLogTarget(log, talentsById) {
       mode: 'purged_package',
       talent: null,
       pillLabel: 'Exclusão definitiva',
+    };
+  }
+
+  if (log?.action === 'package_trashed') {
+    const pkgToken = log?.packageToken ? String(log.packageToken).trim() : '';
+    const livePkg =
+      pkgToken && packagesByToken instanceof Map
+        ? packagesByToken.get(pkgToken)
+        : null;
+    if (livePkg?.isDeleted === true) {
+      return {
+        mode: 'review_package_deletion',
+        pkg: livePkg,
+        talent: null,
+        pillLabel: 'Lixeira (15d)',
+      };
+    }
+    if (livePkg && livePkg.isDeleted !== true) {
+      return {
+        mode: 'open_package',
+        pkg: livePkg,
+        talent: null,
+        pillLabel: null,
+      };
+    }
+    if (
+      packagesByToken instanceof Map &&
+      packagesByToken.size > 0 &&
+      pkgToken &&
+      !livePkg
+    ) {
+      return {
+        mode: 'purged_package',
+        talent: null,
+        pillLabel: 'Exclusão definitiva',
+      };
+    }
+    return {
+      mode: 'navigate_packages_trash',
+      pkg: null,
+      talent: null,
+      pillLabel: null,
     };
   }
 
