@@ -5,6 +5,7 @@ import {
   PERSONAL_PHONE_CONFLICT_MESSAGE,
   validatePhoneField,
   formatRgMask,
+  validateRgField,
   formatCpfCnpjMask,
   isEmergencyContactComplete,
   stripEmojis,
@@ -12,6 +13,8 @@ import {
   deepStripEmojis,
   sanitizeSocialHandle,
   formatPixKeyByType,
+  getPixKeyInputProps,
+  validatePixKeyField,
   hasInviteNameMismatch,
 } from '../src/utils/fichaValidation.js';
 import {
@@ -140,12 +143,46 @@ assert.deepEqual(deepStripEmojis(nestedWithEmojis), {
   list: ['153.568.644-85 ', 'Conceição '],
 });
 
-// PIX formatting by key type
+// RG formatting & validation (never CPF 000.000.000-00)
+assert.equal(formatRgMask('1234567'), '12.345.67');
+assert.equal(formatRgMask('12345678'), '12.345.678');
+assert.equal(formatRgMask('123456789'), '12.345.678-9');
+assert.equal(formatRgMask('12345678x'), '12.345.678-X');
+assert.equal(formatRgMask('12345678901'), '12.345.678-90');
+assert.equal(formatRgMask('mg12345678'), 'MG-12.345.678');
+assert.equal(formatRgMask('12.345.678-x 😀'), '12.345.678-X');
+assert.equal(validateRgField('12.345.67', { required: true }), '');
+assert.equal(validateRgField('12.345.678-X', { required: true }), '');
+assert.equal(validateRgField('MG-12.345.678', { required: true }), '');
+assert.notEqual(validateRgField('1234', { required: true }), '');
+
+// PIX formatting, input props & validation by key type
 assert.equal(formatPixKeyByType('153.568.644-85 😀', 'CPF / CNPJ'), '153.568.644-85');
 assert.equal(formatPixKeyByType('12345678000199🙂', 'CPF / CNPJ'), '12.345.678/0001-99');
-assert.equal(formatPixKeyByType('81998646982😀', 'Telefone'), '(81) 99864-6982');
-assert.equal(formatPixKeyByType('teste@evora.com 😀 ', 'E-mail'), 'teste@evora.com');
+assert.equal(formatPixKeyByType('81998646982😀', 'Celular'), '(81) 9 9864-6982');
+assert.equal(formatPixKeyByType('+55 (81) 9 9864-6982', 'Celular'), '(81) 9 9864-6982');
+assert.equal(formatPixKeyByType('81998646982😀', 'Telefone'), '(81) 9 9864-6982');
+assert.equal(formatPixKeyByType('Teste@Evora.com 😀 ', 'E-mail'), 'teste@evora.com');
 assert.equal(formatPixKeyByType('abc-123!@#😀', 'Chave Aleatória'), 'abc-123');
+
+assert.equal(getPixKeyInputProps('CPF / CNPJ').inputMode, 'numeric');
+assert.equal(getPixKeyInputProps('Celular').placeholder, '(99) 9 9999-9999');
+assert.equal(getPixKeyInputProps('E-mail').inputMode, 'email');
+assert.equal(getPixKeyInputProps('E-mail').placeholder, 'exemplo@email.com');
+assert.equal(getPixKeyInputProps('Chave Aleatória').placeholder, 'Cole sua chave aleatória PIX');
+
+assert.equal(validatePixKeyField('153.568.644-85', 'CPF / CNPJ', { required: true }), '');
+assert.equal(validatePixKeyField('12.345.678/0001-99', 'CPF / CNPJ', { required: true }), '');
+assert.notEqual(validatePixKeyField('12345', 'CPF / CNPJ', { required: true }), '');
+assert.equal(validatePixKeyField('(81) 9 9864-6982', 'Celular', { required: true }), '');
+assert.notEqual(validatePixKeyField('(81) 9864-698', 'Celular', { required: true }), '');
+assert.equal(validatePixKeyField('teste@evora.com', 'E-mail', { required: true }), '');
+assert.notEqual(validatePixKeyField('teste@evora', 'E-mail', { required: true }), '');
+assert.equal(
+  validatePixKeyField('123e4567-e89b-12d3-a456-426614174000', 'Chave Aleatória', { required: true }),
+  ''
+);
+assert.notEqual(validatePixKeyField('curta-123', 'Chave Aleatória', { required: true }), '');
 
 // Social handle sanitization
 assert.equal(sanitizeSocialHandle('@modelo.evora_1 😀'), 'modelo.evora_1');

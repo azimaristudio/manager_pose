@@ -148,30 +148,50 @@ export function maskSensitiveValue(val = '') {
 }
 
 export function formatRgMask(raw = '') {
-  const digits = String(raw || '').replace(/\D/g, '').slice(0, 11);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 5) {
-    return `${digits.slice(0, 2)}.${digits.slice(2)}`;
+  const clean = stripEmojis(raw)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 10);
+  if (!clean) return '';
+
+  // State-prefixed RG (e.g. MG12345678 -> MG-12.345.678)
+  if (/^[A-Z]{2}\d/.test(clean)) {
+    const uf = clean.slice(0, 2);
+    const rest = clean.slice(2, 10);
+    if (rest.length <= 2) return `${uf}-${rest}`;
+    if (rest.length <= 5) return `${uf}-${rest.slice(0, 2)}.${rest.slice(2)}`;
+    return `${uf}-${rest.slice(0, 2)}.${rest.slice(2, 5)}.${rest.slice(5)}`;
   }
-  if (digits.length <= 8) {
-    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5)}`;
+
+  // Standard Brazilian RG (digits + optional trailing X, never 11-digit CPF format)
+  if (/^\d+X?$/.test(clean)) {
+    if (clean.length <= 2) return clean;
+    if (clean.length <= 5) return `${clean.slice(0, 2)}.${clean.slice(2)}`;
+    if (clean.length <= 8) {
+      return `${clean.slice(0, 2)}.${clean.slice(2, 5)}.${clean.slice(5)}`;
+    }
+    if (clean.length === 9) {
+      return `${clean.slice(0, 2)}.${clean.slice(2, 5)}.${clean.slice(5, 8)}-${clean.slice(8)}`;
+    }
+    return `${clean.slice(0, 2)}.${clean.slice(2, 5)}.${clean.slice(5, 8)}-${clean.slice(8, 10)}`;
   }
-  if (digits.length === 9) {
-    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}-${digits.slice(8)}`;
-  }
-  if (digits.length === 10) {
-    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
-  }
-  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9, 11)}`;
+
+  return clean;
 }
 
 export function validateRgField(value, { required = false } = {}) {
-  const digits = String(value || '').replace(/\D/g, '');
-  if (!digits) {
+  const clean = stripEmojis(value)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  if (!clean) {
     return required ? 'Campo obrigatório.' : '';
   }
-  if (digits.length < 7) {
-    return 'Informe um RG válido (mínimo 7 dígitos).';
+  const digitCount = (clean.match(/\d/g) || []).length;
+  if (clean.length < 5 || digitCount < 5) {
+    return 'Informe um RG válido (mínimo 5 dígitos).';
+  }
+  if (clean.length > 10) {
+    return 'Informe um RG válido (máximo 10 caracteres).';
   }
   return '';
 }
@@ -289,21 +309,25 @@ export function formatPixKeyByType(raw = '', keyType = 'CPF / CNPJ') {
   }
 
   if (
-    normalizedType.includes('telefone') ||
-    normalizedType.includes('celular')
+    normalizedType.includes('celular') ||
+    normalizedType.includes('telefone')
   ) {
-    const digits = clean.replace(/\D/g, '').slice(0, 11);
+    let digits = clean.replace(/\D/g, '');
+    if (digits.length > 11 && digits.startsWith('55')) {
+      digits = digits.slice(2);
+    }
+    digits = digits.slice(0, 11);
     if (!digits) return '';
     if (digits.length <= 2) return `(${digits}`;
-    if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
-    if (digits.length <= 10) {
-      return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+    if (digits.length === 3) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+    if (digits.length <= 7) {
+      return `(${digits.slice(0, 2)}) ${digits.slice(2, 3)} ${digits.slice(3)}`;
     }
-    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 3)} ${digits.slice(3, 7)}-${digits.slice(7, 11)}`;
   }
 
   if (normalizedType.includes('e-mail') || normalizedType.includes('email')) {
-    return clean.replace(/\s+/g, '');
+    return clean.replace(/\s+/g, '').toLowerCase();
   }
 
   if (normalizedType.includes('aleatória') || normalizedType.includes('aleatoria')) {
@@ -325,13 +349,13 @@ export function getPixKeyInputProps(keyType = 'CPF / CNPJ') {
   }
 
   if (
-    normalizedType.includes('telefone') ||
-    normalizedType.includes('celular')
+    normalizedType.includes('celular') ||
+    normalizedType.includes('telefone')
   ) {
     return {
       inputMode: 'numeric',
-      maxLength: 15,
-      placeholder: '(11) 99999-9999',
+      maxLength: 20,
+      placeholder: '(99) 9 9999-9999',
     };
   }
 
@@ -339,15 +363,67 @@ export function getPixKeyInputProps(keyType = 'CPF / CNPJ') {
     return {
       inputMode: 'email',
       maxLength: 120,
-      placeholder: 'nome@dominio.com',
+      placeholder: 'exemplo@email.com',
     };
   }
 
   return {
     inputMode: 'text',
     maxLength: 36,
-    placeholder: 'Chave aleatória (letras, números e hífens)',
+    placeholder: 'Cole sua chave aleatória PIX',
   };
+}
+
+export function validatePixKeyField(
+  value,
+  keyType = 'CPF / CNPJ',
+  { required = false } = {}
+) {
+  const trimmed = stripEmojis(value).trim();
+  if (!trimmed) {
+    return required ? 'Informe sua chave PIX.' : '';
+  }
+
+  const normalizedType = String(keyType || '').trim().toLowerCase();
+
+  if (normalizedType.includes('cpf') || normalizedType.includes('cnpj')) {
+    const digits = trimmed.replace(/\D/g, '');
+    if (digits.length !== 11 && digits.length !== 14) {
+      return 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.';
+    }
+    return '';
+  }
+
+  if (
+    normalizedType.includes('celular') ||
+    normalizedType.includes('telefone')
+  ) {
+    let digits = trimmed.replace(/\D/g, '');
+    if (digits.length > 11 && digits.startsWith('55')) {
+      digits = digits.slice(2);
+    }
+    if (digits.length !== 11) {
+      return 'Informe um celular válido com DDD (11 dígitos).';
+    }
+    return '';
+  }
+
+  if (normalizedType.includes('e-mail') || normalizedType.includes('email')) {
+    if (!EMAIL_REGEX.test(trimmed)) {
+      return 'Digite um e-mail válido para a chave PIX (ex.: exemplo@email.com).';
+    }
+    return '';
+  }
+
+  if (normalizedType.includes('aleatória') || normalizedType.includes('aleatoria')) {
+    const cleanEvp = trimmed.replace(/[^a-zA-Z0-9-]/g, '');
+    if (cleanEvp !== trimmed || cleanEvp.length < 32 || cleanEvp.length > 36) {
+      return 'Informe uma chave aleatória PIX válida (32 a 36 caracteres).';
+    }
+    return '';
+  }
+
+  return '';
 }
 
 const INVITE_NAME_CONNECTORS = new Set(['de', 'da', 'do', 'dos', 'das', 'e']);

@@ -57,6 +57,7 @@ import {
   validateEmailField,
   validateNameField,
   validatePhoneField,
+  validatePixKeyField,
   validateRgField,
 } from '../utils/fichaValidation';
 import {
@@ -133,8 +134,8 @@ const MANNEQUIN_NUMBER_OPTIONS = [
 
 const PIX_KEY_TYPE_OPTIONS = [
   'CPF / CNPJ',
+  'Celular',
   'E-mail',
-  'Telefone',
   'Chave Aleatória',
 ];
 
@@ -832,15 +833,23 @@ export default function FichaOnline() {
   };
 
   const updatePaymentField = (field, value) => {
-    setPaymentInfo((prev) => {
-      if (field === 'keyType') {
-        const nextType = stripEmojis(value);
-        return {
-          ...prev,
-          keyType: nextType,
-          pixKey: formatPixKeyByType(prev.pixKey, nextType),
-        };
+    if (field === 'keyType') {
+      const nextType = stripEmojis(value);
+      if (nextType !== paymentInfo.keyType) {
+        setTouchedFields((prevTouched) => ({
+          ...prevTouched,
+          pixKey: false,
+        }));
       }
+      setPaymentInfo((prev) => ({
+        ...prev,
+        keyType: nextType,
+        pixKey: nextType !== prev.keyType ? '' : prev.pixKey,
+      }));
+      return;
+    }
+
+    setPaymentInfo((prev) => {
       if (field === 'pixKey') {
         return {
           ...prev,
@@ -1166,9 +1175,12 @@ export default function FichaOnline() {
     if (!String(paymentInfo.keyType || '').trim()) {
       errs.keyType = 'Selecione o tipo de chave PIX.';
     }
-    if (!String(paymentInfo.pixKey || '').trim()) {
-      errs.pixKey = 'Informe sua chave PIX.';
-    }
+    const pixKeyErr = validatePixKeyField(
+      paymentInfo.pixKey,
+      paymentInfo.keyType,
+      { required: true }
+    );
+    if (pixKeyErr) errs.pixKey = pixKeyErr;
     const pixHolderErr = validateNameField(paymentInfo.pixHolderName, {
       required: true,
     });
@@ -4069,8 +4081,9 @@ export default function FichaOnline() {
                   </label>
                   <input
                     type="text"
-                    inputMode="numeric"
-                    maxLength={14}
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    maxLength={13}
                     required
                     data-field-invalid={Boolean(getFieldError('rg'))}
                     value={rg}
