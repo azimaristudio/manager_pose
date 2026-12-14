@@ -28,6 +28,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { PendingActionsContext } from './context/PendingActionsContext';
 import { MediaTrashContext } from './context/MediaTrashContext';
 import MediaTrashModal from './components/MediaTrashModal';
+import ErrorBoundary from './components/ErrorBoundary';
 import { auth } from './firebase';
 import {
   purgeExpiredDeletedTalents,
@@ -462,6 +463,7 @@ function AppRoutes() {
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
                 <AddTalent
+                  talents={activeTalents}
                   onBackToList={() => navigate('/talentos')}
                   onTalentCreated={handleTalentCreated}
                 />
@@ -788,7 +790,9 @@ export default function App() {
     <ThemeProvider>
       <BrowserRouter>
         <AuthProvider>
-          <AppRoutes />
+          <ErrorBoundary>
+            <AppRoutes />
+          </ErrorBoundary>
         </AuthProvider>
       </BrowserRouter>
     </ThemeProvider>

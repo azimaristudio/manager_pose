@@ -988,19 +988,23 @@ export default function AddTalent({
           existingTalent.status !== updatedTalent.status &&
           changeDetails.startsWith('Status alterado:');
 
-        await logActivity({
-          action: onlyStatusChanged ? 'status_changed' : 'updated',
-          talentId: updatedTalent.id,
-          talentName:
-            updatedTalent.stageName ||
-            updatedTalent.fullName ||
-            stageName ||
-            fullName,
-          talentCode: updatedTalent.code || existingTalent?.code || '',
-          talentPhoto:
-            updatedTalent.photoUrl || existingTalent?.photoUrl || null,
-          details: changeDetails,
-        });
+        try {
+          await logActivity({
+            action: onlyStatusChanged ? 'status_changed' : 'updated',
+            talentId: updatedTalent.id,
+            talentName:
+              updatedTalent.stageName ||
+              updatedTalent.fullName ||
+              stageName ||
+              fullName,
+            talentCode: updatedTalent.code || existingTalent?.code || '',
+            talentPhoto:
+              updatedTalent.photoUrl || existingTalent?.photoUrl || null,
+            details: changeDetails,
+          });
+        } catch {
+          // Audit log failure must never block talent update
+        }
 
         onTalentUpdated?.(updatedTalent);
 
@@ -1023,18 +1027,22 @@ export default function AddTalent({
           mediaItems,
         });
 
-        await logActivity({
-          action: 'created',
-          talentId: savedTalent.id,
-          talentName:
-            savedTalent.stageName ||
-            savedTalent.fullName ||
-            stageName ||
-            fullName,
-          talentCode: savedTalent.code || '',
-          talentPhoto: savedTalent.photoUrl || null,
-          details: 'Cadastrou novo talento',
-        });
+        try {
+          await logActivity({
+            action: 'created',
+            talentId: savedTalent.id,
+            talentName:
+              savedTalent.stageName ||
+              savedTalent.fullName ||
+              stageName ||
+              fullName,
+            talentCode: savedTalent.code || '',
+            talentPhoto: savedTalent.photoUrl || null,
+            details: 'Cadastrou novo talento',
+          });
+        } catch {
+          // Audit log failure must never block talent creation
+        }
 
         clearDraft();
 
@@ -1423,8 +1431,14 @@ export default function AddTalent({
       <CompoMakeModal
         isOpen={isCompoMakeModalOpen}
         onClose={() => setIsCompoMakeModalOpen(false)}
-        initialTalent={editingTalent || null}
-        customTalents={editingTalent ? [editingTalent] : []}
+        initialTalent={existingTalent || null}
+        customTalents={
+          existingTalent
+            ? [existingTalent]
+            : Array.isArray(talents)
+            ? talents
+            : []
+        }
         initialTalentName={
           formData.personal.stageName || formData.personal.fullName
         }
