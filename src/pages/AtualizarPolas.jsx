@@ -33,10 +33,10 @@ import {
 } from '../utils/fichaValidation';
 
 const INPUT_CLASS =
-  'w-full px-3 py-2.5 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors';
+  'w-full px-3 py-2.5 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors';
 
 const SELECT_CLASS =
-  'w-full h-10 px-3 pr-8 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-sm text-[#F4F4F5] appearance-none outline-none cursor-pointer transition-colors';
+  'w-full h-10 px-3 pr-8 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] appearance-none outline-none cursor-pointer transition-colors';
 
 const INITIAL_MEASUREMENTS = {
   weight: '',
@@ -168,10 +168,10 @@ export default function AtualizarPolas() {
     (restored) => {
       if (!restored || typeof restored !== 'object') return;
       if (!hasPersonalizedTarget && restored.talentName !== undefined) {
-        setTalentName(restored.talentName);
+        setTalentName(stripEmojis(restored.talentName));
       }
       if (restored.instagram !== undefined) {
-        setInstagram(restored.instagram);
+        setInstagram(sanitizeSocialHandle(restored.instagram));
       }
       if (restored.measurements && typeof restored.measurements === 'object') {
         setMeasurements({
@@ -180,7 +180,7 @@ export default function AtualizarPolas() {
         });
       }
       if (restored.notes !== undefined) {
-        setNotes(restored.notes);
+        setNotes(stripEmojis(restored.notes));
       }
       if (restored.polaSlotUrls && typeof restored.polaSlotUrls === 'object') {
         setPolaSlots((prev) => {

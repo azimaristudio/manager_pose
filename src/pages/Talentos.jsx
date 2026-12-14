@@ -20,6 +20,7 @@ import {
   Trash2,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   Link2,
   Upload,
   Camera,
@@ -53,6 +54,7 @@ import {
   updateTalentStatus,
 } from '../services/talentsService';
 import { logActivity } from '../services/auditLogService';
+import { stripEmojis } from '../utils/fichaValidation';
 import { useAuth } from '../context/AuthContext';
 import { usePendingActions } from '../context/PendingActionsContext';
 import { useMediaTrash } from '../context/MediaTrashContext';
@@ -610,7 +612,10 @@ export default function Talentos({
     if (chosen.length === 0) {
       setToastMessage({
         type: 'warning',
-        title: 'Selecione pelo menos um talento para a criação do pacote.',
+        title:
+          targetMode === 'add'
+            ? 'Selecione pelo menos um talento para incluir em um pacote.'
+            : 'Selecione pelo menos um talento para a criação do pacote.',
       });
       return;
     }
@@ -870,9 +875,11 @@ export default function Talentos({
     <div className="min-h-screen bg-[#09090B] text-[#F4F4F5] overflow-x-clip">
       {toastMessage && (
         <div
-          className={`fixed top-20 right-6 z-50 max-w-md px-4 py-3.5 rounded-xl shadow-2xl border border-l-4 ${
+          className={`fixed top-20 left-4 sm:left-auto right-4 sm:right-6 z-50 max-w-[calc(100vw-2rem)] sm:max-w-md px-4 py-3.5 rounded-xl shadow-2xl border border-l-4 ${
             toastMessage.type === 'error'
-              ? 'bg-[#1A0D0E] border-red-500/40 border-l-red-500 text-red-100'
+              ? 'bg-[#1A0D0E] border-red-500/40 border-l-red-500 text-red-100 theme-dark-preserve'
+              : toastMessage.type === 'warning'
+              ? 'bg-[#141417] border-amber-500/40 border-l-amber-400 text-[#F4F4F5]'
               : toastMessage.type === 'info'
               ? 'bg-[#141417] border-[#27272A] border-l-[#FAFAFA] text-[#F4F4F5]'
               : 'bg-[#141417] border-[#27272A] border-l-[#10B981] text-[#F4F4F5]'
@@ -880,6 +887,8 @@ export default function Talentos({
         >
           {toastMessage.type === 'error' ? (
             <AlertCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+          ) : toastMessage.type === 'warning' ? (
+            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
           ) : toastMessage.type === 'info' ? (
             <AlertCircle className="w-5 h-5 text-[#FAFAFA] shrink-0 mt-0.5" />
           ) : (
@@ -1169,7 +1178,7 @@ export default function Talentos({
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => setSearchQuery(stripEmojis(e.target.value))}
               placeholder="Buscar talento por nome, apelido, código ou palavra-chave..."
               className="w-full min-w-0 px-3 py-2.5 text-base sm:text-sm text-[#F4F4F5] placeholder:text-[#A1A1AA] bg-transparent outline-none"
             />
@@ -1472,7 +1481,7 @@ export default function Talentos({
               id="talentos-sort"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="min-w-0 max-w-full bg-[#141417] border border-[#27272A] rounded-lg px-3 py-1.5 text-xs text-[#F4F4F5] focus:border-[#FAFAFA]/45 outline-none cursor-pointer"
+              className="min-w-0 max-w-full bg-[#141417] border border-[#27272A] rounded-lg px-3 py-1.5 text-base sm:text-xs text-[#F4F4F5] focus:border-[#FAFAFA]/45 outline-none cursor-pointer"
             >
               <option value="pending_first">Pendências primeiro</option>
               <option value="updated_desc">Última atualização</option>
@@ -1647,7 +1656,7 @@ export default function Talentos({
                 {filteredTalents.length === 1 ? 'talento' : 'talentos'}
               </p>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
                 <button
                   type="button"
                   disabled={safePage <= 1}

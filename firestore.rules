@@ -1,26 +1,22 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAdmin() {
-      return request.auth != null && (
-        request.auth.token.admin == true ||
-        (
-          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in [
-            'admin', 'Admin', 'ADMIN',
-            'administrador', 'Administrador', 'ADMINISTRADOR',
-            'owner', 'Owner', 'OWNER'
-          ]
-        )
-      );
+    function isAdminRoleValue(roleVal) {
+      return roleVal is string &&
+        roleVal.trim().lower() in ['admin', 'administrador', 'owner'];
     }
 
-    function isAdminRoleValue(roleVal) {
-      return roleVal in [
-        'admin', 'Admin', 'ADMIN',
-        'administrador', 'Administrador', 'ADMINISTRADOR',
-        'owner', 'Owner', 'OWNER'
-      ];
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.token.get('admin', false) == true ||
+        isAdminRoleValue(request.auth.token.get('role', '')) ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          isAdminRoleValue(
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '')
+          )
+        )
+      );
     }
 
     match /users/{userId} {
@@ -28,15 +24,12 @@ service cloud.firestore {
       allow create: if isAdmin() || (
         request.auth != null &&
         request.auth.uid == userId &&
-        !isAdminRoleValue(request.resource.data.role)
+        !isAdminRoleValue(request.resource.data.get('role', ''))
       );
       allow update: if isAdmin() || (
         request.auth != null &&
         request.auth.uid == userId &&
-        (
-          request.resource.data.role == resource.data.role ||
-          !isAdminRoleValue(request.resource.data.role)
-        )
+        request.resource.data.get('role', '') == resource.data.get('role', '')
       );
       allow delete: if isAdmin();
     }
@@ -98,7 +91,7 @@ service cloud.firestore {
       allow list, create: if request.auth != null;
       allow update: if request.auth != null
         || (
-          resource.data.isDeleted != true
+          resource.data.get('isDeleted', false) != true
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status',
             'needsBookerReview',

@@ -2,20 +2,24 @@ import React from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
-export default function ThemeToggle({ className = '' }) {
+export default function ThemeToggle({ className = '', locale = 'pt-BR' }) {
   const { isDark, toggleTheme } = useTheme();
+  const label =
+    locale === 'en'
+      ? isDark
+        ? 'Switch to light mode'
+        : 'Switch to dark mode'
+      : isDark
+      ? 'Alternar para modo claro'
+      : 'Alternar para modo escuro';
 
   return (
     <button
       type="button"
       role="switch"
       aria-checked={isDark}
-      aria-label={
-        isDark ? 'Alternar para modo claro' : 'Alternar para modo escuro'
-      }
-      title={
-        isDark ? 'Alternar para modo claro' : 'Alternar para modo escuro'
-      }
+      aria-label={label}
+      title={label}
       data-theme-control="true"
       onClick={toggleTheme}
       className={`w-14 h-7 rounded-full p-1 transition-colors duration-300 relative flex items-center cursor-pointer shrink-0 ${

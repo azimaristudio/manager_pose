@@ -633,7 +633,17 @@ export function resolveActivityLogTarget(
     };
   }
 
-  if (log?.action === 'package_trashed') {
+  const PACKAGE_TOKEN_ACTIONS = new Set([
+    'package_trashed',
+    'package_restored',
+    'package_created',
+    'package_updated',
+    'package_reviewed',
+    'package_closed',
+    'package_reopened',
+  ]);
+
+  if (PACKAGE_TOKEN_ACTIONS.has(log?.action)) {
     const pkgToken = log?.packageToken ? String(log.packageToken).trim() : '';
     const livePkg =
       pkgToken && packagesByToken instanceof Map
@@ -667,15 +677,18 @@ export function resolveActivityLogTarget(
         pillLabel: 'Exclusão definitiva',
       };
     }
-    return {
-      mode: 'navigate_packages_trash',
-      pkg: null,
-      talent: null,
-      pillLabel: null,
-    };
+    if (log?.action === 'package_trashed') {
+      return {
+        mode: 'navigate_packages_trash',
+        pkg: null,
+        talent: null,
+        pillLabel: null,
+      };
+    }
+    return { mode: 'none', pkg: null, talent: null, pillLabel: null };
   }
 
-  if (log?.action === 'deleted') {
+  if (log?.action === 'deleted' || log?.action === 'talent_deleted') {
     if (liveTalent?.isDeleted === true) {
       const scheduledMs = liveTalent.scheduledDeleteAt
         ? new Date(liveTalent.scheduledDeleteAt).getTime()

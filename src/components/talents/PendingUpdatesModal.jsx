@@ -133,7 +133,7 @@ export default function PendingUpdatesModal({
       >
         {/* Header */}
         <div className="px-6 py-5 border-b border-[#27272A] flex items-start justify-between gap-4">
-          <div className="border-l-2 border-white pl-3.5">
+          <div className="border-l-2 border-[#FAFAFA] pl-3.5">
             <div className="flex items-center gap-2.5">
               <h2
                 id="pending-updates-title"
@@ -267,7 +267,7 @@ export default function PendingUpdatesModal({
                               }))
                             }
                             aria-label="Selecionar talento para aplicar"
-                            className="w-full h-9 px-3 pr-8 bg-[#141417] border border-[#27272A] focus:border-zinc-500 rounded-lg text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
+                            className="w-full h-9 px-3 pr-8 bg-[#141417] border border-[#27272A] focus:border-zinc-500 rounded-lg text-base sm:text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
                           >
                             <option value="">Selecionar talento...</option>
                             {sortedTalents.map((t) => (
@@ -341,7 +341,7 @@ export default function PendingUpdatesModal({
                                 className="w-full h-full object-cover object-top"
                                 loading="lazy"
                               />
-                              <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-medium text-white">
+                              <span className="photo-overlay-badge absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-medium text-white">
                                 {thumb.label}
                               </span>
                             </a>

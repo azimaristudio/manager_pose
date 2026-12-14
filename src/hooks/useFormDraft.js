@@ -96,15 +96,38 @@ export function useFormDraft(
   setFormData,
   options = {}
 ) {
-  const { enabled = true, debounceMs = 400 } = options;
+  const {
+    enabled = true,
+    debounceMs = 400,
+    excludeKeys = [],
+    transformRestored = null,
+  } = options;
+
+  const excludeKeysSetRef = useRef(new Set(Array.isArray(excludeKeys) ? excludeKeys : []));
+  excludeKeysSetRef.current = new Set(Array.isArray(excludeKeys) ? excludeKeys : []);
+
+  const stripExcludedKeys = useCallback((obj) => {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
+    const excluded = excludeKeysSetRef.current;
+    if (!excluded || excluded.size === 0) return obj;
+    const next = {};
+    Object.keys(obj).forEach((key) => {
+      if (!excluded.has(key)) {
+        next[key] = obj[key];
+      }
+    });
+    return next;
+  }, []);
 
   const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState(null);
 
   const setFormDataRef = useRef(setFormData);
   const latestFormDataRef = useRef(formData);
+  const transformRestoredRef = useRef(transformRestored);
   setFormDataRef.current = setFormData;
   latestFormDataRef.current = formData;
+  transformRestoredRef.current = transformRestored;
 
   const initialSnapshotRef = useRef('');
   const lastSavedSnapshotRef = useRef('');
@@ -128,7 +151,7 @@ export function useFormDraft(
     }
 
     const baselineSerialized =
-      JSON.stringify(sanitizeDraftValue(latestFormDataRef.current)) || '';
+      JSON.stringify(stripExcludedKeys(sanitizeDraftValue(latestFormDataRef.current))) || '';
     initialSnapshotRef.current = baselineSerialized;
 
     let parsed = null;
@@ -145,9 +168,14 @@ export function useFormDraft(
     }
 
     if (parsed && parsed.data && typeof parsed.data === 'object') {
-      const merged = deepMergeDraft(latestFormDataRef.current, parsed.data);
+      const sanitizedSaved = stripExcludedKeys(parsed.data);
+      const mergedRaw = deepMergeDraft(latestFormDataRef.current, sanitizedSaved);
+      const merged =
+        typeof transformRestoredRef.current === 'function'
+          ? transformRestoredRef.current(mergedRaw)
+          : mergedRaw;
       const mergedSerialized =
-        JSON.stringify(sanitizeDraftValue(merged)) || baselineSerialized;
+        JSON.stringify(stripExcludedKeys(sanitizeDraftValue(merged))) || baselineSerialized;
       lastSavedSnapshotRef.current = mergedSerialized;
       hasActiveDraftRef.current = true;
       setFormDataRef.current?.(merged);
@@ -163,7 +191,7 @@ export function useFormDraft(
     }
 
     hydratedKeyRef.current = storageKey;
-  }, [storageKey, enabled]);
+  }, [storageKey, enabled, stripExcludedKeys]);
 
   // Debounced auto-save to localStorage whenever formData changes
   useEffect(() => {
@@ -176,7 +204,7 @@ export function useFormDraft(
     }
 
     debounceTimerRef.current = setTimeout(() => {
-      const sanitized = sanitizeDraftValue(formData);
+      const sanitized = stripExcludedKeys(sanitizeDraftValue(formData));
       let serialized = '';
       try {
         serialized = JSON.stringify(sanitized) || '';
@@ -216,7 +244,7 @@ export function useFormDraft(
         clearTimeout(debounceTimerRef.current);
       }
     };
-  }, [storageKey, enabled, debounceMs, formData]);
+  }, [storageKey, enabled, debounceMs, formData, stripExcludedKeys]);
 
   const clearDraft = useCallback(() => {
     if (debounceTimerRef.current) {

@@ -111,7 +111,7 @@ export default function ConfirmDeleteModal({
             type="button"
             disabled={isDeleting}
             onClick={onConfirm}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#EF4444] hover:bg-red-600 text-white text-xs font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#EF4444] hover:bg-red-600 text-white theme-dark-preserve text-xs font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           >
             {isDeleting ? (
               <>
@@ -121,7 +121,7 @@ export default function ConfirmDeleteModal({
             ) : (
               <>
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Excluir permanentemente</span>
+                <span>Confirmar exclusão</span>
               </>
             )}
           </button>

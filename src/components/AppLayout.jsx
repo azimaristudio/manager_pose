@@ -14,6 +14,7 @@ import Header from './Header';
 import FilterSidebar from './FilterSidebar';
 import CompoMakeModal from './CompoMakeModal';
 import { TalentCardSkeleton, TableRowSkeleton } from './ui/Skeleton';
+import { stripEmojis } from '../utils/fichaValidation';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
@@ -134,9 +135,9 @@ export default function AppLayout({
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => setSearchQuery(stripEmojis(e.target.value))}
                   placeholder="Buscar Talento"
-                  className="w-full px-2.5 py-1 text-xs text-white placeholder:text-[#A1A1AA] bg-transparent outline-none"
+                  className="w-full px-2.5 py-1 text-base sm:text-xs text-white placeholder:text-[#A1A1AA] bg-transparent outline-none"
                 />
               </div>
 

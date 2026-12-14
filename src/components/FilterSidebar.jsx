@@ -28,6 +28,7 @@ import {
   FileText,
   Filter,
 } from 'lucide-react';
+import { stripEmojis } from '../utils/fichaValidation';
 import { INITIAL_NORMALIZED_FILTERS } from '../data/mockFilters';
 import {
   collectDynamicLocationOptions,
@@ -342,9 +343,9 @@ export default function FilterSidebar({
             <input
               type="text"
               value={filterSearch}
-              onChange={(e) => setFilterSearch(e.target.value)}
+              onChange={(e) => setFilterSearch(stripEmojis(e.target.value))}
               placeholder="Buscar filtro ou opção..."
-              className="w-full pl-8 pr-7 py-1.5 bg-[#09090B] text-xs text-[#F4F4F5] placeholder:text-[#A1A1AA] border border-[#27272A] rounded-lg focus:border-[#FAFAFA]/45 outline-none transition-colors"
+              className="w-full pl-8 pr-7 py-1.5 bg-[#09090B] text-base sm:text-xs text-[#F4F4F5] placeholder:text-[#A1A1AA] border border-[#27272A] rounded-lg focus:border-[#FAFAFA]/45 outline-none transition-colors"
             />
             {filterSearch && (
               <button
@@ -480,7 +481,7 @@ export default function FilterSidebar({
                                       )
                                     }
                                     placeholder={comp.minPlaceholder || 'Mín'}
-                                    className="w-full px-2.5 py-1.5 bg-[#09090B] border border-[#27272A] rounded-lg text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#FAFAFA]/45 outline-none tabular-nums"
+                                    className="w-full px-2.5 py-1.5 bg-[#09090B] border border-[#27272A] rounded-lg text-base sm:text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#FAFAFA]/45 outline-none tabular-nums"
                                   />
                                 </div>
 
@@ -503,7 +504,7 @@ export default function FilterSidebar({
                                       )
                                     }
                                     placeholder={comp.maxPlaceholder || 'Até'}
-                                    className="w-full px-2.5 py-1.5 bg-[#09090B] border border-[#27272A] rounded-lg text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#FAFAFA]/45 outline-none tabular-nums"
+                                    className="w-full px-2.5 py-1.5 bg-[#09090B] border border-[#27272A] rounded-lg text-base sm:text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#FAFAFA]/45 outline-none tabular-nums"
                                   />
                                 </div>
                               </div>
@@ -642,7 +643,7 @@ export default function FilterSidebar({
                                   compOptions
                                 )
                               }
-                              className="w-full px-2.5 py-1.5 bg-[#09090B] border border-[#27272A] rounded-lg text-xs text-[#F4F4F5] focus:border-[#FAFAFA]/45 outline-none cursor-pointer"
+                              className="w-full px-2.5 py-1.5 bg-[#09090B] border border-[#27272A] rounded-lg text-base sm:text-xs text-[#F4F4F5] focus:border-[#FAFAFA]/45 outline-none cursor-pointer"
                             >
                               <option value="">Selecionar...</option>
                               {compOptions

@@ -110,18 +110,8 @@ export async function loadEvoraLogoImage() {
           type: 'image/svg+xml;charset=utf-8',
         });
         const objectUrl = URL.createObjectURL(blob);
-        try {
-          const img = await loadSingleImage(objectUrl, false);
-          return img;
-        } finally {
-          setTimeout(() => {
-            try {
-              URL.revokeObjectURL(objectUrl);
-            } catch {
-              // ignore
-            }
-          }, 5000);
-        }
+        const img = await loadSingleImage(objectUrl, false);
+        return img;
       }
     } catch {
       // fallback below

@@ -95,6 +95,7 @@ export default function CreateOrAddPackageModal({
 
   const [addingToToken, setAddingToToken] = useState('');
   const [addedFeedback, setAddedFeedback] = useState(null);
+  const lastInitSessionRef = useRef(null);
 
   const activeTalentPool = useMemo(
     () =>
@@ -113,7 +114,18 @@ export default function CreateOrAddPackageModal({
   );
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      lastInitSessionRef.current = null;
+      return;
+    }
+
+    const sessionKey = `${
+      editingPackage?.token || editingPackage?.id || 'new'
+    }::${defaultMode}`;
+    if (lastInitSessionRef.current === sessionKey) {
+      return;
+    }
+    lastInitSessionRef.current = sessionKey;
 
     if (editingPackage) {
       const liveById = new Map(

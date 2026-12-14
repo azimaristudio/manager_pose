@@ -183,9 +183,17 @@ export default function CompoMakeModal({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isLayoutMenuOpen, setIsLayoutMenuOpen] = useState(false);
   const [selectionError, setSelectionError] = useState('');
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) {
+      return;
+    }
+    wasOpenRef.current = true;
 
     let resolvedInitial = null;
     if (initialTalent && (initialTalent.id || initialTalent.stageName || initialTalent.fullName)) {
@@ -314,7 +322,7 @@ export default function CompoMakeModal({
       >
         {/* Cabeçalho Editorial */}
         <div className="px-5 sm:px-6 pt-5 sm:pt-6 pb-4 border-b border-[#27272A] flex items-start justify-between gap-4">
-          <div className="border-l-2 border-white pl-3.5 min-w-0">
+          <div className="border-l-2 border-[#FAFAFA] pl-3.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-serif text-2xl font-medium text-[#F4F4F5] tracking-tight leading-none">
                 {mode === 'switch' ? 'Trocar Talento' : 'CompoMake'}
@@ -580,7 +588,7 @@ export default function CompoMakeModal({
                   onChange={(e) => setShowEmailInCard(e.target.checked)}
                   className="w-3.5 h-3.5 rounded-xs accent-[#FAFAFA] cursor-pointer"
                 />
-                <span>Exibir contato da agência no verso do composite</span>
+                <span>Exibir contato da agência na capa do composite</span>
               </label>
             </div>
           </div>

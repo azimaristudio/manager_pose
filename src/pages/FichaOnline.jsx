@@ -4747,7 +4747,7 @@ export default function FichaOnline() {
       {validationToast && (
         <div
           role="alert"
-          className="fixed bottom-5 right-5 z-[60] max-w-sm rounded-xl px-4 py-3 flex items-start gap-3 bg-[#1A0D0E] border border-red-500/40 border-l-4 border-l-red-500 text-red-100 shadow-2xl theme-dark-preserve animate-content-fade"
+          className="fixed bottom-5 left-4 sm:left-auto right-4 sm:right-5 z-[60] max-w-[calc(100vw-2rem)] sm:max-w-sm rounded-xl px-4 py-3 flex items-start gap-3 bg-[#1A0D0E] border border-red-500/40 border-l-4 border-l-red-500 text-red-100 shadow-2xl theme-dark-preserve animate-content-fade"
         >
           <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
           <p className="text-xs font-medium text-red-100 leading-relaxed flex-1">

@@ -188,34 +188,6 @@ function AppRoutes() {
     return () => unsubscribe();
   }, [user?.uid, authLoading]);
 
-  useEffect(() => {
-    if (authLoading) {
-      return undefined;
-    }
-
-    if (!user || !auth.currentUser) {
-      setTrashItems([]);
-      setTrashLoading(false);
-      return undefined;
-    }
-
-    setTrashLoading(true);
-    const unsubscribe = subscribeToMediaTrash(
-      (items) => {
-        const list = Array.isArray(items) ? items : [];
-        setTrashItems(list);
-        setTrashLoading(false);
-        purgeExpiredTrashMedia(list);
-      },
-      (err) => {
-        console.error('Erro ao carregar Lixeira de mídias:', err);
-        setTrashLoading(false);
-      }
-    );
-
-    return () => unsubscribe();
-  }, [user?.uid, authLoading]);
-
   const activeTalents = useMemo(
     () => talents.filter((t) => t?.isDeleted !== true),
     [talents]
@@ -699,7 +671,7 @@ function AppRoutes() {
                 hideSidebar={true}
                 hideSubHeader={true}
                 customTalents={activeTalents}
-                onOpenAddTalent={() => navigate('/minha-conta')}
+                onOpenAddTalent={() => navigate('/talentos/novo')}
               >
                 <MyAccount />
               </AppLayout>
@@ -716,7 +688,7 @@ function AppRoutes() {
                 hideSidebar={true}
                 hideSubHeader={true}
                 customTalents={activeTalents}
-                onOpenAddTalent={() => navigate('/configuracoes')}
+                onOpenAddTalent={() => navigate('/talentos/novo')}
               >
                 <SettingsLayout />
               </AppLayout>

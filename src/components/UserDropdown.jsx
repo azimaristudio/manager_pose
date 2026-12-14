@@ -66,9 +66,9 @@ export default function UserDropdown({ onClose }) {
         <button
           type="button"
           onClick={() => handleNavigate('/minha-conta')}
-          className="w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] flex items-center gap-2.5 text-xs text-neutral-100 hover:text-white transition-colors cursor-pointer"
+          className="w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] flex items-center gap-2.5 text-xs text-[#F4F4F5] hover:text-white transition-colors cursor-pointer"
         >
-          <User className="w-3.5 h-3.5 fill-[#F4F4F5] text-[#F4F4F5] shrink-0" />
+          <User className="w-3.5 h-3.5 text-[#F4F4F5] shrink-0" />
           <span>Minha conta</span>
         </button>
       </div>
@@ -81,7 +81,7 @@ export default function UserDropdown({ onClose }) {
         <button
           type="button"
           onClick={() => handleNavigate('#')}
-          className="w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] flex items-center gap-2.5 text-xs text-neutral-100 hover:text-white transition-colors cursor-pointer"
+          className="w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] flex items-center gap-2.5 text-xs text-[#F4F4F5] hover:text-white transition-colors cursor-pointer"
         >
           <Monitor className="w-3.5 h-3.5 text-[#F4F4F5] stroke-[2.2] shrink-0" />
           <span>Website</span>
@@ -90,18 +90,18 @@ export default function UserDropdown({ onClose }) {
         <button
           type="button"
           onClick={() => handleNavigate('#')}
-          className="w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] flex items-center gap-2.5 text-xs text-neutral-100 hover:text-white transition-colors cursor-pointer"
+          className="w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] flex items-center gap-2.5 text-xs text-[#F4F4F5] hover:text-white transition-colors cursor-pointer"
         >
-          <BookOpen className="w-3.5 h-3.5 fill-[#F4F4F5] text-[#F4F4F5] shrink-0" />
+          <BookOpen className="w-3.5 h-3.5 text-[#F4F4F5] shrink-0" />
           <span>Tutoriais</span>
         </button>
 
         <button
           type="button"
           onClick={() => handleNavigate('/configuracoes')}
-          className="w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] flex items-center gap-2.5 text-xs text-neutral-100 hover:text-white transition-colors cursor-pointer"
+          className="w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] flex items-center gap-2.5 text-xs text-[#F4F4F5] hover:text-white transition-colors cursor-pointer"
         >
-          <Settings className="w-3.5 h-3.5 fill-[#F4F4F5] text-[#F4F4F5] shrink-0" />
+          <Settings className="w-3.5 h-3.5 text-[#F4F4F5] shrink-0" />
           <span>Configurações</span>
         </button>
       </div>
@@ -114,7 +114,7 @@ export default function UserDropdown({ onClose }) {
         <button
           type="button"
           onClick={handleSignOut}
-          className="w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] flex items-center gap-2.5 text-xs text-neutral-100 hover:text-white transition-colors cursor-pointer"
+          className="w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] flex items-center gap-2.5 text-xs text-[#F4F4F5] hover:text-white transition-colors cursor-pointer"
         >
           <Power className="w-3.5 h-3.5 text-[#F4F4F5] stroke-[2.5] shrink-0" />
           <span>Sair</span>

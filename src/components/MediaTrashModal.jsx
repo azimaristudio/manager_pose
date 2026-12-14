@@ -22,6 +22,7 @@ import {
   restoreMediaFromTrash,
 } from '../services/mediaTrashService';
 import { formatTitleCase, getTalentInitials } from './talents/TalentCard';
+import { stripEmojis } from '../utils/fichaValidation';
 
 function normalizeFolderKey(item) {
   if (item?.talentId) return `id:${item.talentId}`;
@@ -403,9 +404,9 @@ export default function MediaTrashModal({ isOpen, onClose, talents = [] }) {
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => setSearchQuery(stripEmojis(e.target.value))}
                   placeholder="Buscar pasta por nome do modelo..."
-                  className="w-full pl-9 pr-9 py-2 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-xl text-xs sm:text-sm text-[#F4F4F5] placeholder:text-[#71717A] outline-none transition-colors"
+                  className="w-full pl-9 pr-9 py-2 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-xl text-base sm:text-sm text-[#F4F4F5] placeholder:text-[#71717A] outline-none transition-colors"
                 />
                 {searchQuery && (
                   <button

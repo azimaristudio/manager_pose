@@ -7,6 +7,8 @@ import {
 } from '../../services/auditLogService';
 import ActivityActionBadge from './ActivityActionBadge';
 import { formatTitleCase, getTalentInitials } from '../talents/TalentCard';
+import SmartImage from '../ui/SmartImage';
+import { stripEmojis } from '../../utils/fichaValidation';
 
 const FILTER_OPTIONS = [
   { id: 'all', label: 'Todos' },
@@ -127,9 +129,9 @@ export default function ActivityLogModal({
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => setSearchQuery(stripEmojis(e.target.value))}
               placeholder="Buscar por talento, autor ou alteração..."
-              className="w-full pl-9 pr-9 py-2 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-xl text-xs sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors"
+              className="w-full pl-9 pr-9 py-2 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-xl text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors"
             />
             {searchQuery && (
               <button
@@ -219,10 +221,12 @@ export default function ActivityLogModal({
                         <Trash2 className="w-4 h-4" />
                       </div>
                     ) : log.talentPhoto ? (
-                      <img
+                      <SmartImage
                         src={log.talentPhoto}
                         alt={displayName}
-                        className="w-9 h-9 rounded-full object-cover object-top border border-[#27272A] shrink-0 mt-0.5"
+                        wrapperClassName="w-9 h-9 rounded-full border border-[#27272A] shrink-0 mt-0.5"
+                        className="w-full h-full object-cover object-top"
+                        fallbackIcon="user"
                       />
                     ) : (
                       <div className="w-9 h-9 rounded-full bg-[#141417] border border-[#27272A] flex items-center justify-center text-[11px] font-semibold text-[#F4F4F5] shrink-0 mt-0.5">

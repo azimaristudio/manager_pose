@@ -303,7 +303,7 @@ export default function MyAccount() {
       {/* Feedback Toast */}
       {toast && (
         <div
-          className={`fixed top-20 right-6 z-50 max-w-md bg-[#141417] text-[#F4F4F5] px-4 py-3.5 rounded-xl shadow-2xl border border-[#27272A] border-l-4 ${
+          className={`fixed top-20 left-4 sm:left-auto right-4 sm:right-6 z-50 max-w-[calc(100vw-2rem)] sm:max-w-md bg-[#141417] text-[#F4F4F5] px-4 py-3.5 rounded-xl shadow-2xl border border-[#27272A] border-l-4 ${
             toast.type === 'error'
               ? 'border-l-[#EF4444]'
               : 'border-l-emerald-500'
@@ -334,7 +334,7 @@ export default function MyAccount() {
 
       {/* Editorial Page Header */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="border-l-2 border-white pl-4">
+        <div className="border-l-2 border-[#FAFAFA] pl-4">
           <h1 className="font-serif text-3xl text-[#F4F4F5] tracking-tight">
             Minha Conta
           </h1>
@@ -480,7 +480,7 @@ export default function MyAccount() {
                     type="date"
                     value={birthDate}
                     onChange={(e) => setBirthDate(e.target.value)}
-                    className={`${INPUT_CLASS} block w-full min-w-0 max-w-full box-border appearance-none [color-scheme:dark]`}
+                    className={`${INPUT_CLASS} block w-full min-w-0 max-w-full box-border appearance-none`}
                   />
                 </div>
 

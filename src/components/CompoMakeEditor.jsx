@@ -104,17 +104,17 @@ function collectTalentPhotoPool(talent) {
 }
 
 function getEditorFrameSizeClass(slot) {
-  if (!slot?.aspectClass) return 'w-[280px] aspect-[3/4]';
+  if (!slot?.aspectClass) return 'w-[280px] max-w-full aspect-[3/4]';
   if (slot.aspectClass.includes('16/9')) {
     return 'w-full max-w-[360px] aspect-[16/9]';
   }
   if (slot.aspectClass.includes('9/16')) {
-    return 'w-[215px] aspect-[9/16]';
+    return 'w-[215px] max-w-full aspect-[9/16]';
   }
   if (slot.aspectClass.includes('4/5')) {
-    return 'w-[280px] aspect-[4/5]';
+    return 'w-[280px] max-w-full aspect-[4/5]';
   }
-  return 'w-[280px] aspect-[3/4]';
+  return 'w-[280px] max-w-full aspect-[3/4]';
 }
 
 function CompositeSlotImage({ slot, fixedRatio = null, className = '' }) {
@@ -294,7 +294,7 @@ export default function CompoMakeEditor({ talents = [] }) {
       }
       return requested;
     }
-    return talents[0] || null;
+    return null;
   }, [switchedContext, location.state, talents]);
 
   const savedTalentComposite =
@@ -716,6 +716,10 @@ export default function CompoMakeEditor({ talents = [] }) {
   );
 
   const persistAndUploadComposite = async () => {
+    if (!activeTalent?.id) {
+      setIsSwitchModalOpen(true);
+      throw new Error('Selecione um talento antes de salvar o Composite.');
+    }
     // 1. Sobe para o Cloudflare R2 qualquer imagem local recém-importada nos slots
     const persistedSlots = await Promise.all(
       slots.map(async (slot) => {
@@ -848,6 +852,15 @@ export default function CompoMakeEditor({ talents = [] }) {
 
   const handleSaveComposite = async () => {
     if (isSaving) return;
+    if (!activeTalent?.id) {
+      showToast(
+        'Selecione um talento',
+        'Escolha um talento antes de salvar o Composite.',
+        'error'
+      );
+      setIsSwitchModalOpen(true);
+      return;
+    }
     setIsSaving(true);
 
     try {
@@ -1357,13 +1370,13 @@ export default function CompoMakeEditor({ talents = [] }) {
             <span>Voltar</span>
           </button>
 
-          <div className="border-l-2 border-white pl-4 min-w-0">
+          <div className="border-l-2 border-[#FAFAFA] pl-4 min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[#F4F4F5] tracking-tight leading-none">
                 CompoMake
               </h1>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-xs font-medium text-[#F4F4F5]">
-                {talentDisplayName}
+                {activeTalent ? talentDisplayName : 'Nenhum talento selecionado'}
               </span>
               <button
                 type="button"
@@ -1371,7 +1384,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-transparent hover:bg-[#27272A]/60 border border-[#27272A] text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer"
               >
                 <Users className="w-3 h-3" />
-                <span>Trocar talento</span>
+                <span>{activeTalent ? 'Trocar talento' : 'Selecionar talento'}</span>
               </button>
             </div>
             <p className="text-xs text-[#A1A1AA] mt-1.5 truncate">
@@ -2167,7 +2180,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                     onChange={(e) =>
                       updateUnitOverride('length', e.target.value)
                     }
-                    className="w-full px-2 py-1 text-[11px] font-medium text-[#F4F4F5] bg-[#141417] border border-[#27272A] rounded-md outline-none cursor-pointer"
+                    className="w-full px-2 py-1 text-base sm:text-[11px] font-medium text-[#F4F4F5] bg-[#141417] border border-[#27272A] rounded-md outline-none cursor-pointer"
                   >
                     <option value="cm">cm</option>
                     <option value="imperial">ft / in</option>
@@ -2182,7 +2195,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                     onChange={(e) =>
                       updateUnitOverride('weight', e.target.value)
                     }
-                    className="w-full px-2 py-1 text-[11px] font-medium text-[#F4F4F5] bg-[#141417] border border-[#27272A] rounded-md outline-none cursor-pointer"
+                    className="w-full px-2 py-1 text-base sm:text-[11px] font-medium text-[#F4F4F5] bg-[#141417] border border-[#27272A] rounded-md outline-none cursor-pointer"
                   >
                     <option value="kg">kg</option>
                     <option value="lbs">lbs</option>
@@ -2199,7 +2212,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                     onChange={(e) =>
                       updateUnitOverride('shoes', e.target.value)
                     }
-                    className="w-full px-2 py-1 text-[11px] font-medium text-[#F4F4F5] bg-[#141417] border border-[#27272A] rounded-md outline-none cursor-pointer"
+                    className="w-full px-2 py-1 text-base sm:text-[11px] font-medium text-[#F4F4F5] bg-[#141417] border border-[#27272A] rounded-md outline-none cursor-pointer"
                   >
                     <option value="EU">EU</option>
                     <option value="US">US</option>
@@ -2514,7 +2527,7 @@ export default function CompoMakeEditor({ talents = [] }) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#27272A]">
-              <div className="border-l-2 border-white pl-3.5">
+              <div className="border-l-2 border-[#FAFAFA] pl-3.5">
                 <h3 className="font-serif text-xl font-medium text-[#F4F4F5]">
                   Exportar &amp; Enviar
                 </h3>

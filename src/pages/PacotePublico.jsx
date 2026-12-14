@@ -107,7 +107,11 @@ function getEnglishMediaLabel(media, index, packageType) {
   if (/^n[aã]o selecionadas$/i.test(rawLabel)) {
     return 'Selected Outtakes';
   }
-  return rawLabel;
+  return rawLabel
+    .replace(/Editorial Cl[aá]ssico/gi, 'Classic Editorial')
+    .replace(/Editorial Assim[eé]trico/gi, 'Asymmetric Editorial')
+    .replace(/Comercial\s*\/\s*Versatilidade/gi, 'Commercial Grid')
+    .replace(/Comercial/gi, 'Commercial');
 }
 
 function buildPublicCastingSpecs(talentSnapshot) {
@@ -115,6 +119,9 @@ function buildPublicCastingSpecs(talentSnapshot) {
   const measurements = talentSnapshot?.measurements || {};
   const adaptedTalent = {
     overview: { info: measurements },
+    personal: {
+      gender: measurements.genero || talentSnapshot?.genero || '',
+    },
     category: measurements.categoria || '',
   };
   const { allSpecs } = buildCompositeSpecs(adaptedTalent, unitConfig);
@@ -336,7 +343,7 @@ export default function PacotePublico() {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed top-4 right-4 z-[90] max-w-sm">
+        <div className="fixed top-4 left-4 sm:left-auto right-4 z-[90] max-w-[calc(100vw-2rem)] sm:max-w-sm">
           <div
             className={`px-4 py-3 rounded-xl border text-xs sm:text-sm font-medium shadow-2xl ${
               toast.type === 'error'
@@ -389,7 +396,7 @@ export default function PacotePublico() {
                 Prepared for <strong className={isLight ? 'text-zinc-900' : 'text-zinc-100'}>{pkg.clientName}</strong>
               </span>
             )}
-            <ThemeToggle />
+            <ThemeToggle locale="en" />
           </div>
         </div>
       </header>
@@ -787,15 +794,20 @@ export default function PacotePublico() {
                           : 'bg-zinc-900 border-[#27272A] text-zinc-200'
                       }`}
                     >
-                      <span className="w-5 h-5 rounded-full overflow-hidden bg-zinc-800 flex items-center justify-center shrink-0">
+                      <span
+                        className={`w-5 h-5 rounded-full overflow-hidden flex items-center justify-center shrink-0 ${
+                          isLight ? 'bg-zinc-200 text-zinc-700' : 'bg-zinc-800 text-zinc-300'
+                        }`}
+                      >
                         {talent.coverPhoto ? (
                           <SmartImage
                             src={talent.coverPhoto}
                             alt={talent.nomeArtistico}
+                            fallbackAriaLabel="Image unavailable"
                             className="w-full h-full object-cover object-top"
                           />
                         ) : (
-                          <User size={11} className="text-zinc-400" />
+                          <User size={11} />
                         )}
                       </span>
                       <span className="truncate max-w-[140px]">{talent.nomeArtistico}</span>
@@ -1010,6 +1022,7 @@ export default function PacotePublico() {
                         <SmartImage
                           src={media.frontUrl || media.url}
                           alt={mediaLabel}
+                          fallbackAriaLabel="Image unavailable"
                           className={`w-full h-full ${
                             pkg.type === 'COMPO' ? 'object-contain' : 'object-cover'
                           } transition-transform duration-300 group-hover:scale-[1.02]`}

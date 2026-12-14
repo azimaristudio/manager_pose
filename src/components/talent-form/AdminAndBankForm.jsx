@@ -17,7 +17,7 @@ import {
 } from '../../data/talentFormOptions';
 
 const INPUT_CLASS =
-  'w-full px-3 py-2 text-xs bg-[#09090B] text-[#F4F4F5] placeholder:text-[#A1A1AA] border border-[#27272A] rounded-lg focus:border-[#FAFAFA]/45 outline-none transition-colors';
+  'w-full px-3 py-2 text-base sm:text-xs bg-[#09090B] text-[#F4F4F5] placeholder:text-[#A1A1AA] border border-[#27272A] rounded-lg focus:border-[#FAFAFA]/45 outline-none transition-colors';
 
 export default function AdminAndBankForm({
   mode = 'admin',
@@ -140,6 +140,7 @@ export default function AdminAndBankForm({
                     <div className="sm:col-span-8">
                       <input
                         type="text"
+                        inputMode="numeric"
                         value={acc.branch}
                         onChange={(e) =>
                           updateBankAccount(acc.id, 'branch', e.target.value)
@@ -157,6 +158,7 @@ export default function AdminAndBankForm({
                     <div className="sm:col-span-8">
                       <input
                         type="text"
+                        inputMode="numeric"
                         value={acc.accountNumber}
                         onChange={(e) =>
                           updateBankAccount(
@@ -372,6 +374,7 @@ export default function AdminAndBankForm({
             <div className="sm:col-span-7">
               <input
                 type="text"
+                inputMode="numeric"
                 value={admin.rg}
                 onChange={(e) => handleAdminField('rg', e.target.value)}
                 placeholder="RG"
@@ -390,6 +393,7 @@ export default function AdminAndBankForm({
             <div className="sm:col-span-7">
               <input
                 type="text"
+                inputMode="numeric"
                 value={admin.cpf}
                 onChange={(e) => handleAdminField('cpf', e.target.value)}
                 placeholder="CPF"

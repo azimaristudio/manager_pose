@@ -42,6 +42,8 @@ import SmartImage from '../components/ui/SmartImage';
 import CreateOrAddPackageModal from '../components/packages/CreateOrAddPackageModal';
 import PackageEvaluationModal from '../components/packages/PackageEvaluationModal';
 
+const EMPTY_TALENTS = [];
+
 export default function Pacotes({ talents = [], autoOpenCreate = false }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -297,10 +299,13 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
 
   useEffect(() => {
     const viewParam = searchParams.get('view');
-    const reviewParam = searchParams.get('review');
     if (viewParam === 'trash') {
       setViewMode('trash');
     }
+  }, [searchParams]);
+
+  useEffect(() => {
+    const reviewParam = searchParams.get('review');
     if (!reviewParam || loading) return;
 
     const match = packages.find(
@@ -466,7 +471,14 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
               <div className="inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]">
                 <button
                   type="button"
-                  onClick={() => setViewMode('active')}
+                  onClick={() => {
+                    setViewMode('active');
+                    if (searchParams.get('view')) {
+                      const nextParams = new URLSearchParams(searchParams);
+                      nextParams.delete('view');
+                      setSearchParams(nextParams, { replace: true });
+                    }
+                  }}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                     viewMode === 'active'
                       ? 'bg-[#27272A] text-white'
@@ -1084,7 +1096,7 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
           setIsCreateOpen(false);
           setEditingPkg(null);
         }}
-        initialTalents={[]}
+        initialTalents={EMPTY_TALENTS}
         allTalents={talents}
         existingPackages={activePackages}
         defaultMode="create"
@@ -1329,7 +1341,7 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-[70] max-w-sm bg-[#141417] border border-[#27272A] rounded-xl px-4 py-3 shadow-2xl flex items-center gap-2.5 text-xs text-[#F4F4F5] animate-content-fade">
+        <div className="fixed bottom-5 left-4 sm:left-auto right-4 sm:right-5 z-[70] max-w-[calc(100vw-2rem)] sm:max-w-sm bg-[#141417] border border-[#27272A] rounded-xl px-4 py-3 shadow-2xl flex items-center gap-2.5 text-xs text-[#F4F4F5] animate-content-fade">
           {toast.type === 'error' ? (
             <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
           ) : (

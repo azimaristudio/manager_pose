@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { auth } from '../firebaseConfig';
 import { useAuth } from '../context/AuthContext';
+import { stripEmojis } from '../utils/fichaValidation';
 
 export default function Login({ onLoginSuccess }) {
   const { user, authLoading } = useAuth();
@@ -160,8 +161,8 @@ export default function Login({ onLoginSuccess }) {
                     autoComplete="email"
                     placeholder="Endereço de e-mail"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="flex-1 min-w-0 bg-transparent outline-none text-sm text-[#F4F4F5] placeholder:text-zinc-500"
+                    onChange={(e) => setEmail(stripEmojis(e.target.value))}
+                    className="flex-1 min-w-0 bg-transparent outline-none text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500"
                   />
                 </div>
               </div>
@@ -186,7 +187,7 @@ export default function Login({ onLoginSuccess }) {
                     placeholder="Digite sua senha"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="flex-1 min-w-0 bg-transparent outline-none text-sm text-[#F4F4F5] placeholder:text-zinc-500"
+                    className="flex-1 min-w-0 bg-transparent outline-none text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500"
                   />
                   <button
                     type="button"

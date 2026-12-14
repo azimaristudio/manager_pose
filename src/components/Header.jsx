@@ -156,7 +156,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
             />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-1 overflow-x-auto">
+          <nav className="hidden md:flex items-center gap-1 overflow-x-auto no-scrollbar">
             {NAV_ITEMS.map((item) => {
               const isEnabled = LAUNCH_ENABLED_MODULES.has(item.label);
               const active = isEnabled && isNavActive(item.label);

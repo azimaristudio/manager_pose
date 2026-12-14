@@ -513,6 +513,8 @@ export default function TalentOverviewModal({
       await onConfirmDeletion(talent);
       setIsPermanentDeleteModalOpen(false);
       setDeleteConfirmInput('');
+    } catch {
+      // Error toast already displayed by parent handler; keep modal open
     } finally {
       setDeletionActionLoading(null);
     }

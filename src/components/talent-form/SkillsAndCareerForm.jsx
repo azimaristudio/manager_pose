@@ -12,6 +12,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { SKILLS_BY_GROUP } from '../../data/talentFormOptions';
+import { stripEmojis } from '../../utils/fichaValidation';
 
 const SKILL_GROUPS_META = [
   {
@@ -258,7 +259,7 @@ export default function SkillsAndCareerForm({
                   onChange={(e) =>
                     setGroupQueries((prev) => ({
                       ...prev,
-                      [group.key]: e.target.value,
+                      [group.key]: stripEmojis(e.target.value),
                     }))
                   }
                   placeholder={group.placeholder}

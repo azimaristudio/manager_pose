@@ -445,7 +445,12 @@ export default function AddTalent({
     'pose_draft_cadastro_novo',
     formData,
     setFormData,
-    { enabled: !isEditMode, debounceMs: 400 }
+    {
+      enabled: !isEditMode,
+      debounceMs: 400,
+      excludeKeys: ['bankAccounts', 'admin'],
+      transformRestored: deepStripEmojis,
+    }
   );
 
   useEffect(() => {

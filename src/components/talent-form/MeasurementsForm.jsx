@@ -16,10 +16,10 @@ import {
 import { BODY_DETAIL_ROWS } from '../../utils/bodyDetailsUtils';
 
 const SELECT_CLASS =
-  'w-full px-2.5 py-1.5 text-xs bg-[#09090B] text-[#F4F4F5] border border-[#27272A] rounded-lg focus:border-[#FAFAFA]/45 outline-none transition-colors';
+  'w-full px-2.5 py-1.5 text-base sm:text-xs bg-[#09090B] text-[#F4F4F5] border border-[#27272A] rounded-lg focus:border-[#FAFAFA]/45 outline-none transition-colors';
 
 const INPUT_CLASS =
-  'w-full px-2.5 py-1.5 text-xs bg-[#09090B] text-[#F4F4F5] placeholder:text-[#A1A1AA] border border-[#27272A] rounded-lg focus:border-[#FAFAFA]/45 outline-none transition-colors';
+  'w-full px-2.5 py-1.5 text-base sm:text-xs bg-[#09090B] text-[#F4F4F5] placeholder:text-[#A1A1AA] border border-[#27272A] rounded-lg focus:border-[#FAFAFA]/45 outline-none transition-colors';
 
 export default function MeasurementsForm({ formData, onNestedChange }) {
   const { measurements } = formData;

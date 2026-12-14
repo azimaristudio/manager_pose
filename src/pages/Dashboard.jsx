@@ -538,12 +538,19 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
       return isSameCalendarMonth(createdDate, now);
     }).length;
 
+    const deletedIds = new Set(
+      talents
+        .filter((t) => t.isDeleted === true)
+        .map((t) => String(t.id))
+    );
     const pending = talentUpdates
-      .filter(
-        (u) =>
+      .filter((u) => {
+        if (u.talentId && deletedIds.has(String(u.talentId))) return false;
+        return (
           u.status === 'pending' ||
           (u.status !== 'approved' && u.status !== 'rejected')
-      )
+        );
+      })
       .sort((a, b) => b.createdMs - a.createdMs);
 
     const categoryCounts = new Map(
@@ -1189,8 +1196,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                   <div className="flex items-center gap-2 shrink-0">
                     {todayBirthdaysCount > 0 && (
                       <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-medium text-amber-400">
-                        {todayBirthdaysCount}{' '}
-                        {todayBirthdaysCount === 1 ? 'hoje' : 'hoje'}
+                        {todayBirthdaysCount} hoje
                       </span>
                     )}
                     <span className="px-2.5 py-1 rounded-full bg-[#09090B] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5] tabular-nums">
@@ -1498,7 +1504,9 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                           type="button"
                           onClick={() => {
                             if (isReviewDeletion) {
-                              setReviewTalentId(target.talent.id);
+                              if (target.talent?.id) {
+                                setReviewTalentId(target.talent.id);
+                              }
                             } else if (isReviewPackageDeletion) {
                               const tok = target.pkg?.token || target.pkg?.id;
                               navigate(
@@ -1696,7 +1704,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
 
       {toastMessage && (
         <div
-          className={`fixed bottom-5 right-5 z-[70] max-w-sm rounded-xl px-4 py-3 flex items-start gap-3 animate-content-fade ${
+          className={`fixed bottom-5 left-4 sm:left-auto right-4 sm:right-5 z-[70] max-w-[calc(100vw-2rem)] sm:max-w-sm rounded-xl px-4 py-3 flex items-start gap-3 animate-content-fade ${
             toastMessage.type === 'error' || toastMessage.type === 'warning'
               ? 'bg-[#1A0D0E] border border-red-500/40 border-l-4 border-l-red-500 text-red-100 shadow-2xl theme-dark-preserve'
               : 'bg-[#141417] border border-[#27272A] shadow-2xl'

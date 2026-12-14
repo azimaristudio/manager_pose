@@ -43,9 +43,10 @@ import {
   normalizeCountryName,
   normalizeStateName,
 } from '../../constants/locations';
+import { stripEmojis } from '../../utils/fichaValidation';
 
 const INPUT_CLASS =
-  'w-full px-3 py-1.5 text-xs bg-[#09090B] text-[#F4F4F5] placeholder:text-[#A1A1AA] border border-[#27272A] rounded-lg focus:border-[#FAFAFA]/45 outline-none transition-colors';
+  'w-full px-3 py-1.5 text-base sm:text-xs bg-[#09090B] text-[#F4F4F5] placeholder:text-[#A1A1AA] border border-[#27272A] rounded-lg focus:border-[#FAFAFA]/45 outline-none transition-colors';
 
 function CountryCodeSelector({ value = '+55', onChange, className = '' }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -101,10 +102,10 @@ function CountryCodeSelector({ value = '+55', onChange, className = '' }) {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => setSearch(stripEmojis(e.target.value))}
               placeholder="Buscar país ou DDI (+55)..."
               autoFocus
-              className="w-full bg-transparent text-xs text-white placeholder:text-[#A1A1AA] outline-none"
+              className="w-full bg-transparent text-base sm:text-xs text-white placeholder:text-[#A1A1AA] outline-none"
             />
           </div>
           <div className="max-h-48 overflow-y-auto divide-y divide-white/5">

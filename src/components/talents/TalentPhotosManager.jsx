@@ -20,6 +20,7 @@ import { uploadMediaToR2 } from '../../services/storageService';
 import { POLA_SLOT_DEFS } from '../../services/talentUpdatesService';
 import { logActivity } from '../../services/auditLogService';
 import { moveMediaToTrash } from '../../services/mediaTrashService';
+import { stripEmojis } from '../../utils/fichaValidation';
 import {
   MediaBulkActionBar,
   MediaGridSizeToggle,
@@ -562,7 +563,7 @@ export default function TalentPhotosManager({
 
   const handleCreateFolder = async (e) => {
     e.preventDefault();
-    const trimmed = newFolderName.trim();
+    const trimmed = stripEmojis(newFolderName).trim();
     if (!trimmed || !talent?.id) return;
 
     const duplicate = folders.some(
@@ -598,7 +599,7 @@ export default function TalentPhotosManager({
   };
 
   const handleCommitRename = async (folderId) => {
-    const trimmed = renameValue.trim();
+    const trimmed = stripEmojis(renameValue).trim();
     setRenamingFolderId(null);
     if (!trimmed || !talent?.id) return;
 
@@ -1018,10 +1019,10 @@ export default function TalentPhotosManager({
               ref={createInputRef}
               type="text"
               value={newFolderName}
-              onChange={(e) => setNewFolderName(e.target.value)}
+              onChange={(e) => setNewFolderName(stripEmojis(e.target.value))}
               placeholder="Nome da nova pasta (ex: Editorial Vogue)"
               maxLength={40}
-              className="flex-1 bg-transparent text-xs text-[#F4F4F5] placeholder-[#52525B] focus:outline-none px-1 py-1"
+              className="flex-1 bg-transparent text-base sm:text-xs text-[#F4F4F5] placeholder-[#52525B] focus:outline-none px-1 py-1"
             />
             <button
               type="submit"
@@ -1098,7 +1099,7 @@ export default function TalentPhotosManager({
                         value={renameValue}
                         autoFocus
                         onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => setRenameValue(e.target.value)}
+                        onChange={(e) => setRenameValue(stripEmojis(e.target.value))}
                         onBlur={() => handleCommitRename(folder.id)}
                         onKeyDown={(e) => {
                           e.stopPropagation();
@@ -1359,7 +1360,7 @@ export default function TalentPhotosManager({
                     }}
                     title="Opções da foto"
                     aria-label="Opções da foto"
-                    className={`photo-overlay-badge z-10 absolute rounded-lg bg-black/75 hover:bg-[#141417] border border-white/10 text-[#F4F4F5] opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer ${
+                    className={`photo-overlay-badge z-10 absolute rounded-lg bg-black/75 hover:bg-[#141417] border border-white/10 text-[#F4F4F5] opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer ${
                       isCompact
                         ? 'top-1.5 right-1.5 p-1'
                         : 'top-2 right-2 p-1.5'
@@ -1556,7 +1557,7 @@ export default function TalentPhotosManager({
                     ? handleConfirmDeletePhotos(confirmModal.urls)
                     : handleConfirmDeletePhotos([confirmModal.photo.url])
                 }
-                className="px-3.5 py-2 rounded-lg bg-red-500 hover:bg-red-600 text-xs font-semibold text-white transition-colors cursor-pointer"
+                className="px-3.5 py-2 rounded-lg bg-red-500 hover:bg-red-600 text-xs font-semibold text-white theme-dark-preserve transition-colors cursor-pointer"
               >
                 {confirmModal.type === 'delete-folder'
                   ? 'Excluir pasta'

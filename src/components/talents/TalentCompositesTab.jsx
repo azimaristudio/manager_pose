@@ -505,7 +505,7 @@ export default function TalentCompositesTab({
                     }}
                     title="Opções do Composite"
                     aria-label="Opções do Composite"
-                    className={`photo-overlay-badge z-10 absolute rounded-lg bg-black/75 hover:bg-[#141417] border border-white/10 text-[#F4F4F5] opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer ${
+                    className={`photo-overlay-badge z-10 absolute rounded-lg bg-black/75 hover:bg-[#141417] border border-white/10 text-[#F4F4F5] opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer ${
                       isCompact ? 'top-1.5 right-1.5 p-1' : 'top-2 right-2 p-1.5'
                     }`}
                   >

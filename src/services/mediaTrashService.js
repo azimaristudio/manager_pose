@@ -591,6 +591,16 @@ export async function restoreMediaFromTrash(
           subtitle: orig.subtitle || 'Composite',
           url: cleanUrl,
           status: orig.status || 'Salvo',
+          ...(typeof orig.frontUrl === 'string' && orig.frontUrl.trim()
+            ? { frontUrl: orig.frontUrl.trim() }
+            : {}),
+          ...(typeof orig.backUrl === 'string' && orig.backUrl.trim()
+            ? { backUrl: orig.backUrl.trim() }
+            : {}),
+          ...(orig.layoutId ? { layoutId: orig.layoutId } : {}),
+          ...(orig.layoutLabel ? { layoutLabel: orig.layoutLabel } : {}),
+          ...(orig.unitConfig ? { unitConfig: orig.unitConfig } : {}),
+          ...(orig.createdAt ? { createdAt: orig.createdAt } : {}),
         };
 
         if (!listContainsUrl(nextComposites, cleanUrl)) {

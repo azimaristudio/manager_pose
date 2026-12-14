@@ -314,10 +314,15 @@ export function buildTalentPackageSnapshot(talent, packageType = 'MODELS') {
       cleanPublicField(talent?.stageName) ||
       cleanPublicField(talent?.artisticName) ||
       cleanPublicField(talent?.fullName) ||
-      'Talento',
+      'Talent',
     codigo: cleanPublicField(talent?.code),
     coverPhoto,
     measurements: {
+      genero:
+        cleanPublicField(info.genero) ||
+        cleanPublicField(talent?.personal?.gender) ||
+        cleanPublicField(talent?.attributes?.gender) ||
+        cleanPublicField(talent?.gender),
       altura: ensureCm(alturaRaw),
       busto: ensureCm(bustoRaw),
       cintura: ensureCm(cinturaRaw),
@@ -400,6 +405,7 @@ export async function createPackage({
       talentCode: validType,
       talentPhoto: snapshots[0]?.coverPhoto || null,
       details: `Criou pacote ${validType} para ${cleanClient} (${snapshots.length} ${snapshots.length === 1 ? 'talento' : 'talentos'})`,
+      packageToken: token,
     });
   } catch {
     // Audit log failure must never block package creation
@@ -427,7 +433,7 @@ export async function addTalentsToPackage(token, newTalents = []) {
 
   const existing = snap.data() || {};
   if (existing.isDeleted === true) {
-    throw new Error('Não é possível incluir talentos em um pacote na lixeira.');
+    throw new Error('Não é possível remover talentos de um pacote na lixeira.');
   }
   const existingTalents = Array.isArray(existing.talents)
     ? existing.talents
@@ -480,7 +486,7 @@ export async function removeTalentFromPackage(token, talentId) {
 
   const existing = snap.data() || {};
   if (existing.isDeleted === true) {
-    throw new Error('Não é possível incluir talentos em um pacote na lixeira.');
+    throw new Error('Não é possível remover talentos de um pacote na lixeira.');
   }
   const existingTalents = Array.isArray(existing.talents)
     ? existing.talents
@@ -504,6 +510,7 @@ export async function refreshPackageMedia(token, latestTalents = []) {
   if (!snap.exists()) return;
 
   const existing = snap.data() || {};
+  if (existing.isDeleted === true) return;
   const pkgType = PACKAGE_TYPES[existing.type] ? existing.type : 'MODELS';
   const byId = new Map(
     (Array.isArray(latestTalents) ? latestTalents : []).map((t) => [
@@ -627,6 +634,7 @@ export async function updatePackage(token, updates = {}, user = null) {
       talentPhoto: nextTalents[0]?.coverPhoto || null,
       details: `Editou o pacote "${cleanTitle}" (${cleanClient} • ${nextType} • ${nextTalents.length} ${nextTalents.length === 1 ? 'talento' : 'talentos'})`,
       actorOverride,
+      packageToken: cleanToken,
     });
   } catch {
     // Audit log failure must never block package update
@@ -696,6 +704,7 @@ export async function setPackagesClosedStatus(
           ? `Marcou o pacote "${title}" (${clientName}) como Fechado`
           : `Reabriu o pacote "${title}" (${clientName}) como Não fechado`,
         actorOverride,
+        packageToken: entries[0].token,
       });
     } else {
       const count = entries.length;
@@ -768,14 +777,19 @@ export async function restorePackageFromTrash(pkg, user = null) {
   const cleanToken = String(pkg?.token || pkg?.id || '').trim();
   if (!cleanToken) throw new Error('Token do pacote inválido.');
 
-  await updateDoc(doc(db, 'packages', cleanToken), {
+  const restorePayload = {
     isDeleted: false,
     deletedAt: null,
     trashExpiresAt: null,
     deletedBy: null,
     deletedByUid: null,
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (pkg?.status === 'client_responded') {
+    restorePayload.needsBookerReview = true;
+  }
+
+  await updateDoc(doc(db, 'packages', cleanToken), restorePayload);
 
   try {
     const actor = user || auth.currentUser;
@@ -917,7 +931,7 @@ export async function submitClientPackageSelection(
   } = {}
 ) {
   const cleanToken = String(token || '').trim();
-  if (!cleanToken) throw new Error('Link do pacote inválido.');
+  if (!cleanToken) throw new Error('Invalid package link.');
 
   const uniqueIds = Array.from(
     new Set(
@@ -927,7 +941,7 @@ export async function submitClientPackageSelection(
     )
   );
   if (uniqueIds.length === 0) {
-    throw new Error('Selecione pelo menos um talento antes de enviar.');
+    throw new Error('Please select at least one talent before submitting.');
   }
 
   const cleanNames = (Array.isArray(selectedTalentNames) ? selectedTalentNames : [])
@@ -975,6 +989,7 @@ export async function markPackageReviewed(pkgOrToken) {
       talentCode: isObj ? pkgOrToken.type || '' : '',
       talentPhoto: null,
       details: `Marcou avaliação de pacote como revisada (${labelName})`,
+      packageToken: cleanToken,
     });
   } catch {
     // Audit log failure must never block review completion

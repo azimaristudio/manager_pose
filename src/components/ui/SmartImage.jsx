@@ -15,6 +15,7 @@ export default function SmartImage({
   rootMargin = '250px',
   fallback = null,
   fallbackIcon = 'image',
+  fallbackAriaLabel = 'Imagem indisponível',
   onLoad,
   onError,
   style,
@@ -49,10 +50,18 @@ export default function SmartImage({
 
   useEffect(() => {
     const img = imgRef.current;
-    if (img && img.complete && img.naturalWidth > 0) {
-      setLoadedSrc(src);
+    if (!img) return;
+    if (priority) {
+      img.fetchPriority = 'high';
     }
-  }, [src, inView]);
+    if (img.complete) {
+      if (img.naturalWidth > 0) {
+        setLoadedSrc(src);
+      } else if (src) {
+        setFailedSrc(src);
+      }
+    }
+  }, [src, inView, priority]);
 
   const isLoaded = Boolean(src) && loadedSrc === src;
   const hasError = !src || failedSrc === src;
@@ -81,7 +90,6 @@ export default function SmartImage({
           alt={alt}
           loading={priority ? 'eager' : 'lazy'}
           decoding="async"
-          fetchpriority={priority ? 'high' : undefined}
           className={`${className} ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
           style={{
             transition: 'opacity 300ms ease-out, transform 300ms ease-out',
@@ -105,7 +113,7 @@ export default function SmartImage({
         ) : (
           <div
             role="img"
-            aria-label={alt || 'Imagem indisponível'}
+            aria-label={alt || fallbackAriaLabel}
             data-smart-image-fallback="true"
             className="absolute inset-0 flex items-center justify-center bg-[#141417] text-zinc-500"
           >

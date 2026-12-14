@@ -142,14 +142,18 @@ export function translateHairToEnglish(raw) {
   }
   if (norm.includes('ruivo') || norm === 'red' || norm === 'ginger') return 'Red';
   if (norm.includes('grisalho') || norm === 'gray' || norm === 'grey') return 'Gray';
+  if (norm.includes('platinado') || norm === 'platinum') return 'Platinum';
+  if (norm.includes('colorido') || norm.includes('fantasia') || norm === 'colored') {
+    return 'Dyed / Colored';
+  }
   if (norm.includes('branco') || norm === 'white') return 'White';
   if (norm.includes('careca') || norm.includes('calvo') || norm === 'bald') return 'Bald';
 
   return clean;
 }
 
-export function translateCategoryToEnglish(raw) {
-  const clean = cleanRawValue(raw);
+function translateSingleCategoryToken(rawToken) {
+  const clean = cleanRawValue(rawToken);
   if (!clean) return '';
   const norm = normalizeLookup(clean);
 
@@ -165,6 +169,19 @@ export function translateCategoryToEnglish(raw) {
   }
 
   return clean;
+}
+
+export function translateCategoryToEnglish(raw) {
+  const clean = cleanRawValue(raw);
+  if (!clean) return '';
+  if (clean.includes(',')) {
+    const parts = clean
+      .split(',')
+      .map((part) => translateSingleCategoryToken(part))
+      .filter(Boolean);
+    return Array.from(new Set(parts)).join(', ');
+  }
+  return translateSingleCategoryToken(clean);
 }
 
 const LANGUAGE_MAP = {
@@ -337,8 +354,8 @@ export function formatShoeSize(raw, shoesMode = 'EU', isMale = false) {
     Math.round((eu - (isMale ? 33 : 31)) * 2) / 2;
 
   if (shoesMode === 'BR') return `BR ${br}`;
-  if (shoesMode === 'US') return `US ${us}`;
-  if (shoesMode === 'US_EU') return `US ${us} / EU ${eu}`;
+  if (shoesMode === 'US') return us > 0 ? `US ${us}` : `EU ${eu}`;
+  if (shoesMode === 'US_EU') return us > 0 ? `US ${us} / EU ${eu}` : `EU ${eu}`;
   return `EU ${eu}`;
 }
 
