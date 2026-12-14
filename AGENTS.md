@@ -152,14 +152,19 @@ Complete handoff guide for AI coding agents working on this repository. Keep all
   - `POLA`: Strictly `curatedPolas` (`extractCuratedPolas` — `"Polas prontas para clientes"` / Estúdio).
 - **Entry Points:** `Talentos.jsx` `Ações` menu (`Criar pacote com seleção` / `Incluir em pacote existente` requiring >= 1 selected talent), `TalentOverviewModal.jsx` footer (`Pacotes`), and `/pacotes` (`+ Novo pacote`).
 - **Public Client Flow (`/pacote/:token`):** Displays a ~1.4s dark `#09090B` splash intro with `/Management.svg`, then `/evora_models.svg` header, read-only per-model folders + lightbox, and a sticky selection bar calling `submitClientPackageSelection` (updating only `status: 'client_responded'`, `needsBookerReview: true`, `clientSelection`, `updatedAt`).
-- **Booker Review (`Dashboard.jsx`):** Subscribes to `needsBookerReview === true` inside `Pendências & Avaliações` under `Avaliação de Pacotes`, opening `PackageEvaluationModal` (`Marcar como revisado`).
+- **Booker Review (`Dashboard.jsx`):** Subscribes to `needsBookerReview === true` (excluding `isDeleted === true`) inside `Pendências & Avaliações` under `Avaliação de Pacotes`, opening `PackageEvaluationModal` (`Marcar como revisado`).
+- **15-Day Package Trash (`Lixeira`) & Admin-Only Permanent Delete:**
+  - `movePackageToTrash` sets `isDeleted: true`, `deletedAt`, `trashExpiresAt` (+15 days), `deletedBy`, `deletedByUid`, `needsBookerReview: false`, and logs `package_trashed` (dashed Rose `Lixeira` pill).
+  - Trashed packages are immediately blocked on `/pacote/:token` (`PacotePublico.jsx` renders `"Package unavailable"` and `firestore.rules` blocks client updates when `resource.data.isDeleted == true`), and excluded from active lists (`Pacotes.jsx`, `CreateOrAddPackageModal.jsx`, `Dashboard.jsx`).
+  - `restorePackageFromTrash` clears trash fields and logs `package_restored` (Emerald `Restaurado` pill).
+  - `permanentlyDeletePackage` and `purgeExpiredPackages` are strictly Admin-only (`verifyCurrentUserIsAdmin()` + `allow delete: if isAdmin()` in `firestore.rules`), requiring typed `excluir` in `Pacotes.jsx` and logging `package_purged` / `package_expired` (solid Red `Exclusão definitiva` pill).
 
 ---
 
 ## 5. Exact Stopping Point & Next Steps
 
 - **Just Completed & Verified:**
-  - Reactivated and implemented the end-to-end **Pacotes (Client Casting Packages)** module (`packagesService.js`, `CreateOrAddPackageModal.jsx`, `PackageEvaluationModal.jsx`, `Pacotes.jsx`, `PacotePublico.jsx`, `Talentos.jsx`, `TalentOverviewModal.jsx`, `Dashboard.jsx`, `Header.jsx`, `App.jsx`, `firestore.rules`, `auditLogService.js`) (`npm run build` and `npm run test:validation` passed cleanly, exit `0`).
+  - Upgraded **Pacotes** deletion to a 15-day recoverable Trash (`Lixeira`) with Admin-only irreversible permanent deletion, `activity_logs` semantic badges (`package_trashed`, `package_restored`, `package_purged`, `package_expired`), immediate `/pacote/:token` blocking for trashed packages, and `allow delete: if isAdmin()` / `isDeleted != true` client-update guard in `firestore.rules`.
 - **Deployment Note:**
   - Always deploy `firestore.rules` to Firebase (`firebase deploy --only firestore:rules` or via Firebase Console) whenever rules are updated so production matches local rules.
 - **Future Backlog (Not Implemented Yet):**

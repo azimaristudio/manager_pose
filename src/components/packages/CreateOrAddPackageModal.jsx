@@ -12,6 +12,7 @@ import {
   MessageCircle,
   Package,
   Plus,
+  RefreshCw,
   Search,
   X,
 } from 'lucide-react';
@@ -24,6 +25,8 @@ import {
   createPackage,
   extractTalentMediaForPackage,
   formatPackageDateTime,
+  refreshPackageMedia,
+  updatePackage,
 } from '../../services/packagesService';
 import { stripEmojis } from '../../utils/fichaValidation';
 import SmartImage from '../ui/SmartImage';
@@ -68,10 +71,13 @@ export default function CreateOrAddPackageModal({
   existingPackages = [],
   defaultMode = 'create',
   agencyUnit = 'ÉVORA MODELS',
+  editingPackage = null,
   onPackageCreated,
+  onPackageUpdated,
   onTalentsAdded,
 }) {
   const { user } = useAuth();
+  const isEditMode = Boolean(editingPackage);
 
   const [mode, setMode] = useState(defaultMode);
   const [selectedTalents, setSelectedTalents] = useState([]);
@@ -80,6 +86,9 @@ export default function CreateOrAddPackageModal({
   const [clientName, setClientName] = useState('');
   const [packageType, setPackageType] = useState('COMPO');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRefreshingMedia, setIsRefreshingMedia] = useState(false);
+  const [mediaSynced, setMediaSynced] = useState(false);
+  const [shouldRefreshMedia, setShouldRefreshMedia] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [createdResult, setCreatedResult] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -87,13 +96,72 @@ export default function CreateOrAddPackageModal({
   const [addingToToken, setAddingToToken] = useState('');
   const [addedFeedback, setAddedFeedback] = useState(null);
 
+  const activeTalentPool = useMemo(
+    () =>
+      (Array.isArray(allTalents) ? allTalents : []).filter(
+        (t) => t && t.id && t.isDeleted !== true
+      ),
+    [allTalents]
+  );
+
+  const activeExistingPackages = useMemo(
+    () =>
+      (Array.isArray(existingPackages) ? existingPackages : []).filter(
+        (p) => p && p.isDeleted !== true
+      ),
+    [existingPackages]
+  );
+
   useEffect(() => {
     if (!isOpen) return;
+
+    if (editingPackage) {
+      const liveById = new Map(
+        activeTalentPool.map((t) => [String(t.id), t])
+      );
+      const mappedTalents = (
+        Array.isArray(editingPackage.talents) ? editingPackage.talents : []
+      )
+        .map((snap) => {
+          const tid = String(snap?.talentId || '').trim();
+          if (!tid) return null;
+          const live = liveById.get(tid);
+          if (live) return live;
+          return {
+            id: tid,
+            stageName: snap.nomeArtistico || 'Talento',
+            photoUrl: snap.coverPhoto || null,
+            _snapshotFallback: snap,
+          };
+        })
+        .filter(Boolean);
+
+      setMode('create');
+      setSelectedTalents(mappedTalents);
+      setTalentSearch('');
+      setTitle(editingPackage.title || '');
+      setClientName(editingPackage.clientName || '');
+      setPackageType(
+        PACKAGE_TYPES[editingPackage.type] ? editingPackage.type : 'MODELS'
+      );
+      setErrorMsg('');
+      setCreatedResult(null);
+      setCopiedLink(false);
+      setAddingToToken('');
+      setAddedFeedback(null);
+      setIsRefreshingMedia(false);
+      setMediaSynced(false);
+      setShouldRefreshMedia(false);
+      return;
+    }
+
     const validInitial = (Array.isArray(initialTalents) ? initialTalents : []).filter(
       (t) => t && t.id
     );
     setMode(
-      defaultMode === 'add' && existingPackages.length > 0 ? 'add' : 'create'
+      defaultMode === 'add' && activeExistingPackages.length > 0
+        ? 'add'
+        : 'create'
     );
     setSelectedTalents(validInitial);
     setTalentSearch('');
@@ -105,15 +173,10 @@ export default function CreateOrAddPackageModal({
     setCopiedLink(false);
     setAddingToToken('');
     setAddedFeedback(null);
-  }, [isOpen, defaultMode, initialTalents, existingPackages.length]);
-
-  const activeTalentPool = useMemo(
-    () =>
-      (Array.isArray(allTalents) ? allTalents : []).filter(
-        (t) => t && t.id && t.isDeleted !== true
-      ),
-    [allTalents]
-  );
+    setIsRefreshingMedia(false);
+    setMediaSynced(false);
+    setShouldRefreshMedia(false);
+  }, [isOpen, editingPackage, defaultMode, initialTalents, activeExistingPackages.length, activeTalentPool]);
 
   const selectedIdSet = useMemo(
     () => new Set(selectedTalents.map((t) => String(t.id))),
@@ -137,7 +200,12 @@ export default function CreateOrAddPackageModal({
   const perTalentMediaInfo = useMemo(() => {
     const typeMeta = PACKAGE_TYPES[packageType] || PACKAGE_TYPES.MODELS;
     return selectedTalents.map((t) => {
-      const items = extractTalentMediaForPackage(t, packageType);
+      const items = t._snapshotFallback
+        ? Array.isArray(t._snapshotFallback.mediaItems) &&
+          (!editingPackage || packageType === editingPackage.type)
+          ? t._snapshotFallback.mediaItems
+          : []
+        : extractTalentMediaForPackage(t, packageType);
       return {
         talent: t,
         count: items.length,
@@ -147,7 +215,7 @@ export default function CreateOrAddPackageModal({
             : typeMeta.mediaNounPlural,
       };
     });
-  }, [selectedTalents, packageType]);
+  }, [selectedTalents, packageType, editingPackage]);
 
   const emptyMediaCount = useMemo(
     () => perTalentMediaInfo.filter((entry) => entry.count === 0).length,
@@ -168,13 +236,41 @@ export default function CreateOrAddPackageModal({
     );
   };
 
+  const handleRefreshMedia = async () => {
+    if (!editingPackage || isRefreshingMedia) return;
+    const token = editingPackage.token || editingPackage.id;
+    if (!token) return;
+    setIsRefreshingMedia(true);
+    setErrorMsg('');
+    try {
+      await refreshPackageMedia(token, activeTalentPool);
+      const liveById = new Map(activeTalentPool.map((t) => [String(t.id), t]));
+      setSelectedTalents((prev) =>
+        prev.map((t) => liveById.get(String(t.id)) || t)
+      );
+      setShouldRefreshMedia(true);
+      setMediaSynced(true);
+      onPackageUpdated?.({ refreshedOnly: true });
+    } catch (err) {
+      setErrorMsg(
+        err?.message || 'Não foi possível atualizar as mídias do elenco.'
+      );
+    } finally {
+      setIsRefreshingMedia(false);
+    }
+  };
+
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
     if (isSubmitting) return;
     setErrorMsg('');
 
     if (selectedTalents.length === 0) {
-      setErrorMsg('Selecione pelo menos um talento para criar o pacote.');
+      setErrorMsg(
+        isEditMode
+          ? 'Selecione pelo menos um talento para o pacote.'
+          : 'Selecione pelo menos um talento para criar o pacote.'
+      );
       return;
     }
 
@@ -191,19 +287,40 @@ export default function CreateOrAddPackageModal({
 
     setIsSubmitting(true);
     try {
-      const res = await createPackage({
-        title: cleanTitle,
-        clientName: cleanClient,
-        type: packageType,
-        talents: selectedTalents,
-        agencyUnit,
-        user,
-      });
-      setCreatedResult(res);
-      onPackageCreated?.(res);
+      if (isEditMode) {
+        const token = editingPackage.token || editingPackage.id;
+        const res = await updatePackage(
+          token,
+          {
+            title: cleanTitle,
+            clientName: cleanClient,
+            type: packageType,
+            talents: selectedTalents,
+            liveTalents: activeTalentPool,
+            refreshMedia: shouldRefreshMedia,
+          },
+          user
+        );
+        onPackageUpdated?.(res);
+        onClose();
+      } else {
+        const res = await createPackage({
+          title: cleanTitle,
+          clientName: cleanClient,
+          type: packageType,
+          talents: selectedTalents,
+          agencyUnit,
+          user,
+        });
+        setCreatedResult(res);
+        onPackageCreated?.(res);
+      }
     } catch (err) {
       setErrorMsg(
-        err?.message || 'Não foi possível criar o pacote no momento.'
+        err?.message ||
+          (isEditMode
+            ? 'Não foi possível salvar as alterações do pacote.'
+            : 'Não foi possível criar o pacote no momento.')
       );
     } finally {
       setIsSubmitting(false);
@@ -248,7 +365,8 @@ export default function CreateOrAddPackageModal({
     }
   };
 
-  const showModeTabs = !createdResult && existingPackages.length > 0;
+  const showModeTabs =
+    !isEditMode && !createdResult && activeExistingPackages.length > 0;
   const activeTypeMeta = PACKAGE_TYPES[packageType] || PACKAGE_TYPES.MODELS;
 
   return (
@@ -277,6 +395,8 @@ export default function CreateOrAddPackageModal({
                 >
                   {createdResult
                     ? 'Pacote criado e pronto para envio'
+                    : isEditMode
+                    ? 'Editar Pacote'
                     : mode === 'add'
                     ? 'Incluir em Pacote Existente'
                     : 'Criar Pacote para Cliente'}
@@ -284,6 +404,8 @@ export default function CreateOrAddPackageModal({
                 <p className="text-xs text-[#A1A1AA] mt-0.5 leading-relaxed">
                   {createdResult
                     ? 'Compartilhe o link exclusivo com o cliente para visualizar e selecionar talentos.'
+                    : isEditMode
+                    ? 'Atualize nome, cliente, tipo de mídia ou elenco deste pacote.'
                     : 'Curadoria editorial sem dados sensíveis — envie apenas fotos, medidas e composites.'}
                 </p>
               </div>
@@ -327,7 +449,7 @@ export default function CreateOrAddPackageModal({
                     : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                 }`}
               >
-                Incluir em pacote existente ({existingPackages.length})
+                Incluir em pacote existente ({activeExistingPackages.length})
               </button>
             </div>
           )}
@@ -457,7 +579,7 @@ export default function CreateOrAddPackageModal({
               )}
 
               <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
-                {existingPackages.map((pkg) => {
+                {activeExistingPackages.map((pkg) => {
                   const token = pkg.token || pkg.id;
                   const pkgTalents = Array.isArray(pkg.talents) ? pkg.talents : [];
                   const pkgIdSet = new Set(
@@ -598,20 +720,46 @@ export default function CreateOrAddPackageModal({
                     );
                   })}
                 </div>
+                {isEditMode && packageType !== editingPackage?.type && (
+                  <p className="text-[11px] text-[#A1A1AA] bg-[#09090B] border border-[#27272A] rounded-lg px-3 py-2">
+                    Ao alterar o tipo do pacote, as mídias de todos os talentos serão reconstruídas automaticamente com base nos dados atuais do elenco.
+                  </p>
+                )}
               </div>
 
               {/* Talentos Selecionados + Busca para Adicionar */}
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-medium text-zinc-300">
                     Talentos no pacote ({selectedTalents.length}){' '}
                     <span className="text-red-400">*</span>
                   </label>
-                  {selectedTalents.length === 0 && (
-                    <span className="text-[11px] text-amber-400">
-                      Selecione pelo menos 1 talento
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {isEditMode && (
+                      <button
+                        type="button"
+                        disabled={isRefreshingMedia || isSubmitting}
+                        onClick={handleRefreshMedia}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={`w-3 h-3 ${
+                            isRefreshingMedia ? 'animate-spin' : ''
+                          }`}
+                        />
+                        <span>
+                          {mediaSynced
+                            ? 'Mídias atualizadas'
+                            : 'Atualizar mídias do elenco'}
+                        </span>
+                      </button>
+                    )}
+                    {selectedTalents.length === 0 && (
+                      <span className="text-[11px] text-amber-400">
+                        Selecione pelo menos 1 talento
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {perTalentMediaInfo.length > 0 && (
@@ -739,12 +887,18 @@ export default function CreateOrAddPackageModal({
                   {isSubmitting ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Gerando pacote...</span>
+                      <span>
+                        {isEditMode ? 'Salvando...' : 'Gerando pacote...'}
+                      </span>
                     </>
                   ) : (
                     <>
                       <Package className="w-3.5 h-3.5" />
-                      <span>Gerar pacote e link</span>
+                      <span>
+                        {isEditMode
+                          ? 'Salvar alterações'
+                          : 'Gerar pacote e link'}
+                      </span>
                     </>
                   )}
                 </button>

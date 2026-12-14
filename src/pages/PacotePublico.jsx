@@ -19,7 +19,11 @@ import {
 import { useTheme } from '../context/ThemeContext';
 import ThemeToggle from '../components/ThemeToggle';
 import SmartImage from '../components/ui/SmartImage';
-import { getPackageByToken, submitClientPackageSelection } from '../services/packagesService';
+import {
+  getPackageByToken,
+  isPackageTrashExpired,
+  submitClientPackageSelection,
+} from '../services/packagesService';
 import { stripEmojis } from '../utils/fichaValidation';
 import {
   UNIT_PRESETS,
@@ -165,7 +169,12 @@ export default function PacotePublico() {
       try {
         const result = await getPackageByToken(token);
         if (!active) return;
-        if (!result.exists || !result.pkg) {
+        if (
+          !result.exists ||
+          !result.pkg ||
+          result.pkg.isDeleted === true ||
+          isPackageTrashExpired(result.pkg)
+        ) {
           setNotFound(true);
           setPkg(null);
         } else {
@@ -350,13 +359,17 @@ export default function PacotePublico() {
           isLight ? 'bg-white/90 border-zinc-200' : 'bg-[#09090B]/90 border-[#27272A]'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[68px] sm:h-20 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <img
-              src="/evora_models.svg"
-              alt={agencyUnit}
-              className={`h-6 sm:h-7 w-auto object-contain shrink-0 ${isLight ? '' : 'invert'}`}
-            />
+            <div className="flex items-center h-11 sm:h-14 overflow-hidden shrink-0">
+              <img
+                src="/evora_models.svg"
+                alt={agencyUnit}
+                className={`h-[74px] sm:h-[92px] min-w-[148px] sm:min-w-[184px] w-auto object-contain shrink-0 select-none translate-y-[4px] sm:translate-y-[5px] ${
+                  isLight ? '' : 'brightness-0 invert'
+                }`}
+              />
+            </div>
             {pkg && (
               <span
                 className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${

@@ -7,22 +7,34 @@ import {
   Copy,
   ExternalLink,
   Eye,
+  Info,
   Loader2,
+  Lock,
   MessageCircle,
+  MoreVertical,
   Package,
+  Pencil,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
   User,
   X,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import {
   PACKAGE_STATUS_META,
   PACKAGE_TYPES,
   buildPackagePublicUrl,
   buildPackageWhatsappUrl,
-  deletePackage,
   formatPackageDateTime,
+  getPackageTrashRemainingDays,
+  movePackageToTrash,
+  permanentlyDeletePackage,
+  purgeExpiredPackages,
+  restorePackageFromTrash,
+  setPackagesClosedStatus,
+  splitPackagesByTrash,
   subscribePackages,
 } from '../services/packagesService';
 import { stripEmojis } from '../utils/fichaValidation';
@@ -32,16 +44,27 @@ import PackageEvaluationModal from '../components/packages/PackageEvaluationModa
 
 export default function Pacotes({ talents = [], autoOpenCreate = false }) {
   const navigate = useNavigate();
+  const { user, isAdmin } = useAuth();
 
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [viewMode, setViewMode] = useState('active');
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [closedFilter, setClosedFilter] = useState('ALL');
+
+  const [selectedTokens, setSelectedTokens] = useState([]);
+  const [bulkLoading, setBulkLoading] = useState('');
+  const [editingPkg, setEditingPkg] = useState(null);
+  const [contextMenu, setContextMenu] = useState(null);
 
   const [isCreateOpen, setIsCreateOpen] = useState(Boolean(autoOpenCreate));
   const [evaluatingPkg, setEvaluatingPkg] = useState(null);
-  const [confirmDeletePkg, setConfirmDeletePkg] = useState(null);
+  const [movingToTrashToken, setMovingToTrashToken] = useState('');
+  const [restoringToken, setRestoringToken] = useState('');
+  const [permanentDeletePkg, setPermanentDeletePkg] = useState(null);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
   const [copiedToken, setCopiedToken] = useState('');
   const [toast, setToast] = useState(null);
@@ -62,12 +85,63 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
       (err) => {
         console.error('Erro ao carregar pacotes:', err);
         setLoading(false);
-      }
+      },
+      { includeDeleted: true }
     );
     return () => {
       if (typeof unsub === 'function') unsub();
     };
   }, []);
+
+  const { active: activePackages, trashed: trashedPackages } = useMemo(
+    () => splitPackagesByTrash(packages),
+    [packages]
+  );
+
+  useEffect(() => {
+    if (isAdmin && trashedPackages.length > 0) {
+      purgeExpiredPackages(trashedPackages, { isAdmin });
+    }
+  }, [isAdmin, trashedPackages]);
+
+  useEffect(() => {
+    if (viewMode === 'trash') {
+      setSelectedTokens([]);
+      setContextMenu(null);
+    }
+  }, [viewMode]);
+
+  useEffect(() => {
+    const activeSet = new Set(
+      activePackages.map((p) => String(p.token || p.id))
+    );
+    setSelectedTokens((prev) => {
+      const next = prev.filter((tok) => activeSet.has(tok));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [activePackages]);
+
+  useEffect(() => {
+    if (!contextMenu) return undefined;
+    const handlePointerDown = (e) => {
+      if (e.target?.closest?.('[data-package-context-menu="true"]')) return;
+      setContextMenu(null);
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setContextMenu(null);
+    };
+    const handleClose = () => setContextMenu(null);
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleClose, true);
+    window.addEventListener('resize', handleClose);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleClose, true);
+      window.removeEventListener('resize', handleClose);
+    };
+  }, [contextMenu]);
 
   const showToast = (title, type = 'success') => {
     setToast({ title, type });
@@ -76,17 +150,71 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
     }, 3500);
   };
 
+  const closedPackagesCount = useMemo(
+    () => activePackages.filter((p) => p.isClosed === true).length,
+    [activePackages]
+  );
+
+  const openPackagesCount = useMemo(
+    () => activePackages.length - closedPackagesCount,
+    [activePackages.length, closedPackagesCount]
+  );
+
+  const selectedTokenSet = useMemo(
+    () => new Set(selectedTokens),
+    [selectedTokens]
+  );
+
+  const selectedActivePackages = useMemo(
+    () =>
+      activePackages.filter((p) =>
+        selectedTokenSet.has(String(p.token || p.id))
+      ),
+    [activePackages, selectedTokenSet]
+  );
+
   const filteredPackages = useMemo(() => {
     const q = stripEmojis(searchQuery).trim().toLowerCase();
-    return packages.filter((pkg) => {
+    const sourceList = viewMode === 'trash' ? trashedPackages : activePackages;
+    return sourceList.filter((pkg) => {
       if (typeFilter !== 'ALL' && pkg.type !== typeFilter) return false;
-      if (statusFilter !== 'ALL' && pkg.status !== statusFilter) return false;
+      if (
+        viewMode === 'active' &&
+        statusFilter !== 'ALL' &&
+        pkg.status !== statusFilter
+      ) {
+        return false;
+      }
+      if (viewMode === 'active') {
+        if (closedFilter === 'CLOSED' && pkg.isClosed !== true) return false;
+        if (closedFilter === 'OPEN' && pkg.isClosed === true) return false;
+      }
       if (!q) return true;
       const t = String(pkg.title || '').toLowerCase();
       const c = String(pkg.clientName || '').toLowerCase();
       return t.includes(q) || c.includes(q);
     });
-  }, [packages, searchQuery, typeFilter, statusFilter]);
+  }, [
+    activePackages,
+    trashedPackages,
+    viewMode,
+    searchQuery,
+    typeFilter,
+    statusFilter,
+    closedFilter,
+  ]);
+
+  const filteredActiveTokens = useMemo(
+    () =>
+      viewMode === 'active'
+        ? filteredPackages.map((p) => String(p.token || p.id))
+        : [],
+    [viewMode, filteredPackages]
+  );
+
+  const allFilteredSelected =
+    filteredActiveTokens.length > 0 &&
+    filteredActiveTokens.every((tok) => selectedTokenSet.has(tok));
 
   const handleCopyUrl = async (token) => {
     const url = buildPackagePublicUrl(token);
@@ -100,18 +228,165 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
     }
   };
 
-  const handleConfirmDelete = async () => {
-    const token = confirmDeletePkg?.token || confirmDeletePkg?.id;
-    if (!token || isDeleting) return;
+  const handleMoveToTrash = async (pkg) => {
+    const token = pkg?.token || pkg?.id;
+    if (!token || movingToTrashToken) return;
+    setMovingToTrashToken(token);
+    try {
+      await movePackageToTrash(pkg, user);
+      showToast(
+        'Pacote movido para a lixeira. Será excluído permanentemente em 15 dias.'
+      );
+    } catch (err) {
+      showToast(
+        err?.message || 'Erro ao mover pacote para a lixeira.',
+        'error'
+      );
+    } finally {
+      setMovingToTrashToken('');
+    }
+  };
+
+  const handleRestorePackage = async (pkg) => {
+    const token = pkg?.token || pkg?.id;
+    if (!token || restoringToken) return;
+    setRestoringToken(token);
+    try {
+      await restorePackageFromTrash(pkg, user);
+      showToast('Pacote restaurado com sucesso.');
+    } catch (err) {
+      showToast(err?.message || 'Erro ao restaurar pacote.', 'error');
+    } finally {
+      setRestoringToken('');
+    }
+  };
+
+  const handleConfirmPermanentDelete = async () => {
+    const token = permanentDeletePkg?.token || permanentDeletePkg?.id;
+    if (
+      !token ||
+      isDeleting ||
+      deleteConfirmInput.trim().toLowerCase() !== 'excluir'
+    ) {
+      return;
+    }
     setIsDeleting(true);
     try {
-      await deletePackage(token);
-      setConfirmDeletePkg(null);
-      showToast('Pacote excluído.');
+      await permanentlyDeletePackage(permanentDeletePkg, user);
+      setPermanentDeletePkg(null);
+      setDeleteConfirmInput('');
+      showToast('Pacote excluído definitivamente.');
     } catch (err) {
-      showToast(err?.message || 'Erro ao excluir pacote.', 'error');
+      showToast(
+        err?.message || 'Erro ao excluir pacote definitivamente.',
+        'error'
+      );
     } finally {
       setIsDeleting(false);
+    }
+  };
+
+  const toggleSelectToken = (token) => {
+    const clean = String(token || '');
+    if (!clean) return;
+    setSelectedTokens((prev) =>
+      prev.includes(clean)
+        ? prev.filter((item) => item !== clean)
+        : [...prev, clean]
+    );
+  };
+
+  const toggleSelectAllFiltered = () => {
+    if (filteredActiveTokens.length === 0) return;
+    if (allFilteredSelected) {
+      const filteredSet = new Set(filteredActiveTokens);
+      setSelectedTokens((prev) => prev.filter((tok) => !filteredSet.has(tok)));
+    } else {
+      setSelectedTokens((prev) =>
+        Array.from(new Set([...prev, ...filteredActiveTokens]))
+      );
+    }
+  };
+
+  const openContextMenuAt = (e, pkg, anchorEl = null) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const menuWidth = 224;
+    const menuHeight = 228;
+    let rawX = e.clientX;
+    let rawY = e.clientY;
+    if (anchorEl) {
+      const rect = anchorEl.getBoundingClientRect();
+      rawX = rect.right - menuWidth;
+      rawY = rect.bottom + 6;
+    }
+    const maxX = Math.max(12, window.innerWidth - menuWidth - 12);
+    const maxY = Math.max(12, window.innerHeight - menuHeight - 12);
+    setContextMenu({
+      x: Math.min(Math.max(12, rawX), maxX),
+      y: Math.min(Math.max(12, rawY), maxY),
+      pkg,
+    });
+  };
+
+  const handleToggleSingleClosed = async (pkg) => {
+    if (!pkg) return;
+    const nextClosed = pkg.isClosed !== true;
+    try {
+      await setPackagesClosedStatus([pkg], nextClosed, user);
+      showToast(
+        nextClosed
+          ? 'Pacote marcado como Fechado.'
+          : 'Pacote reaberto como Não fechado.'
+      );
+    } catch (err) {
+      showToast(
+        err?.message || 'Erro ao atualizar status do pacote.',
+        'error'
+      );
+    }
+  };
+
+  const handleBulkClosedStatus = async (nextClosed) => {
+    if (selectedActivePackages.length === 0 || bulkLoading) return;
+    setBulkLoading(nextClosed ? 'close' : 'open');
+    try {
+      await setPackagesClosedStatus(selectedActivePackages, nextClosed, user);
+      const count = selectedActivePackages.length;
+      setSelectedTokens([]);
+      showToast(
+        nextClosed
+          ? `${count} ${count === 1 ? 'pacote marcado' : 'pacotes marcados'} como Fechados.`
+          : `${count} ${count === 1 ? 'pacote marcado' : 'pacotes marcados'} como Não fechados.`
+      );
+    } catch (err) {
+      showToast(
+        err?.message || 'Erro ao atualizar pacotes selecionados.',
+        'error'
+      );
+    } finally {
+      setBulkLoading('');
+    }
+  };
+
+  const handleBulkMoveToTrash = async () => {
+    if (selectedActivePackages.length === 0 || bulkLoading) return;
+    setBulkLoading('trash');
+    try {
+      const results = await Promise.allSettled(
+        selectedActivePackages.map((p) => movePackageToTrash(p, user))
+      );
+      const okCount = results.filter((r) => r.status === 'fulfilled').length;
+      setSelectedTokens([]);
+      if (okCount > 0) {
+        showToast(
+          `${okCount} ${okCount === 1 ? 'pacote movido' : 'pacotes movidos'} para a lixeira (15 dias).`
+        );
+      } else {
+        showToast('Não foi possível mover os pacotes para a lixeira.', 'error');
+      }
+    } finally {
+      setBulkLoading('');
     }
   };
 
@@ -155,6 +430,32 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('active')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                    viewMode === 'active'
+                      ? 'bg-[#27272A] text-white'
+                      : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                  }`}
+                >
+                  <span>Ativos ({activePackages.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('trash')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                    viewMode === 'trash'
+                      ? 'bg-[#27272A] text-white'
+                      : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                  }`}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Lixeira ({trashedPackages.length})</span>
+                </button>
+              </div>
+
+              <div className="inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]">
                 {[
                   { id: 'ALL', label: 'Todos' },
                   { id: 'COMPO', label: 'COMPO' },
@@ -176,30 +477,170 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                 ))}
               </div>
 
-              <div className="inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]">
-                {[
-                  { id: 'ALL', label: 'Todos status' },
-                  { id: 'awaiting_client', label: 'Aguardando cliente' },
-                  { id: 'client_responded', label: 'Avaliado pelo cliente' },
-                  { id: 'reviewed', label: 'Revisado' },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setStatusFilter(opt.id)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      statusFilter === opt.id
-                        ? 'bg-[#27272A] text-white'
-                        : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+              {viewMode === 'active' && (
+                <div className="inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]">
+                  {[
+                    { id: 'ALL', label: 'Todos status' },
+                    { id: 'awaiting_client', label: 'Aguardando cliente' },
+                    { id: 'client_responded', label: 'Avaliado pelo cliente' },
+                    { id: 'reviewed', label: 'Revisado' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setStatusFilter(opt.id)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                        statusFilter === opt.id
+                          ? 'bg-[#27272A] text-white'
+                          : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {viewMode === 'active' && (
+                <div className="inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]">
+                  {[
+                    { id: 'ALL', label: `Todos (${activePackages.length})` },
+                    {
+                      id: 'OPEN',
+                      label: `Não fechados (${openPackagesCount})`,
+                    },
+                    {
+                      id: 'CLOSED',
+                      label: `Fechados (${closedPackagesCount})`,
+                    },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setClosedFilter(opt.id)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                        closedFilter === opt.id
+                          ? 'bg-[#27272A] text-white'
+                          : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
+
+          {viewMode === 'active' && filteredPackages.length > 0 && (
+            <div className="pt-2.5 border-t border-[#27272A] flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={toggleSelectAllFiltered}
+                className="inline-flex items-center gap-2 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+              >
+                <span
+                  data-card-checkbox={
+                    allFilteredSelected ? 'checked' : 'unchecked'
+                  }
+                  className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${
+                    allFilteredSelected
+                      ? 'bg-[#FAFAFA] border-[#FAFAFA] text-[#09090B]'
+                      : 'bg-[#09090B] border-zinc-600 text-transparent'
+                  }`}
+                >
+                  <Check className="w-3 h-3 stroke-[3]" />
+                </span>
+                <span>Selecionar todos</span>
+              </button>
+
+              {selectedTokens.length > 0 && (
+                <span className="text-xs font-medium text-[#F4F4F5] tabular-nums">
+                  {selectedTokens.length}{' '}
+                  {selectedTokens.length === 1 ? 'selecionado' : 'selecionados'}
+                </span>
+              )}
+            </div>
+          )}
         </div>
+
+        {/* Bulk Action Bar */}
+        {viewMode === 'active' && selectedTokens.length > 0 && (
+          <div className="bg-[#141417] border border-[#27272A] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 animate-content-fade">
+            <div className="flex items-center gap-2.5">
+              <span className="px-2.5 py-1 rounded-full bg-[#FAFAFA] text-[#09090B] text-xs font-semibold tabular-nums">
+                {selectedTokens.length}{' '}
+                {selectedTokens.length === 1 ? 'selecionado' : 'selecionados'}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={Boolean(bulkLoading)}
+                onClick={() => handleBulkClosedStatus(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 hover:bg-emerald-500/25 text-xs font-semibold text-emerald-400 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {bulkLoading === 'close' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                <span>Marcar como Fechados</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={Boolean(bulkLoading)}
+                onClick={() => handleBulkClosedStatus(false)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {bulkLoading === 'open' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RotateCcw className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                )}
+                <span>Marcar como Não fechados</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={Boolean(bulkLoading)}
+                onClick={handleBulkMoveToTrash}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/35 hover:bg-rose-500/20 text-xs font-semibold text-rose-400 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {bulkLoading === 'trash' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                <span>Mover para lixeira</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={Boolean(bulkLoading)}
+                onClick={() => setSelectedTokens([])}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Limpar seleção</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Trash Retention Info Banner */}
+        {viewMode === 'trash' && (
+          <div className="bg-[#141417] border border-dashed border-rose-500/40 rounded-2xl px-4 py-3 flex items-center gap-3 text-xs text-[#F4F4F5]">
+            <div className="w-8 h-8 rounded-lg bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
+              <Info className="w-4 h-4" />
+            </div>
+            <p className="text-[#A1A1AA] leading-relaxed">
+              Pacotes na lixeira ficam inacessíveis para clientes e são excluídos definitivamente após 15 dias.
+            </p>
+          </div>
+        )}
 
         {/* List */}
         {loading ? (
@@ -210,21 +651,33 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
         ) : filteredPackages.length === 0 ? (
           <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-10 text-center space-y-3">
             <div className="w-12 h-12 rounded-2xl bg-[#09090B] border border-[#27272A] flex items-center justify-center mx-auto text-[#F4F4F5]">
-              <Package className="w-5 h-5" />
+              {viewMode === 'trash' ? (
+                <Trash2 className="w-5 h-5" />
+              ) : (
+                <Package className="w-5 h-5" />
+              )}
             </div>
             <div className="space-y-1 max-w-md mx-auto">
               <h2 className="text-sm font-semibold text-[#F4F4F5]">
-                {packages.length === 0
+                {viewMode === 'trash'
+                  ? trashedPackages.length === 0
+                    ? 'A lixeira de pacotes está vazia'
+                    : 'Nenhum pacote encontrado na lixeira'
+                  : activePackages.length === 0
                   ? 'Nenhum pacote criado ainda'
                   : 'Nenhum pacote encontrado'}
               </h2>
               <p className="text-xs text-[#A1A1AA] leading-relaxed">
-                {packages.length === 0
+                {viewMode === 'trash'
+                  ? trashedPackages.length === 0
+                    ? 'Pacotes removidos permanecem aqui por 15 dias antes da exclusão definitiva.'
+                    : 'Ajuste os filtros ou a busca para visualizar outros pacotes na lixeira.'
+                  : activePackages.length === 0
                   ? 'Selecione talentos e crie um pacote COMPO, MODELS ou POLA para compartilhar com seus clientes.'
                   : 'Ajuste os filtros ou a busca para visualizar outros pacotes.'}
               </p>
             </div>
-            {packages.length === 0 && (
+            {viewMode === 'active' && activePackages.length === 0 && (
               <button
                 type="button"
                 onClick={() => setIsCreateOpen(true)}
@@ -234,6 +687,126 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                 <span>Criar primeiro pacote</span>
               </button>
             )}
+          </div>
+        ) : viewMode === 'trash' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {filteredPackages.map((pkg) => {
+              const token = pkg.token || pkg.id;
+              const pkgTalents = Array.isArray(pkg.talents) ? pkg.talents : [];
+              const typeMeta = PACKAGE_TYPES[pkg.type] || PACKAGE_TYPES.MODELS;
+              const remainingDays = getPackageTrashRemainingDays(pkg);
+              const remainingLabel =
+                remainingDays === null
+                  ? 'Expira em 15 dias'
+                  : remainingDays <= 0
+                  ? 'Expira hoje'
+                  : remainingDays === 1
+                  ? 'Expira em 1 dia'
+                  : `Expira em ${remainingDays} dias`;
+
+              return (
+                <div
+                  key={token}
+                  className="bg-[#141417] border border-dashed border-[#27272A] hover:border-zinc-600 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-bold tracking-wider text-[#F4F4F5]">
+                            {typeMeta.label}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-300 border border-dashed border-rose-500/45 text-[10px] font-medium tabular-nums">
+                            {remainingLabel}
+                          </span>
+                        </div>
+                        <h2 className="font-serif text-lg font-medium text-[#FAFAFA] truncate">
+                          {pkg.title}
+                        </h2>
+                        <p className="text-xs text-[#A1A1AA] truncate">
+                          Para:{' '}
+                          <strong className="text-[#F4F4F5] font-medium">
+                            {pkg.clientName}
+                          </strong>
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Avatar Stack */}
+                    <div className="flex items-center gap-2.5 min-w-0 pt-1">
+                      <div className="flex -space-x-2 shrink-0">
+                        {pkgTalents.slice(0, 4).map((t) => (
+                          <div
+                            key={t.talentId}
+                            className="w-8 h-8 rounded-full bg-[#09090B] border-2 border-[#141417] overflow-hidden flex items-center justify-center"
+                          >
+                            {t.coverPhoto ? (
+                              <SmartImage
+                                src={t.coverPhoto}
+                                alt={t.nomeArtistico}
+                                className="w-full h-full object-cover object-top"
+                              />
+                            ) : (
+                              <User className="w-3.5 h-3.5 text-[#71717A]" />
+                            )}
+                          </div>
+                        ))}
+                        {pkgTalents.length > 4 && (
+                          <div className="w-8 h-8 rounded-full bg-[#09090B] border-2 border-[#141417] flex items-center justify-center text-[10px] font-semibold text-[#F4F4F5]">
+                            +{pkgTalents.length - 4}
+                          </div>
+                        )}
+                      </div>
+                      <span className="text-xs text-[#A1A1AA] truncate">
+                        {pkgTalents.length}{' '}
+                        {pkgTalents.length === 1 ? 'talento' : 'talentos'}
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] text-[#71717A]">
+                      Movido para a lixeira por {pkg.deletedBy || 'Booker'} em{' '}
+                      {formatPackageDateTime(pkg.deletedAt)}
+                    </p>
+                  </div>
+
+                  {/* Trash Actions */}
+                  <div className="pt-3 border-t border-[#27272A] flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      disabled={restoringToken === token}
+                      onClick={() => handleRestorePackage(pkg)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-emerald-500/50 hover:text-emerald-400 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {restoringToken === token ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      )}
+                      <span>Restaurar</span>
+                    </button>
+
+                    {isAdmin ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteConfirmInput('');
+                          setPermanentDeletePkg(pkg);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/35 hover:bg-red-500/20 text-xs font-semibold text-red-400 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Excluir definitivamente</span>
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-[#71717A]">
+                        <Lock className="w-3 h-3 shrink-0" />
+                        <span>Apenas administradores podem excluir definitivamente</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -251,43 +824,84 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                 ? pkg.clientSelection.selectedTalentIds.length
                 : 0;
 
+              const isSelected = selectedTokenSet.has(String(token));
+              const isClosed = pkg.isClosed === true;
+
               return (
                 <div
                   key={token}
-                  className="bg-[#141417] border border-[#27272A] hover:border-zinc-600 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors"
+                  onContextMenu={(e) => openContextMenuAt(e, pkg)}
+                  className={`bg-[#141417] border rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors ${
+                    isSelected
+                      ? 'border-[#FAFAFA]/60 ring-1 ring-[#FAFAFA]/20'
+                      : 'border-[#27272A] hover:border-zinc-600'
+                  }`}
                 >
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-bold tracking-wider text-[#F4F4F5]">
-                            {typeMeta.label}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${statusMeta.badgeClass}`}
-                          >
-                            {statusMeta.label}
-                          </span>
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => toggleSelectToken(token)}
+                          data-card-checkbox={
+                            isSelected ? 'checked' : 'unchecked'
+                          }
+                          aria-label={`Selecionar pacote ${pkg.title}`}
+                          className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#FAFAFA] border-[#FAFAFA] text-[#09090B]'
+                              : 'bg-[#09090B] border-zinc-600 hover:border-zinc-400 text-transparent'
+                          }`}
+                        >
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </button>
+
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-bold tracking-wider text-[#F4F4F5]">
+                              {typeMeta.label}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${statusMeta.badgeClass}`}
+                            >
+                              {statusMeta.label}
+                            </span>
+                            {isClosed ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/35">
+                                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                <span>Fechado</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/5 text-amber-400 border border-amber-500/30">
+                                <span>Não fechado</span>
+                              </span>
+                            )}
+                          </div>
+                          <h2 className="font-serif text-lg font-medium text-[#FAFAFA] truncate">
+                            {pkg.title}
+                          </h2>
+                          <p className="text-xs text-[#A1A1AA] truncate">
+                            Para:{' '}
+                            <strong className="text-[#F4F4F5] font-medium">
+                              {pkg.clientName}
+                            </strong>
+                          </p>
                         </div>
-                        <h2 className="font-serif text-lg font-medium text-[#FAFAFA] truncate">
-                          {pkg.title}
-                        </h2>
-                        <p className="text-xs text-[#A1A1AA] truncate">
-                          Para:{' '}
-                          <strong className="text-[#F4F4F5] font-medium">
-                            {pkg.clientName}
-                          </strong>
-                        </p>
                       </div>
 
                       <button
                         type="button"
-                        onClick={() => setConfirmDeletePkg(pkg)}
-                        title="Excluir pacote"
-                        aria-label={`Excluir ${pkg.title}`}
-                        className="p-1.5 rounded-lg text-[#71717A] hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer shrink-0"
+                        disabled={movingToTrashToken === token}
+                        onClick={(e) => openContextMenuAt(e, pkg, e.currentTarget)}
+                        title="Ações do pacote"
+                        aria-label={`Ações para ${pkg.title}`}
+                        className="p-1.5 rounded-lg text-[#71717A] hover:text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        {movingToTrashToken === token ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <MoreVertical className="w-4 h-4" />
+                        )}
                       </button>
                     </div>
 
@@ -391,16 +1005,124 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
         )}
       </div>
 
-      {/* Create Modal */}
+      {/* Create / Edit Modal */}
       <CreateOrAddPackageModal
-        isOpen={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
+        isOpen={isCreateOpen || Boolean(editingPkg)}
+        onClose={() => {
+          setIsCreateOpen(false);
+          setEditingPkg(null);
+        }}
         initialTalents={[]}
         allTalents={talents}
-        existingPackages={packages}
+        existingPackages={activePackages}
         defaultMode="create"
+        editingPackage={editingPkg}
         onPackageCreated={() => showToast('Pacote criado com sucesso!')}
+        onPackageUpdated={(res) =>
+          showToast(
+            res?.refreshedOnly
+              ? 'Mídias do elenco atualizadas!'
+              : 'Pacote atualizado com sucesso!'
+          )
+        }
       />
+
+      {/* Floating Right-Click / More Context Menu */}
+      {contextMenu?.pkg && (
+        <div
+          data-package-context-menu="true"
+          style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+          className="fixed z-[65] w-56 bg-[#141417] border border-[#27272A] rounded-xl shadow-2xl py-1.5 text-xs text-[#F4F4F5] animate-content-fade"
+          role="menu"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              const target = contextMenu.pkg;
+              setContextMenu(null);
+              setEditingPkg(target);
+            }}
+            className="w-full px-3.5 py-2 flex items-center gap-2.5 text-left hover:bg-[#27272A]/60 transition-colors cursor-pointer"
+            role="menuitem"
+          >
+            <Pencil className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span>Editar pacote</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const target = contextMenu.pkg;
+              setContextMenu(null);
+              handleToggleSingleClosed(target);
+            }}
+            className="w-full px-3.5 py-2 flex items-center gap-2.5 text-left hover:bg-[#27272A]/60 transition-colors cursor-pointer"
+            role="menuitem"
+          >
+            {contextMenu.pkg.isClosed ? (
+              <>
+                <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                <span>Reabrir como Não fechado</span>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Marcar como Fechado</span>
+              </>
+            )}
+          </button>
+
+          <div className="my-1 border-t border-[#27272A]" />
+
+          <button
+            type="button"
+            onClick={() => {
+              const tok = contextMenu.pkg.token || contextMenu.pkg.id;
+              setContextMenu(null);
+              handleCopyUrl(tok);
+            }}
+            className="w-full px-3.5 py-2 flex items-center gap-2.5 text-left hover:bg-[#27272A]/60 transition-colors cursor-pointer"
+            role="menuitem"
+          >
+            <Copy className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span>Copiar link</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const tok = contextMenu.pkg.token || contextMenu.pkg.id;
+              setContextMenu(null);
+              window.open(
+                buildPackagePublicUrl(tok),
+                '_blank',
+                'noopener,noreferrer'
+              );
+            }}
+            className="w-full px-3.5 py-2 flex items-center gap-2.5 text-left hover:bg-[#27272A]/60 transition-colors cursor-pointer"
+            role="menuitem"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span>Abrir prévia</span>
+          </button>
+
+          <div className="my-1 border-t border-[#27272A]" />
+
+          <button
+            type="button"
+            onClick={() => {
+              const target = contextMenu.pkg;
+              setContextMenu(null);
+              handleMoveToTrash(target);
+            }}
+            className="w-full px-3.5 py-2 flex items-center gap-2.5 text-left text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+            role="menuitem"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Mover para lixeira</span>
+          </button>
+        </div>
+      )}
 
       {/* Evaluation Modal */}
       <PackageEvaluationModal
@@ -416,48 +1138,108 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
         }}
       />
 
-      {/* Confirm Delete Modal */}
-      {confirmDeletePkg && (
+      {/* Admin Permanent Delete Confirmation Modal */}
+      {permanentDeletePkg && isAdmin && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => !isDeleting && setConfirmDeletePkg(null)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-content-fade"
+          onClick={() => {
+            if (!isDeleting) {
+              setPermanentDeletePkg(null);
+              setDeleteConfirmInput('');
+            }
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="permanent-delete-package-title"
         >
           <div
-            className="w-[calc(100vw-2rem)] sm:w-full max-w-sm bg-[#141417] border border-[#27272A] rounded-2xl p-5 space-y-4 shadow-2xl"
+            className="w-[calc(100vw-2rem)] sm:w-full max-w-md bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-red-500/10 border border-red-500/25 flex items-center justify-center text-red-400 shrink-0">
-                <AlertTriangle className="w-4 h-4" />
+              <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/25 flex items-center justify-center text-red-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
               </div>
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-[#F4F4F5]">
-                  Excluir pacote?
+              <div className="min-w-0 space-y-1">
+                <h3
+                  id="permanent-delete-package-title"
+                  className="text-base font-semibold text-[#F4F4F5]"
+                >
+                  Excluir pacote permanentemente?
                 </h3>
-                <p className="text-xs text-[#A1A1AA] leading-relaxed">
-                  O link público de &ldquo;{confirmDeletePkg.title}&rdquo; deixará
-                  de funcionar imediatamente.
-                </p>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2">
+            <div className="bg-red-500/10 border border-red-500/30 rounded-xl px-3.5 py-2.5 text-xs font-medium text-red-400">
+              Atenção: esta ação é permanente e irreversível.
+            </div>
+
+            <p className="text-xs text-[#A1A1AA] leading-relaxed">
+              Ao confirmar, o pacote{' '}
+              <span className="font-semibold text-[#F4F4F5]">
+                &ldquo;{permanentDeletePkg.title}&rdquo;
+              </span>{' '}
+              ({permanentDeletePkg.clientName}) será removido definitivamente do
+              sistema e não poderá ser recuperado.
+            </p>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="confirm-permanent-delete-package-input"
+                className="block text-xs text-[#A1A1AA]"
+              >
+                Para confirmar, digite{' '}
+                <code className="px-1.5 py-0.5 rounded bg-[#09090B] border border-[#27272A] font-mono font-semibold text-red-400">
+                  excluir
+                </code>{' '}
+                no campo abaixo:
+              </label>
+              <input
+                id="confirm-permanent-delete-package-input"
+                type="text"
+                autoComplete="off"
+                placeholder="Digite excluir"
+                value={deleteConfirmInput}
+                disabled={isDeleting}
+                onChange={(e) =>
+                  setDeleteConfirmInput(stripEmojis(e.target.value))
+                }
+                className="w-full min-w-0 px-3 py-2.5 bg-[#09090B] border border-[#27272A] focus:border-red-500 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#27272A]">
               <button
                 type="button"
                 disabled={isDeleting}
-                onClick={() => setConfirmDeletePkg(null)}
-                className="px-3.5 py-2 rounded-lg border border-[#27272A] bg-[#09090B] hover:bg-[#1C1C21] text-xs font-medium text-[#F4F4F5] cursor-pointer"
+                onClick={() => {
+                  setPermanentDeletePkg(null);
+                  setDeleteConfirmInput('');
+                }}
+                className="px-4 py-2 rounded-lg bg-[#09090B] hover:bg-[#1C1C21] border border-[#27272A] text-xs font-medium text-[#F4F4F5] disabled:opacity-50 transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="button"
-                disabled={isDeleting}
-                onClick={handleConfirmDelete}
-                className="theme-dark-preserve inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-500 hover:bg-red-600 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+                disabled={
+                  isDeleting ||
+                  deleteConfirmInput.trim().toLowerCase() !== 'excluir'
+                }
+                onClick={handleConfirmPermanentDelete}
+                className="theme-dark-preserve inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                {isDeleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Excluir</span>
+                {isDeleting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Excluindo...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Excluir definitivamente</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

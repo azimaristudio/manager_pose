@@ -727,7 +727,10 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
   ];
 
   const pendingPackageReviews = useMemo(
-    () => packages.filter((p) => p && p.needsBookerReview === true),
+    () =>
+      packages.filter(
+        (p) => p && p.isDeleted !== true && p.needsBookerReview === true
+      ),
     [packages]
   );
 
@@ -1387,9 +1390,14 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                       allTalentsById
                     );
                     const isReviewDeletion = target.mode === 'review_deletion';
-                    const isPurged = target.mode === 'purged';
+                    const isPurged =
+                      target.mode === 'purged' ||
+                      target.mode === 'purged_package';
                     const isDeletedLog =
-                      log.action === 'deleted' || isReviewDeletion;
+                      log.action === 'deleted' ||
+                      log.action === 'package_purged' ||
+                      log.action === 'package_expired' ||
+                      isReviewDeletion;
                     const displayName = formatTitleCase(
                       log.talentName || 'Talento'
                     );
@@ -1469,6 +1477,12 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                           onClick={() => {
                             if (isReviewDeletion) {
                               setReviewTalentId(target.talent.id);
+                            } else if (target.mode === 'purged_package') {
+                              showDashboardToast({
+                                type: 'info',
+                                title:
+                                  'Este pacote já foi excluído definitivamente do sistema.',
+                              });
                             } else if (isPurged) {
                               showDashboardToast({
                                 type: 'info',
@@ -1591,10 +1605,13 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
             setReviewTalentId(talent.id);
           }
         }}
-        onPurgedTalentClick={() =>
+        onPurgedTalentClick={(mode) =>
           showDashboardToast({
             type: 'info',
-            title: 'Este perfil já foi excluído definitivamente do sistema.',
+            title:
+              mode === 'purged_package'
+                ? 'Este pacote já foi excluído definitivamente do sistema.'
+                : 'Este perfil já foi excluído definitivamente do sistema.',
           })
         }
       />

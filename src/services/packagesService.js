@@ -11,12 +11,19 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import { logActivity } from './auditLogService';
+import { logActivity, resolveActorName } from './auditLogService';
 import { stripEmojis } from '../utils/fichaValidation';
+import { verifyCurrentUserIsAdmin } from '../utils/roleUtils';
 import { collectTalentPhotos } from '../components/talents/TalentPhotosManager';
 import { extractCuratedPolas } from '../components/talents/TalentCuratedPolasTab';
+
+export const PACKAGE_TRASH_RETENTION_DAYS = 15;
+export const PACKAGE_TRASH_RETENTION_MS =
+  PACKAGE_TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+const purgingPackageTokens = new Set();
 
 export const PACKAGE_TYPES = {
   COMPO: {
@@ -114,18 +121,52 @@ export function buildPackageWhatsappUrl(pkg) {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
+function toMillisSafe(tsOrDate) {
+  if (!tsOrDate) return NaN;
+  if (typeof tsOrDate.toMillis === 'function') {
+    return tsOrDate.toMillis();
+  }
+  if (typeof tsOrDate.toDate === 'function') {
+    return tsOrDate.toDate().getTime();
+  }
+  if (typeof tsOrDate.seconds === 'number') {
+    return tsOrDate.seconds * 1000;
+  }
+  if (tsOrDate instanceof Date) {
+    return tsOrDate.getTime();
+  }
+  if (typeof tsOrDate === 'number' || typeof tsOrDate === 'string') {
+    return new Date(tsOrDate).getTime();
+  }
+  return NaN;
+}
+
+export function isPackageTrashExpired(pkg, nowMs = Date.now()) {
+  if (!pkg || pkg.isDeleted !== true) return false;
+  const expiresMs = toMillisSafe(pkg.trashExpiresAt);
+  return Number.isFinite(expiresMs) && expiresMs <= nowMs;
+}
+
+export function getPackageTrashRemainingDays(pkg, nowMs = Date.now()) {
+  if (!pkg || pkg.isDeleted !== true) return null;
+  const expiresMs = toMillisSafe(pkg.trashExpiresAt);
+  if (!Number.isFinite(expiresMs)) return null;
+  const diffMs = expiresMs - nowMs;
+  if (diffMs <= 0) return 0;
+  return Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+}
+
+export function splitPackagesByTrash(items = []) {
+  const list = Array.isArray(items) ? items : [];
+  return {
+    active: list.filter((p) => p && p.isDeleted !== true),
+    trashed: list.filter((p) => p && p.isDeleted === true),
+  };
+}
+
 export function formatPackageDateTime(tsOrDate) {
   if (!tsOrDate) return '—';
-  let ms = NaN;
-  if (typeof tsOrDate.toMillis === 'function') {
-    ms = tsOrDate.toMillis();
-  } else if (typeof tsOrDate.toDate === 'function') {
-    ms = tsOrDate.toDate().getTime();
-  } else if (typeof tsOrDate.seconds === 'number') {
-    ms = tsOrDate.seconds * 1000;
-  } else {
-    ms = new Date(tsOrDate).getTime();
-  }
+  const ms = toMillisSafe(tsOrDate);
   if (!Number.isFinite(ms)) return '—';
   const d = new Date(ms);
   const dd = String(d.getDate()).padStart(2, '0');
@@ -340,6 +381,9 @@ export async function createPackage({
     status: 'awaiting_client',
     clientSelection: null,
     needsBookerReview: false,
+    isClosed: false,
+    closedAt: null,
+    isDeleted: false,
     createdAt: nowTs,
     updatedAt: nowTs,
     createdBy,
@@ -382,6 +426,9 @@ export async function addTalentsToPackage(token, newTalents = []) {
   }
 
   const existing = snap.data() || {};
+  if (existing.isDeleted === true) {
+    throw new Error('Não é possível incluir talentos em um pacote na lixeira.');
+  }
   const existingTalents = Array.isArray(existing.talents)
     ? existing.talents
     : [];
@@ -432,6 +479,9 @@ export async function removeTalentFromPackage(token, talentId) {
   if (!snap.exists()) return;
 
   const existing = snap.data() || {};
+  if (existing.isDeleted === true) {
+    throw new Error('Não é possível incluir talentos em um pacote na lixeira.');
+  }
   const existingTalents = Array.isArray(existing.talents)
     ? existing.talents
     : [];
@@ -475,10 +525,358 @@ export async function refreshPackageMedia(token, latestTalents = []) {
   });
 }
 
-export async function deletePackage(token) {
+export async function updatePackage(token, updates = {}, user = null) {
   const cleanToken = String(token || '').trim();
   if (!cleanToken) throw new Error('Token do pacote inválido.');
+
+  const ref = doc(db, 'packages', cleanToken);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) {
+    throw new Error('Pacote não encontrado.');
+  }
+
+  const existing = snap.data() || {};
+  if (existing.isDeleted === true) {
+    throw new Error('Não é possível editar um pacote na lixeira.');
+  }
+
+  const cleanTitle = stripEmojis(updates.title ?? existing.title).trim();
+  const cleanClient = stripEmojis(updates.clientName ?? existing.clientName).trim();
+  if (!cleanTitle) {
+    throw new Error('Informe o nome do pacote.');
+  }
+  if (!cleanClient) {
+    throw new Error('Informe o nome do cliente / marca.');
+  }
+
+  const fallbackType = PACKAGE_TYPES[existing.type] ? existing.type : 'MODELS';
+  const nextType = PACKAGE_TYPES[updates.type] ? updates.type : fallbackType;
+  const typeChanged = nextType !== existing.type;
+
+  const liveById = new Map(
+    (Array.isArray(updates.liveTalents) ? updates.liveTalents : [])
+      .filter((t) => t && t.id)
+      .map((t) => [String(t.id), t])
+  );
+
+  const rawTalents = Array.isArray(updates.talents)
+    ? updates.talents
+    : Array.isArray(existing.talents)
+    ? existing.talents
+    : [];
+
+  const seenIds = new Set();
+  const nextTalents = [];
+
+  rawTalents.forEach((item) => {
+    const tid = String(item?.talentId || item?.id || '').trim();
+    if (!tid || seenIds.has(tid)) return;
+    seenIds.add(tid);
+
+    const isSnapshot = Boolean(
+      item?.talentId && Array.isArray(item?.mediaItems) && !item?.overview
+    );
+
+    if (typeChanged || updates.refreshMedia || !isSnapshot) {
+      const liveTalent =
+        liveById.get(tid) || (!isSnapshot && item?.id ? item : null);
+      if (liveTalent && !liveTalent._snapshotFallback) {
+        nextTalents.push(buildTalentPackageSnapshot(liveTalent, nextType));
+        return;
+      }
+
+      const fallbackSnap = item?._snapshotFallback || item;
+      if (fallbackSnap && typeof fallbackSnap === 'object') {
+        nextTalents.push({
+          ...fallbackSnap,
+          talentId: String(fallbackSnap.talentId || tid),
+          mediaItems: typeChanged
+            ? []
+            : Array.isArray(fallbackSnap.mediaItems)
+            ? fallbackSnap.mediaItems
+            : [],
+        });
+      }
+      return;
+    }
+
+    nextTalents.push(item);
+  });
+
+  if (nextTalents.length === 0) {
+    throw new Error('Selecione pelo menos um talento para o pacote.');
+  }
+
+  await updateDoc(ref, {
+    title: cleanTitle,
+    clientName: cleanClient,
+    type: nextType,
+    talents: nextTalents,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    const actor = user || auth.currentUser;
+    const actorOverride =
+      actor?.displayName?.trim() || actor?.email?.trim() || null;
+    await logActivity({
+      action: 'package_updated',
+      talentId: '',
+      talentName: `${cleanClient} — ${cleanTitle}`,
+      talentCode: nextType,
+      talentPhoto: nextTalents[0]?.coverPhoto || null,
+      details: `Editou o pacote "${cleanTitle}" (${cleanClient} • ${nextType} • ${nextTalents.length} ${nextTalents.length === 1 ? 'talento' : 'talentos'})`,
+      actorOverride,
+    });
+  } catch {
+    // Audit log failure must never block package update
+  }
+
+  return {
+    token: cleanToken,
+    title: cleanTitle,
+    clientName: cleanClient,
+    type: nextType,
+    talents: nextTalents,
+  };
+}
+
+export async function setPackagesClosedStatus(
+  tokensOrPkgs,
+  isClosed,
+  user = null
+) {
+  const rawList = Array.isArray(tokensOrPkgs) ? tokensOrPkgs : [tokensOrPkgs];
+  const entries = [];
+  const seen = new Set();
+
+  rawList.forEach((item) => {
+    const isObj = item && typeof item === 'object';
+    const token = String(
+      isObj ? item.token || item.id || '' : item || ''
+    ).trim();
+    if (!token || seen.has(token)) return;
+    seen.add(token);
+    entries.push({ token, pkg: isObj ? item : null });
+  });
+
+  const nextClosed = Boolean(isClosed);
+  if (entries.length === 0) {
+    return { updatedCount: 0, isClosed: nextClosed };
+  }
+
+  const batch = writeBatch(db);
+  entries.forEach(({ token }) => {
+    batch.update(doc(db, 'packages', token), {
+      isClosed: nextClosed,
+      closedAt: nextClosed ? serverTimestamp() : null,
+      updatedAt: serverTimestamp(),
+    });
+  });
+
+  await batch.commit();
+
+  try {
+    const actor = user || auth.currentUser;
+    const actorOverride =
+      actor?.displayName?.trim() || actor?.email?.trim() || null;
+    const action = nextClosed ? 'package_closed' : 'package_reopened';
+
+    if (entries.length === 1 && entries[0].pkg) {
+      const single = entries[0].pkg;
+      const title = single.title || 'Pacote';
+      const clientName = single.clientName || 'Cliente';
+      await logActivity({
+        action,
+        talentId: '',
+        talentName: `${clientName} — ${title}`,
+        talentCode: single.type || '',
+        talentPhoto: single.talents?.[0]?.coverPhoto || null,
+        details: nextClosed
+          ? `Marcou o pacote "${title}" (${clientName}) como Fechado`
+          : `Reabriu o pacote "${title}" (${clientName}) como Não fechado`,
+        actorOverride,
+      });
+    } else {
+      const count = entries.length;
+      const label = count === 1 ? '1 pacote' : `${count} pacotes`;
+      await logActivity({
+        action,
+        talentId: '',
+        talentName: label,
+        talentCode: '',
+        talentPhoto: entries[0]?.pkg?.talents?.[0]?.coverPhoto || null,
+        details: nextClosed
+          ? `Marcou ${label} como Fechado`
+          : `Reabriu ${label} como Não fechado`,
+        actorOverride,
+      });
+    }
+  } catch {
+    // Audit log failure must never block closed status update
+  }
+
+  return {
+    updatedCount: entries.length,
+    isClosed: nextClosed,
+  };
+}
+
+export async function movePackageToTrash(pkg, user = null) {
+  const cleanToken = String(pkg?.token || pkg?.id || '').trim();
+  if (!cleanToken) throw new Error('Token do pacote inválido.');
+
+  const actor = user || auth.currentUser;
+  const deletedBy =
+    actor?.displayName?.trim() ||
+    actor?.email?.trim() ||
+    resolveActorName();
+  const deletedByUid = actor?.uid || '';
+  const trashExpiresAt = Timestamp.fromMillis(
+    Date.now() + PACKAGE_TRASH_RETENTION_MS
+  );
+
+  await updateDoc(doc(db, 'packages', cleanToken), {
+    isDeleted: true,
+    deletedAt: serverTimestamp(),
+    trashExpiresAt,
+    deletedBy,
+    deletedByUid,
+    needsBookerReview: false,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    const title = pkg?.title || 'Pacote';
+    const clientName = pkg?.clientName || 'Cliente';
+    await logActivity({
+      action: 'package_trashed',
+      talentId: '',
+      talentName: `${clientName} — ${title}`,
+      talentCode: pkg?.type || '',
+      talentPhoto: pkg?.talents?.[0]?.coverPhoto || null,
+      details: `Moveu o pacote "${title}" (${clientName}) para a lixeira (15 dias)`,
+    });
+  } catch {
+    // Audit log failure must never block moving package to trash
+  }
+}
+
+export async function restorePackageFromTrash(pkg, user = null) {
+  const cleanToken = String(pkg?.token || pkg?.id || '').trim();
+  if (!cleanToken) throw new Error('Token do pacote inválido.');
+
+  await updateDoc(doc(db, 'packages', cleanToken), {
+    isDeleted: false,
+    deletedAt: null,
+    trashExpiresAt: null,
+    deletedBy: null,
+    deletedByUid: null,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    const actor = user || auth.currentUser;
+    const actorOverride =
+      actor?.displayName?.trim() || actor?.email?.trim() || null;
+    const title = pkg?.title || 'Pacote';
+    const clientName = pkg?.clientName || 'Cliente';
+    await logActivity({
+      action: 'package_restored',
+      talentId: '',
+      talentName: `${clientName} — ${title}`,
+      talentCode: pkg?.type || '',
+      talentPhoto: pkg?.talents?.[0]?.coverPhoto || null,
+      details: `Restaurou o pacote "${title}" (${clientName}) da lixeira`,
+      actorOverride,
+    });
+  } catch {
+    // Audit log failure must never block restoring package from trash
+  }
+}
+
+export async function permanentlyDeletePackage(pkg, user = null) {
+  const cleanToken = String(pkg?.token || pkg?.id || '').trim();
+  if (!cleanToken) throw new Error('Token do pacote inválido.');
+
+  const callerIsAdmin = await verifyCurrentUserIsAdmin();
+  if (!callerIsAdmin) {
+    throw new Error(
+      'Apenas administradores podem excluir pacotes definitivamente.'
+    );
+  }
+
   await deleteDoc(doc(db, 'packages', cleanToken));
+
+  const actor = user || auth.currentUser;
+  const actorName =
+    actor?.displayName?.trim() ||
+    actor?.email?.trim() ||
+    resolveActorName();
+  const title = pkg?.title || 'Pacote';
+  const clientName = pkg?.clientName || 'Cliente';
+
+  try {
+    await logActivity({
+      action: 'package_purged',
+      talentId: '',
+      talentName: `${clientName} — ${title}`,
+      talentCode: pkg?.type || '',
+      talentPhoto: null,
+      details: `${actorName} realizou a exclusão definitiva do pacote "${title}" (${clientName})`,
+    });
+  } catch {
+    // Audit log failure must never block permanent deletion
+  }
+}
+
+export async function purgeExpiredPackages(
+  packages = [],
+  { isAdmin = false } = {}
+) {
+  if (!isAdmin || !Array.isArray(packages) || packages.length === 0) return;
+
+  const nowMs = Date.now();
+  const expired = packages.filter((p) => {
+    const token = String(p?.token || p?.id || '').trim();
+    return Boolean(token) && isPackageTrashExpired(p, nowMs);
+  });
+
+  if (expired.length === 0) return;
+
+  await Promise.allSettled(
+    expired.map(async (pkg) => {
+      const token = String(pkg?.token || pkg?.id || '').trim();
+      if (!token || purgingPackageTokens.has(token)) return;
+      purgingPackageTokens.add(token);
+      try {
+        await deleteDoc(doc(db, 'packages', token));
+        try {
+          const title = pkg?.title || 'Pacote';
+          const clientName = pkg?.clientName || 'Cliente';
+          await logActivity({
+            action: 'package_expired',
+            talentId: '',
+            talentName: `${clientName} — ${title}`,
+            talentCode: pkg?.type || '',
+            talentPhoto: null,
+            details: `Pacote "${title}" (${clientName}) expirou após 15 dias na lixeira e foi excluído definitivamente`,
+          });
+        } catch {
+          // Audit log failure must never block expired purge
+        }
+      } catch (err) {
+        if (err?.code !== 'permission-denied') {
+          console.warn(
+            `[Purge] Erro ao remover pacote expirado (${token}):`,
+            err
+          );
+        }
+      } finally {
+        purgingPackageTokens.delete(token);
+      }
+    })
+  );
 }
 
 export async function getPackageByToken(token) {
@@ -577,10 +975,19 @@ export async function markPackageReviewed(pkgOrToken) {
   }
 }
 
-export function subscribePackages(onData, onError, maxItems = 60) {
+export function subscribePackages(onData, onError, optionsOrMaxItems = 60) {
   if (!auth.currentUser) {
     return () => {};
   }
+
+  const isOptsObj =
+    optionsOrMaxItems && typeof optionsOrMaxItems === 'object';
+  const maxItems = isOptsObj
+    ? optionsOrMaxItems.maxItems ?? 60
+    : optionsOrMaxItems;
+  const includeDeleted = isOptsObj
+    ? Boolean(optionsOrMaxItems.includeDeleted)
+    : false;
 
   const q = query(
     collection(db, 'packages'),
@@ -595,7 +1002,8 @@ export function subscribePackages(onData, onError, maxItems = 60) {
         id: docSnap.id,
         ...docSnap.data(),
       }));
-      onData(items);
+      const split = splitPackagesByTrash(items);
+      onData(includeDeleted ? items : split.active, split);
     },
     (error) => {
       if (onError) onError(error);

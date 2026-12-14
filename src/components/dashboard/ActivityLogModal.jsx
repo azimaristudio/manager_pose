@@ -178,10 +178,13 @@ export default function ActivityLogModal({
               const meta = getActivityActionMeta(log.action);
               const target = resolveActivityLogTarget(log, talentsById);
               const isReviewDeletion = target.mode === 'review_deletion';
-              const isPurged = target.mode === 'purged';
+              const isPurged =
+                target.mode === 'purged' || target.mode === 'purged_package';
               const isDeletedLog =
                 log.action === 'deleted' ||
                 log.action === 'talent_purged' ||
+                log.action === 'package_purged' ||
+                log.action === 'package_expired' ||
                 isReviewDeletion;
               const displayName = formatTitleCase(log.talentName || 'Talento');
               const formattedWhen = formatActivityDateTime(log);
@@ -266,7 +269,7 @@ export default function ActivityLogModal({
                       if (isReviewDeletion) {
                         onReviewDeletedTalent(target.talent);
                       } else if (isPurged) {
-                        onPurgedTalentClick?.();
+                        onPurgedTalentClick?.(target.mode);
                       } else {
                         onSelectTalent(log.talentId);
                       }

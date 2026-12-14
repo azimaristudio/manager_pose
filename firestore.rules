@@ -95,10 +95,11 @@ service cloud.firestore {
 
     match /packages/{token} {
       allow get: if true;
-      allow list, create, delete: if request.auth != null;
+      allow list, create: if request.auth != null;
       allow update: if request.auth != null
         || (
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          resource.data.isDeleted != true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status',
             'needsBookerReview',
             'clientSelection',
@@ -107,6 +108,7 @@ service cloud.firestore {
           && request.resource.data.status == 'client_responded'
           && request.resource.data.needsBookerReview == true
         );
+      allow delete: if isAdmin();
     }
   }
 }

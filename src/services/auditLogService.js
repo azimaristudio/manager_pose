@@ -44,6 +44,14 @@ export const ACTIVITY_ACTION_META = {
     badgeClass:
       'bg-rose-500/10 text-rose-300 border border-dashed border-rose-500/45',
   },
+  package_trashed: {
+    label: 'Lixeira',
+    filterGroup: 'deleted',
+    variant: 'trash',
+    iconName: 'Trash2',
+    badgeClass:
+      'bg-rose-500/10 text-rose-300 border border-dashed border-rose-500/45',
+  },
 
   // Permanent Deletion & 24h Talent Quarantine (Stronger Red + solid border)
   deleted: {
@@ -76,6 +84,20 @@ export const ACTIVITY_ACTION_META = {
   },
   media_expired: {
     label: 'Expirada',
+    filterGroup: 'deleted',
+    variant: 'danger',
+    iconName: 'AlertTriangle',
+    badgeClass: 'bg-red-500/15 text-red-400 border border-red-500/45',
+  },
+  package_purged: {
+    label: 'Exclusão definitiva',
+    filterGroup: 'deleted',
+    variant: 'danger',
+    iconName: 'AlertTriangle',
+    badgeClass: 'bg-red-500/15 text-red-400 border border-red-500/45',
+  },
+  package_expired: {
+    label: 'Exclusão definitiva',
     filterGroup: 'deleted',
     variant: 'danger',
     iconName: 'AlertTriangle',
@@ -147,6 +169,34 @@ export const ACTIVITY_ACTION_META = {
     variant: 'positive',
     iconName: 'Check',
     badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+  },
+  package_restored: {
+    label: 'Restaurado',
+    filterGroup: 'status',
+    variant: 'positive',
+    iconName: 'RotateCcw',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+  },
+  package_updated: {
+    label: 'Pacote editado',
+    filterGroup: 'updated',
+    variant: 'neutral',
+    iconName: 'Pencil',
+    badgeClass: 'bg-zinc-800/70 text-zinc-300 border border-zinc-700',
+  },
+  package_closed: {
+    label: 'Fechado',
+    filterGroup: 'status',
+    variant: 'positive',
+    iconName: 'Check',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+  },
+  package_reopened: {
+    label: 'Reaberto',
+    filterGroup: 'status',
+    variant: 'status',
+    iconName: 'ArrowLeftRight',
+    badgeClass: 'bg-sky-500/10 text-sky-300 border border-sky-500/30',
   },
   approved: {
     label: 'Aprovado',
@@ -565,6 +615,14 @@ export function resolveActivityLogTarget(log, talentsById) {
 
   if (log?.action === 'talent_purged') {
     return { mode: 'purged', talent: null, pillLabel: 'Exclusão definitiva' };
+  }
+
+  if (log?.action === 'package_purged' || log?.action === 'package_expired') {
+    return {
+      mode: 'purged_package',
+      talent: null,
+      pillLabel: 'Exclusão definitiva',
+    };
   }
 
   if (log?.action === 'deleted') {
