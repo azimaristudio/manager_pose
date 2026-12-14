@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   onSnapshot,
   orderBy,
   query,
@@ -1048,6 +1049,58 @@ export async function updateTalentStatus(talentId, newStatus = 'Inativo') {
   await updateDoc(talentRef, payload);
 }
 
+function parseInviteSnapshotState(inviteData) {
+  if (!inviteData) return null;
+  const rawMax = Number(inviteData.maxUses);
+  const maxUses =
+    Number.isInteger(rawMax) && rawMax >= 1 ? Math.min(rawMax, 200) : 1;
+  const rawUses = Number(inviteData.usesCount);
+  const usesCount =
+    Number.isInteger(rawUses) && rawUses >= 0
+      ? rawUses
+      : inviteData.status === 'used'
+      ? maxUses
+      : 0;
+  const expMs =
+    typeof inviteData.expiresAt?.toMillis === 'function'
+      ? inviteData.expiresAt.toMillis()
+      : typeof inviteData.expiresAt?.toDate === 'function'
+      ? inviteData.expiresAt.toDate().getTime()
+      : typeof inviteData.expiresAt?.seconds === 'number'
+      ? inviteData.expiresAt.seconds * 1000
+      : new Date(inviteData.expiresAt || 0).getTime();
+
+  return { maxUses, usesCount, expMs };
+}
+
+function assertInviteUsable(snap) {
+  if (!snap.exists()) {
+    throw new Error(
+      'Convite inválido ou não encontrado. Solicite um novo link à agência.'
+    );
+  }
+  const data = snap.data() || {};
+  if (data.status === 'revoked') {
+    throw new Error(
+      'Este convite foi encerrado pela agência. Solicite um novo link.'
+    );
+  }
+  const state = parseInviteSnapshotState(data);
+  if (data.status === 'used' || state.usesCount >= state.maxUses) {
+    const err = new Error(
+      'Este convite já atingiu o limite de envios liberados.'
+    );
+    err.code = 'invite-exhausted';
+    throw err;
+  }
+  if (!Number.isFinite(state.expMs) || state.expMs <= Date.now()) {
+    throw new Error(
+      'Este convite expirou. Solicite um novo link à agência.'
+    );
+  }
+  return state;
+}
+
 export async function createPublicTalentFromFichaOnline({
   formData,
   profilePhotoFile = null,
@@ -1055,6 +1108,8 @@ export async function createPublicTalentFromFichaOnline({
   unit = 'ÉVORA MODELS',
   inviteToken,
   inviteRecipientName = '',
+  inviteBatchLabel = '',
+  inviteMaxUses = 1,
   inviteNameMismatch = false,
   onProgress,
 }) {
@@ -1064,6 +1119,10 @@ export async function createPublicTalentFromFichaOnline({
       'Convite exclusivo ausente ou inválido. Solicite um novo link à agência.'
     );
   }
+
+  const inviteRef = doc(db, 'talent_invites', cleanInviteToken);
+  const preflightSnap = await getDoc(inviteRef);
+  assertInviteUsable(preflightSnap);
 
   const trimmedUnit = String(unit || '').trim() || 'ÉVORA MODELS';
   const [unitFirst, ...unitRest] = trimmedUnit.split(' ');
@@ -1155,6 +1214,13 @@ export async function createPublicTalentFromFichaOnline({
 
   const { id: _discardId, ...fieldsWithoutId } = baseFields;
 
+  const freshInviteSnap = await getDoc(inviteRef);
+  const freshState = assertInviteUsable(freshInviteSnap);
+  const resolvedMaxUses = freshState.maxUses || Number(inviteMaxUses) || 1;
+  const nextUsesCount = freshState.usesCount + 1;
+  const nextInviteStatus = nextUsesCount >= resolvedMaxUses ? 'used' : 'active';
+  const cleanBatchLabel = String(inviteBatchLabel || '').trim();
+
   const docPayload = {
     ...fieldsWithoutId,
     code: generatedCode,
@@ -1165,7 +1231,9 @@ export async function createPublicTalentFromFichaOnline({
     source: 'ficha_online',
     inviteToken: cleanInviteToken,
     inviteRecipientName: String(inviteRecipientName || '').trim(),
-    inviteNameMismatch: Boolean(inviteNameMismatch),
+    inviteBatchLabel: cleanBatchLabel || null,
+    inviteMaxUses: resolvedMaxUses,
+    inviteNameMismatch: resolvedMaxUses > 1 ? false : Boolean(inviteNameMismatch),
     overview: {
       ...fieldsWithoutId.overview,
       info: {
@@ -1187,9 +1255,11 @@ export async function createPublicTalentFromFichaOnline({
 
   const batch = writeBatch(db);
   batch.set(newTalentRef, docPayload);
-  batch.update(doc(db, 'talent_invites', cleanInviteToken), {
-    status: 'used',
+  batch.update(inviteRef, {
+    status: nextInviteStatus,
+    usesCount: increment(1),
     usedAt: serverTimestamp(),
+    lastUsedAt: serverTimestamp(),
     usedByTalentId: newTalentRef.id,
     submittedName: submittedFullName,
   });
@@ -1202,7 +1272,12 @@ export async function createPublicTalentFromFichaOnline({
       talentName: docPayload.stageName || docPayload.fullName || 'Novo Talento',
       talentCode: docPayload.code || '',
       talentPhoto: docPayload.photoUrl || null,
-      details: 'Enviou cadastro pela Ficha Online',
+      details:
+        resolvedMaxUses > 1
+          ? `Enviou cadastro pela Ficha Online (${nextUsesCount}/${resolvedMaxUses}${
+              cleanBatchLabel ? ` • ${cleanBatchLabel}` : ''
+            })`
+          : 'Enviou cadastro pela Ficha Online',
       actorOverride: 'Ficha Online (Público)',
     });
   } catch {

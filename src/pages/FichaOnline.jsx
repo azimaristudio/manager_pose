@@ -91,6 +91,7 @@ import { createPublicTalentFromFichaOnline } from '../services/talentsService';
 import {
   formatInviteDateTime,
   getInviteByToken,
+  getInviteQuota,
   hasInviteNameMismatch,
 } from '../services/talentInvitesService';
 import NumericCombobox from '../components/ui/NumericCombobox';
@@ -1999,10 +2000,13 @@ export default function FichaOnline() {
     try {
       const inviteRecipientName =
         inviteState.invite?.recipientName || '';
-      const inviteNameMismatch = hasInviteNameMismatch(
-        inviteRecipientName,
-        fullName.trim()
-      );
+      const quota = getInviteQuota(inviteState.invite);
+      const inviteBatchLabel = quota.isBatch
+        ? inviteState.invite?.batchLabel || inviteState.invite?.recipientName || ''
+        : '';
+      const inviteNameMismatch = quota.isBatch
+        ? false
+        : hasInviteNameMismatch(inviteRecipientName, fullName.trim());
 
       await createPublicTalentFromFichaOnline({
         formData: deepStripEmojis(formData),
@@ -2011,6 +2015,8 @@ export default function FichaOnline() {
         unit,
         inviteToken,
         inviteRecipientName,
+        inviteBatchLabel,
+        inviteMaxUses: quota.maxUses,
         inviteNameMismatch,
         onProgress: setUploadProgress,
       });
@@ -2024,26 +2030,34 @@ export default function FichaOnline() {
     } catch (err) {
       console.error('Erro ao enviar ficha online:', err);
       setIsReviewModalOpen(false);
+      const isExhausted = err?.code === 'invite-exhausted';
       const isPermissionDenied =
         err?.code === 'permission-denied' ||
         /permission/i.test(String(err?.message || ''));
 
-      if (isPermissionDenied) {
+      if (isExhausted || isPermissionDenied) {
+        let refreshedInvite = inviteState.invite || null;
+        let refreshedReason = isExhausted ? 'used' : 'expired';
         try {
           const refreshed = await getInviteByToken(inviteToken);
           if (!refreshed.valid) {
+            refreshedInvite = refreshed.invite || refreshedInvite;
+            refreshedReason = refreshed.reason || refreshedReason;
             setInviteState({
               loading: false,
               valid: false,
-              reason: refreshed.reason || 'expired',
-              invite: refreshed.invite || null,
+              reason: refreshedReason,
+              invite: refreshedInvite,
             });
           }
         } catch {
           // ignore refresh error
         }
+        const refreshedQuota = getInviteQuota(refreshedInvite);
         const expiredMsg =
-          'Este convite já foi utilizado ou expirou. Solicite um novo link à agência.';
+          isExhausted || (refreshedReason === 'used' && refreshedQuota.isBatch)
+            ? 'Este convite já atingiu o limite de envios liberados.'
+            : 'Este convite já foi utilizado ou expirou. Solicite um novo link à agência.';
         setSubmitError(expiredMsg);
         showValidationToast(expiredMsg);
       } else {
@@ -2085,15 +2099,20 @@ export default function FichaOnline() {
     const isUsed = inviteState.reason === 'used';
     const isExpiredOrRevoked =
       inviteState.reason === 'expired' || inviteState.reason === 'revoked';
+    const blockedIsBatch = getInviteQuota(inviteState.invite).isBatch;
 
     const blockedTitle = isUsed
-      ? 'Este convite já foi utilizado'
+      ? blockedIsBatch
+        ? 'Limite de envios atingido'
+        : 'Este convite já foi utilizado'
       : isExpiredOrRevoked
       ? 'Este convite expirou ou foi cancelado'
       : 'Acesso exclusivo para talentos convidados';
 
     const blockedBody = isUsed
-      ? 'Cada link de cadastro permite apenas um envio. Caso precise corrigir alguma informação, fale com a equipe da agência.'
+      ? blockedIsBatch
+        ? 'Este convite já atingiu o limite de envios liberados. Caso precise realizar seu cadastro, solicite um novo link à equipe da agência.'
+        : 'Cada link de cadastro permite apenas um envio. Caso precise corrigir alguma informação, fale com a equipe da agência.'
       : isExpiredOrRevoked
       ? 'Solicite um novo link exclusivo ao seu booker para realizar o cadastro.'
       : 'O cadastro na agência funciona apenas através de um link pessoal e intransferível enviado pelo seu booker.';

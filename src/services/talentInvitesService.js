@@ -26,6 +26,33 @@ export const INVITE_EXPIRATION_OPTIONS = [
   { hours: 168, label: '7 dias' },
 ];
 
+export const INVITE_MAX_USES_PRESETS = [1, 5, 10, 20, 50];
+export const INVITE_MIN_USES = 1;
+export const INVITE_MAX_USES_LIMIT = 200;
+
+export function getInviteQuota(invite) {
+  const rawMax = Number(invite?.maxUses);
+  const maxUses =
+    Number.isInteger(rawMax) && rawMax >= INVITE_MIN_USES
+      ? Math.min(rawMax, INVITE_MAX_USES_LIMIT)
+      : 1;
+
+  const rawUses = Number(invite?.usesCount);
+  const usesCount =
+    Number.isInteger(rawUses) && rawUses >= 0
+      ? rawUses
+      : invite?.status === 'used'
+      ? maxUses
+      : 0;
+
+  return {
+    maxUses,
+    usesCount,
+    remaining: Math.max(0, maxUses - usesCount),
+    isBatch: maxUses > 1,
+  };
+}
+
 const URL_SAFE_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
 
@@ -96,24 +123,46 @@ export function formatInviteDateTime(tsOrDate) {
 
 export function resolveInviteEffectiveStatus(invite, nowMs = Date.now()) {
   if (!invite) return 'expired';
-  if (invite.status === 'used') return 'used';
   if (invite.status === 'revoked') return 'revoked';
+  const { maxUses, usesCount } = getInviteQuota(invite);
+  if (invite.status === 'used' || usesCount >= maxUses) return 'used';
   const expMs = toInviteMillis(invite.expiresAt);
   if (!Number.isFinite(expMs) || expMs <= nowMs) return 'expired';
+  if (usesCount > 0 && usesCount < maxUses) return 'active';
   return 'pending';
 }
 
 export async function createTalentInvite({
-  recipientName,
+  recipientName = '',
+  batchLabel = '',
+  maxUses = 1,
   expectedEmail = '',
   expiresInHours = 48,
   agencyUnit = 'ÉVORA MODELS',
   user = null,
 }) {
+  const parsedMaxUses = Math.floor(Number(maxUses));
+  if (
+    !Number.isInteger(parsedMaxUses) ||
+    parsedMaxUses < INVITE_MIN_USES ||
+    parsedMaxUses > INVITE_MAX_USES_LIMIT
+  ) {
+    throw new Error(
+      `Informe uma quantidade de envios entre ${INVITE_MIN_USES} e ${INVITE_MAX_USES_LIMIT}.`
+    );
+  }
+
+  const isBatch = parsedMaxUses > 1;
+  const cleanBatchLabel = stripEmojis(batchLabel).trim();
   const cleanRecipientName = stripEmojis(recipientName).trim();
-  if (!cleanRecipientName) {
+
+  if (!isBatch && !cleanRecipientName) {
     throw new Error('Informe o nome do talento convidado.');
   }
+
+  const finalLabel = isBatch
+    ? cleanBatchLabel || cleanRecipientName || `Lote (${parsedMaxUses} envios)`
+    : cleanRecipientName;
 
   const rawEmail = stripEmojis(expectedEmail).trim().toLowerCase();
   if (rawEmail) {
@@ -144,7 +193,10 @@ export async function createTalentInvite({
 
   const inviteDoc = {
     token,
-    recipientName: cleanRecipientName,
+    recipientName: finalLabel,
+    batchLabel: isBatch ? cleanBatchLabel || cleanRecipientName || null : null,
+    maxUses: parsedMaxUses,
+    usesCount: 0,
     expectedEmail: normalizedEmail,
     agencyUnit: cleanUnit,
     status: 'pending',
@@ -153,6 +205,7 @@ export async function createTalentInvite({
     createdBy,
     createdByUid,
     usedAt: null,
+    lastUsedAt: null,
     usedByTalentId: null,
     submittedName: null,
   };
@@ -163,10 +216,12 @@ export async function createTalentInvite({
     await logActivity({
       action: 'invite_created',
       talentId: null,
-      talentName: cleanRecipientName,
+      talentName: finalLabel,
       talentCode: '',
       talentPhoto: null,
-      details: `Gerou convite único para ${cleanRecipientName} (validade: ${hoursLabel})`,
+      details: isBatch
+        ? `Gerou convite em lote "${finalLabel}" (${parsedMaxUses} envios • validade: ${hoursLabel})`
+        : `Gerou convite único para ${cleanRecipientName} (validade: ${hoursLabel})`,
     });
   } catch {
     // Audit log failure must never break invite creation
@@ -195,11 +250,13 @@ export async function getInviteByToken(token) {
   }
 
   const data = { id: snap.id, ...snap.data() };
-  if (data.status === 'used') {
-    return { valid: false, reason: 'used', invite: data };
-  }
   if (data.status === 'revoked') {
     return { valid: false, reason: 'revoked', invite: data };
+  }
+
+  const { maxUses, usesCount } = getInviteQuota(data);
+  if (data.status === 'used' || usesCount >= maxUses) {
+    return { valid: false, reason: 'used', invite: data };
   }
 
   const expMs = toInviteMillis(data.expiresAt);
@@ -207,7 +264,11 @@ export async function getInviteByToken(token) {
     return { valid: false, reason: 'expired', invite: data };
   }
 
-  if (data.status !== 'pending') {
+  if (
+    data.status !== 'pending' &&
+    data.status !== 'active' &&
+    data.status !== 'partial'
+  ) {
     return { valid: false, reason: 'revoked', invite: data };
   }
 
@@ -240,7 +301,11 @@ export function subscribeTalentInvites(onData, onError, maxItems = 40) {
   );
 }
 
-export async function revokeTalentInvite(token, recipientName = '') {
+export async function revokeTalentInvite(
+  token,
+  recipientName = '',
+  maxUses = 1
+) {
   const trimmedToken = String(token || '').trim();
   if (!trimmedToken) {
     throw new Error('Token do convite inválido.');
@@ -252,13 +317,16 @@ export async function revokeTalentInvite(token, recipientName = '') {
 
   try {
     const labelName = stripEmojis(recipientName).trim() || 'Talento convidado';
+    const isBatch = Number(maxUses) > 1;
     await logActivity({
       action: 'invite_revoked',
       talentId: null,
       talentName: labelName,
       talentCode: '',
       talentPhoto: null,
-      details: `Revogou convite único de ${labelName}`,
+      details: isBatch
+        ? `Encerrou convite em lote "${labelName}"`
+        : `Revogou convite único de ${labelName}`,
     });
   } catch {
     // Audit log failure must never break invite revocation

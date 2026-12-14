@@ -19,6 +19,21 @@ service cloud.firestore {
       );
     }
 
+    function isInviteUpdateValid(beforeData, afterData) {
+      let maxUses = beforeData.get('maxUses', 1);
+      let currentUses = beforeData.get('usesCount', 0);
+      let nextUses = afterData.get('usesCount', 0);
+      return beforeData.status in ['pending', 'active', 'partial']
+        && beforeData.expiresAt > request.time
+        && maxUses is int && maxUses >= 1 && maxUses <= 200
+        && currentUses is int && currentUses >= 0 && currentUses < maxUses
+        && nextUses is int && nextUses == currentUses + 1 && nextUses <= maxUses
+        && (
+          (nextUses >= maxUses && afterData.status == 'used') ||
+          (nextUses < maxUses && afterData.status in ['active', 'partial'])
+        );
+    }
+
     match /users/{userId} {
       allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
       allow create: if isAdmin() || (
@@ -42,9 +57,10 @@ service cloud.firestore {
           && request.resource.data.status == 'Stand by'
           && request.resource.data.inviteToken is string
           && exists(/databases/$(database)/documents/talent_invites/$(request.resource.data.inviteToken))
-          && get(/databases/$(database)/documents/talent_invites/$(request.resource.data.inviteToken)).data.status == 'pending'
-          && get(/databases/$(database)/documents/talent_invites/$(request.resource.data.inviteToken)).data.expiresAt > request.time
-          && getAfter(/databases/$(database)/documents/talent_invites/$(request.resource.data.inviteToken)).data.status == 'used'
+          && isInviteUpdateValid(
+            get(/databases/$(database)/documents/talent_invites/$(request.resource.data.inviteToken)).data,
+            getAfter(/databases/$(database)/documents/talent_invites/$(request.resource.data.inviteToken)).data
+          )
         );
       allow delete: if isAdmin();
     }
@@ -54,12 +70,12 @@ service cloud.firestore {
       allow list, create, delete: if request.auth != null;
       allow update: if request.auth != null
         || (
-          resource.data.status == 'pending'
-          && resource.data.expiresAt > request.time
-          && request.resource.data.status == 'used'
+          isInviteUpdateValid(resource.data, request.resource.data)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status',
+            'usesCount',
             'usedAt',
+            'lastUsedAt',
             'usedByTalentId',
             'submittedName'
           ])

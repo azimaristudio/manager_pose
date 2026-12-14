@@ -20,9 +20,13 @@ import {
 } from '../../services/talentUpdatesService';
 import {
   INVITE_EXPIRATION_OPTIONS,
+  INVITE_MAX_USES_LIMIT,
+  INVITE_MAX_USES_PRESETS,
+  INVITE_MIN_USES,
   buildInviteUrl,
   createTalentInvite,
   formatInviteDateTime,
+  getInviteQuota,
   hasInviteNameMismatch,
   resolveInviteEffectiveStatus,
   revokeTalentInvite,
@@ -58,8 +62,9 @@ export function OnlineInfosheetModal({
   const [linkMode, setLinkMode] = useState('ficha'); // 'ficha' | 'polas'
   const [copied, setCopied] = useState(false);
 
-  // Single-use invite generator state
+  // Single/Batch invite generator state
   const [recipientName, setRecipientName] = useState('');
+  const [maxUsesInput, setMaxUsesInput] = useState('1');
   const [expectedEmail, setExpectedEmail] = useState('');
   const [expiresInHours, setExpiresInHours] = useState(48);
   const [isCreatingInvite, setIsCreatingInvite] = useState(false);
@@ -110,13 +115,26 @@ export function OnlineInfosheetModal({
     if (!q) return invites;
     return invites.filter((item) => {
       const name = String(item.recipientName || '').toLowerCase();
+      const batch = String(item.batchLabel || '').toLowerCase();
       const email = String(item.expectedEmail || '').toLowerCase();
       const submitted = String(item.submittedName || '').toLowerCase();
-      return name.includes(q) || email.includes(q) || submitted.includes(q);
+      return (
+        name.includes(q) ||
+        batch.includes(q) ||
+        email.includes(q) ||
+        submitted.includes(q)
+      );
     });
   }, [invites, inviteSearch]);
 
   if (!isOpen) return null;
+
+  const parsedMaxUsesRaw = parseInt(maxUsesInput, 10);
+  const parsedMaxUses =
+    Number.isInteger(parsedMaxUsesRaw) && parsedMaxUsesRaw >= INVITE_MIN_USES
+      ? Math.min(parsedMaxUsesRaw, INVITE_MAX_USES_LIMIT)
+      : 1;
+  const isBatchMode = parsedMaxUses > 1;
 
   const polasShareUrl = buildPolasShareUrl({ talent: null, unit });
   const polasWhatsappUrl = buildPolasWhatsappUrl({ talent: null, unit });
@@ -136,8 +154,21 @@ export function OnlineInfosheetModal({
     if (isCreatingInvite) return;
     setInviteError('');
 
+    const rawUsesNum = Number(maxUsesInput);
+    if (
+      !maxUsesInput.trim() ||
+      !Number.isInteger(rawUsesNum) ||
+      rawUsesNum < INVITE_MIN_USES ||
+      rawUsesNum > INVITE_MAX_USES_LIMIT
+    ) {
+      setInviteError(
+        `Informe uma quantidade de envios entre ${INVITE_MIN_USES} e ${INVITE_MAX_USES_LIMIT}.`
+      );
+      return;
+    }
+
     const cleanName = stripEmojis(recipientName).trim();
-    if (!cleanName) {
+    if (rawUsesNum === 1 && !cleanName) {
       setInviteError('Informe o nome do talento convidado.');
       return;
     }
@@ -145,7 +176,9 @@ export function OnlineInfosheetModal({
     setIsCreatingInvite(true);
     try {
       const created = await createTalentInvite({
-        recipientName: cleanName,
+        recipientName: rawUsesNum === 1 ? cleanName : '',
+        batchLabel: rawUsesNum > 1 ? cleanName : '',
+        maxUses: rawUsesNum,
         expectedEmail,
         expiresInHours,
         agencyUnit: unit,
@@ -155,6 +188,7 @@ export function OnlineInfosheetModal({
       setCopiedGenerated(false);
       setRecipientName('');
       setExpectedEmail('');
+      setMaxUsesInput('1');
     } catch (err) {
       setInviteError(
         err?.message || 'Não foi possível gerar o convite no momento.'
@@ -193,7 +227,8 @@ export function OnlineInfosheetModal({
     if (!token || revokingToken) return;
     setRevokingToken(token);
     try {
-      await revokeTalentInvite(token, invite.recipientName);
+      const quota = getInviteQuota(invite);
+      await revokeTalentInvite(token, invite.recipientName, quota.maxUses);
       if (generatedInvite?.token === token) {
         setGeneratedInvite(null);
       }
@@ -204,11 +239,19 @@ export function OnlineInfosheetModal({
     }
   };
 
+  const generatedQuota = generatedInvite
+    ? getInviteQuota(generatedInvite.invite)
+    : null;
+
   const generatedWhatsappUrl = generatedInvite
     ? `https://wa.me/?text=${encodeURIComponent(
-        `Olá, ${generatedInvite.invite.recipientName}! Segue seu link exclusivo e de uso único para preencher sua Ficha de Cadastro na ${generatedInvite.invite.agencyUnit} (válido até ${formatInviteDateTime(
-          generatedInvite.invite.expiresAt
-        )}):\n\n${generatedInvite.url}`
+        generatedQuota?.isBatch
+          ? `Olá! Segue o link da ${generatedInvite.invite.agencyUnit} para preenchimento da Ficha de Cadastro (válido até ${formatInviteDateTime(
+              generatedInvite.invite.expiresAt
+            )}):\n\n${generatedInvite.url}`
+          : `Olá, ${generatedInvite.invite.recipientName}! Segue seu link exclusivo e de uso único para preencher sua Ficha de Cadastro na ${generatedInvite.invite.agencyUnit} (válido até ${formatInviteDateTime(
+              generatedInvite.invite.expiresAt
+            )}):\n\n${generatedInvite.url}`
       )}`
     : '#';
 
@@ -239,8 +282,8 @@ export function OnlineInfosheetModal({
                   Convites &amp; Links de Talentos
                 </h2>
                 <p className="text-xs text-[#A1A1AA] mt-0.5 leading-relaxed">
-                  Gere convites únicos para novos cadastros ou compartilhe o link
-                  de atualização semanal de polas.
+                  Gere convites individuais ou em lote para novos cadastros, ou
+                  compartilhe o link de atualização semanal de polas.
                 </p>
               </div>
             </div>
@@ -346,28 +389,93 @@ export function OnlineInfosheetModal({
             </>
           ) : (
             <>
-              {/* Gerador de Convite Único */}
+              {/* Gerador de Convite (Único ou em Lote) */}
               <form
                 onSubmit={handleCreateInvite}
                 className="bg-[#09090B] border border-[#27272A] rounded-xl p-4 space-y-3.5"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-3.5 h-3.5 text-[#F4F4F5]" />
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F4F4F5]">
-                      Gerar Convite Único
+                      Gerar Convite
                     </h3>
                   </div>
                   <span className="text-[11px] text-[#A1A1AA]">
-                    Uso único e intransferível
+                    {isBatchMode
+                      ? `Lote • até ${parsedMaxUses} envios`
+                      : 'Uso único e intransferível'}
                   </span>
+                </div>
+
+                {/* Quantidade de envios (maxUses) */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="invite-max-uses"
+                      className="block text-xs font-medium text-zinc-300"
+                    >
+                      Quantidade de envios
+                    </label>
+                    <span className="text-[11px] text-[#71717A]">
+                      1 para individual ou até {INVITE_MAX_USES_LIMIT} para lote
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex flex-wrap rounded-lg bg-[#141417] border border-[#27272A] p-0.5 gap-0.5">
+                      {INVITE_MAX_USES_PRESETS.map((preset) => {
+                        const isSelected = parsedMaxUses === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setMaxUsesInput(String(preset));
+                              if (inviteError) setInviteError('');
+                            }}
+                            className={`px-2.5 py-1.5 rounded-md text-xs font-medium tabular-nums transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#FAFAFA] text-[#09090B] font-semibold'
+                                : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <input
+                      id="invite-max-uses"
+                      type="number"
+                      min={INVITE_MIN_USES}
+                      max={INVITE_MAX_USES_LIMIT}
+                      inputMode="numeric"
+                      value={maxUsesInput}
+                      onChange={(e) => {
+                        const digits = e.target.value
+                          .replace(/\D/g, '')
+                          .slice(0, 3);
+                        setMaxUsesInput(digits);
+                        if (inviteError) setInviteError('');
+                      }}
+                      placeholder="1"
+                      className="w-24 px-3 py-1.5 bg-[#141417] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] tabular-nums outline-none transition-colors"
+                    />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-zinc-300 mb-1">
-                      Nome do talento convidado{' '}
-                      <span className="text-red-400">*</span>
+                      {isBatchMode ? (
+                        'Rótulo do lote (opcional)'
+                      ) : (
+                        <>
+                          Nome do talento convidado{' '}
+                          <span className="text-red-400">*</span>
+                        </>
+                      )}
                     </label>
                     <input
                       type="text"
@@ -376,7 +484,11 @@ export function OnlineInfosheetModal({
                         setRecipientName(stripEmojis(e.target.value));
                         if (inviteError) setInviteError('');
                       }}
-                      placeholder="Ex.: Maria Clara Silva"
+                      placeholder={
+                        isBatchMode
+                          ? 'Ex.: Elenco Dezembro - 20 modelos'
+                          : 'Ex.: Maria Clara Silva'
+                      }
                       className="w-full min-w-0 px-3 py-2 bg-[#141417] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors"
                     />
                   </div>
@@ -443,7 +555,11 @@ export function OnlineInfosheetModal({
                     ) : (
                       <>
                         <Link2 className="w-3.5 h-3.5" />
-                        <span>Gerar convite único</span>
+                        <span>
+                          {isBatchMode
+                            ? `Gerar link (${parsedMaxUses} envios)`
+                            : 'Gerar convite único'}
+                        </span>
                       </>
                     )}
                   </button>
@@ -459,12 +575,17 @@ export function OnlineInfosheetModal({
                 <div className="bg-emerald-500/5 border border-emerald-500/30 rounded-xl p-4 space-y-3 animate-content-fade">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#F4F4F5]">
-                      Convite para {generatedInvite.invite.recipientName}
+                      {generatedQuota?.isBatch
+                        ? generatedInvite.invite.recipientName
+                        : `Convite para ${generatedInvite.invite.recipientName}`}
                     </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-medium text-emerald-400">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-medium text-emerald-400 tabular-nums">
                       <Clock className="w-3 h-3 shrink-0" />
                       <span>
-                        Uso único • Expira em{' '}
+                        {generatedQuota?.isBatch
+                          ? `0/${generatedQuota.maxUses} usados`
+                          : 'Uso único'}{' '}
+                        • Expira em{' '}
                         {formatInviteDateTime(generatedInvite.invite.expiresAt)}
                       </span>
                     </span>
@@ -556,8 +677,13 @@ export function OnlineInfosheetModal({
                   <div className="max-h-60 overflow-y-auto space-y-2 pr-0.5">
                     {filteredInvites.map((inv) => {
                       const token = inv.token || inv.id;
+                      const quota = getInviteQuota(inv);
                       const effectiveStatus = resolveInviteEffectiveStatus(inv);
+                      const isActiveInvite =
+                        effectiveStatus === 'pending' ||
+                        effectiveStatus === 'active';
                       const mismatch =
+                        !quota.isBatch &&
                         effectiveStatus === 'used' &&
                         hasInviteNameMismatch(
                           inv.recipientName,
@@ -575,23 +701,48 @@ export function OnlineInfosheetModal({
                                 {inv.recipientName}
                               </span>
 
-                              {effectiveStatus === 'pending' && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/35 text-[10px] font-medium">
-                                  Pendente
-                                </span>
-                              )}
-                              {effectiveStatus === 'used' && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/35 text-[10px] font-medium">
-                                  Utilizado
-                                </span>
-                              )}
-                              {(effectiveStatus === 'expired' ||
-                                effectiveStatus === 'revoked') && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-400 border border-zinc-700 text-[10px] font-medium">
-                                  {effectiveStatus === 'revoked'
-                                    ? 'Revogado'
-                                    : 'Expirado'}
-                                </span>
+                              {quota.isBatch ? (
+                                <>
+                                  {isActiveInvite && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/35 text-[10px] font-medium tabular-nums">
+                                      {quota.usesCount}/{quota.maxUses} usados
+                                    </span>
+                                  )}
+                                  {effectiveStatus === 'used' && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/35 text-[10px] font-medium tabular-nums">
+                                      Esgotado ({quota.usesCount}/{quota.maxUses})
+                                    </span>
+                                  )}
+                                  {(effectiveStatus === 'expired' ||
+                                    effectiveStatus === 'revoked') && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-400 border border-zinc-700 text-[10px] font-medium tabular-nums">
+                                      {effectiveStatus === 'revoked'
+                                        ? `Encerrado (${quota.usesCount}/${quota.maxUses})`
+                                        : `Expirado (${quota.usesCount}/${quota.maxUses})`}
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                <>
+                                  {effectiveStatus === 'pending' && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/35 text-[10px] font-medium">
+                                      Pendente
+                                    </span>
+                                  )}
+                                  {effectiveStatus === 'used' && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/35 text-[10px] font-medium">
+                                      Utilizado
+                                    </span>
+                                  )}
+                                  {(effectiveStatus === 'expired' ||
+                                    effectiveStatus === 'revoked') && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-400 border border-zinc-700 text-[10px] font-medium">
+                                      {effectiveStatus === 'revoked'
+                                        ? 'Revogado'
+                                        : 'Expirado'}
+                                    </span>
+                                  )}
+                                </>
                               )}
 
                               {mismatch && (
@@ -609,13 +760,25 @@ export function OnlineInfosheetModal({
                               <span>•</span>
                               <span>
                                 {effectiveStatus === 'used'
-                                  ? `Enviado por ${
-                                      inv.submittedName || 'talento'
-                                    }`
+                                  ? quota.isBatch
+                                    ? `Último envio: ${
+                                        inv.submittedName || 'talento'
+                                      }`
+                                    : `Enviado por ${
+                                        inv.submittedName || 'talento'
+                                      }`
                                   : `Expira em ${formatInviteDateTime(
                                       inv.expiresAt
                                     )}`}
                               </span>
+                              {quota.isBatch &&
+                                isActiveInvite &&
+                                inv.submittedName && (
+                                  <>
+                                    <span>•</span>
+                                    <span>Último: {inv.submittedName}</span>
+                                  </>
+                                )}
                               {inv.expectedEmail && (
                                 <>
                                   <span>•</span>
@@ -627,7 +790,7 @@ export function OnlineInfosheetModal({
                             </div>
                           </div>
 
-                          {effectiveStatus === 'pending' && (
+                          {isActiveInvite && (
                             <div className="flex items-center gap-1.5 shrink-0">
                               <button
                                 type="button"
@@ -653,7 +816,11 @@ export function OnlineInfosheetModal({
                                 type="button"
                                 disabled={revokingToken === token}
                                 onClick={() => handleRevokeInvite(inv)}
-                                title="Revogar convite"
+                                title={
+                                  quota.isBatch
+                                    ? 'Encerrar link em lote'
+                                    : 'Revogar convite'
+                                }
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#141417] border border-[#27272A] hover:border-red-500/40 hover:text-red-400 text-[11px] font-medium text-[#A1A1AA] transition-colors cursor-pointer disabled:opacity-50"
                               >
                                 {revokingToken === token ? (
@@ -661,7 +828,9 @@ export function OnlineInfosheetModal({
                                 ) : (
                                   <Trash2 className="w-3 h-3" />
                                 )}
-                                <span>Revogar</span>
+                                <span>
+                                  {quota.isBatch ? 'Encerrar link' : 'Revogar'}
+                                </span>
                               </button>
                             </div>
                           )}
