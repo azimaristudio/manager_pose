@@ -154,13 +154,9 @@ export async function createTalentInvite({
   const cleanBatchLabel = stripEmojis(batchLabel).trim();
   const cleanRecipientName = stripEmojis(recipientName).trim();
 
-  if (!isBatch && !cleanRecipientName) {
-    throw new Error('Informe o nome do talento convidado.');
-  }
-
   const finalLabel = isBatch
     ? cleanBatchLabel || cleanRecipientName || `Lote (${parsedMaxUses} envios)`
-    : cleanRecipientName;
+    : cleanRecipientName || 'Convite único';
 
   const parsedHours = Number(expiresInHours);
   const validHours =
@@ -210,7 +206,9 @@ export async function createTalentInvite({
       talentPhoto: null,
       details: isBatch
         ? `Gerou convite em lote "${finalLabel}" (${parsedMaxUses} envios • validade: ${hoursLabel})`
-        : `Gerou convite único para ${cleanRecipientName} (validade: ${hoursLabel})`,
+        : cleanRecipientName
+        ? `Gerou convite único para ${cleanRecipientName} (validade: ${hoursLabel})`
+        : `Gerou convite único (validade: ${hoursLabel})`,
     });
   } catch {
     // Audit log failure must never break invite creation

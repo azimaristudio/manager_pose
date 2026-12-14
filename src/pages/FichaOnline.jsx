@@ -2001,9 +2001,12 @@ export default function FichaOnline() {
       const inviteBatchLabel = quota.isBatch
         ? inviteState.invite?.batchLabel || inviteState.invite?.recipientName || ''
         : '';
-      const inviteNameMismatch = quota.isBatch
-        ? false
-        : hasInviteNameMismatch(inviteRecipientName, fullName.trim());
+      const inviteNameMismatch =
+        quota.isBatch ||
+        !inviteRecipientName ||
+        inviteRecipientName === 'Convite único'
+          ? false
+          : hasInviteNameMismatch(inviteRecipientName, fullName.trim());
 
       await createPublicTalentFromFichaOnline({
         formData: deepStripEmojis(formData),
