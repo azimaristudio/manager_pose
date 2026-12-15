@@ -1,6 +1,8 @@
 import { jsPDF } from 'jspdf';
 import {
   buildSlotsForLayout,
+  getSlotDisplayBadge,
+  getSlotDisplayCaption,
   resolveCompositeLayout,
 } from '../constants/compositeLayouts';
 
@@ -216,6 +218,7 @@ function drawSlotOnCanvas(
     radius = 10,
     borderColor = '#E4E4E7',
     borderWidth = 1.5,
+    language = 'en',
   } = { ...rect, ...options };
 
   ctx.save();
@@ -267,7 +270,7 @@ function drawSlotOnCanvas(
     const subSize = Math.max(11, Math.round(Math.min(w, h) * 0.032));
     ctx.font = `500 ${subSize}px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
     ctx.fillText(
-      String(slot?.englishLabel || 'PHOTO').toUpperCase(),
+      String(getSlotDisplayBadge(slot, language)).toUpperCase(),
       x + w / 2,
       y + h / 2 + 18
     );
@@ -297,6 +300,7 @@ function drawFrontPage(
     officeName = 'ÉVORA',
     officeSubtitle = 'MODELS',
     showAgencyContact = true,
+    language = 'en',
   }
 ) {
   ctx.save();
@@ -331,7 +335,8 @@ function drawFrontPage(
       slot,
       { x: photoX, y: photoY, w: photoW, h: photoH, radius: 4 },
       loadedImg,
-      officeName
+      officeName,
+      { language }
     );
 
     ctx.textBaseline = 'middle';
@@ -369,7 +374,8 @@ function drawFrontPage(
       slot,
       { x: photoX, y: photoY, w: photoW, h: photoH, radius: 6 },
       loadedImg,
-      officeName
+      officeName,
+      { language }
     );
 
     // Tipografia alinhada à esquerda
@@ -410,7 +416,8 @@ function drawFrontPage(
       slot,
       { x: photoX, y: photoY, w: photoW, h: photoH, radius: 14 },
       loadedImg,
-      officeName
+      officeName,
+      { language }
     );
 
     ctx.textAlign = 'center';
@@ -470,7 +477,8 @@ function drawFrontPage(
       slot,
       { x: photoX, y: photoY, w: photoW, h: photoH, radius: 4 },
       loadedImg,
-      officeName
+      officeName,
+      { language }
     );
 
     ctx.textAlign = 'center';
@@ -478,7 +486,13 @@ function drawFrontPage(
     ctx.fillStyle = '#71717A';
     ctx.font =
       '600 18px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    drawSpacedText(ctx, 'DIGITALS', width / 2, matY + matH - 42, 6);
+    drawSpacedText(
+      ctx,
+      language === 'pt' ? 'DIGITAIS' : 'DIGITALS',
+      width / 2,
+      matY + matH - 42,
+      6
+    );
 
     ctx.fillStyle = '#111111';
     ctx.font =
@@ -508,7 +522,8 @@ function drawFrontPage(
     slot,
     { x: photoX, y: photoY, w: photoW, h: photoH, radius: 12 },
     loadedImg,
-    officeName
+    officeName,
+    { language }
   );
 
   let cursorY = 1342;
@@ -641,6 +656,7 @@ function drawBackPage(
     officeName = 'ÉVORA',
     officeSubtitle = 'MODELS',
     showDigitalCaptions = true,
+    language = 'en',
   }
 ) {
   ctx.save();
@@ -675,10 +691,11 @@ function drawBackPage(
     for (let i = 0; i < 2; i += 1) {
       drawSlotOnCanvas(
         ctx,
-        backSlots[i] || { englishLabel: `EDITORIAL ${i + 1}` },
+        backSlots[i] || { englishLabel: `EDITORIAL ${i + 1}`, portugueseLabel: `EDITORIAL ${i + 1}` },
         { x: marginX + i * (cellW + gap), y: gridTop, w: cellW, h: cellH, radius: 4 },
         loadedImages[i] || null,
-        officeName
+        officeName,
+        { language }
       );
     }
 
@@ -712,27 +729,30 @@ function drawBackPage(
     // Hero esquerda inteira
     drawSlotOnCanvas(
       ctx,
-      backSlots[0] || { englishLabel: 'FULL LENGTH' },
+      backSlots[0] || { englishLabel: 'FULL LENGTH', portugueseLabel: 'CORPO INTEIRO' },
       { x: marginX, y: gridTop, w: leftW, h: gridH, radius: 6 },
       loadedImages[0] || null,
-      officeName
+      officeName,
+      { language }
     );
 
     // 2 empilhadas à direita
     const rightX = marginX + leftW + gap;
     drawSlotOnCanvas(
       ctx,
-      backSlots[1] || { englishLabel: 'PORTRAIT I' },
+      backSlots[1] || { englishLabel: 'PORTRAIT I', portugueseLabel: 'RETRATO I' },
       { x: rightX, y: gridTop, w: rightW, h: rightCellH, radius: 6 },
       loadedImages[1] || null,
-      officeName
+      officeName,
+      { language }
     );
     drawSlotOnCanvas(
       ctx,
-      backSlots[2] || { englishLabel: 'PORTRAIT II' },
+      backSlots[2] || { englishLabel: 'PORTRAIT II', portugueseLabel: 'RETRATO II' },
       { x: rightX, y: gridTop + rightCellH + gap, w: rightW, h: rightCellH, radius: 6 },
       loadedImages[2] || null,
-      officeName
+      officeName,
+      { language }
     );
 
     const dividerY = gridTop + gridH + 38;
@@ -766,10 +786,11 @@ function drawBackPage(
     // Banner horizontal no topo
     drawSlotOnCanvas(
       ctx,
-      backSlots[0] || { englishLabel: 'LIFESTYLE' },
+      backSlots[0] || { englishLabel: 'LIFESTYLE', portugueseLabel: 'LIFESTYLE' },
       { x: marginX, y: gridTop, w: totalW, h: heroH, radius: 10 },
       loadedImages[0] || null,
-      officeName
+      officeName,
+      { language }
     );
 
     // Grade 2x2 abaixo
@@ -782,7 +803,7 @@ function drawBackPage(
       const row = Math.floor(i / 2);
       drawSlotOnCanvas(
         ctx,
-        backSlots[i + 1] || { englishLabel: `LOOK ${i + 1}` },
+        backSlots[i + 1] || { englishLabel: `LOOK ${i + 1}`, portugueseLabel: `LOOK ${i + 1}` },
         {
           x: marginX + col * (cellW + gap),
           y: subTop + row * (cellH + gap),
@@ -791,7 +812,8 @@ function drawBackPage(
           radius: 10,
         },
         loadedImages[i + 1] || null,
-        officeName
+        officeName,
+        { language }
       );
     }
 
@@ -825,7 +847,10 @@ function drawBackPage(
     const photoH = showDigitalCaptions ? 474 : 496;
     const gridTotalW = cellW * 2 + gap;
     const gridLeft = (width - gridTotalW) / 2;
-    const defaultCaptions = ['FRONT', 'PROFILE', '3/4 VIEW', 'FULL BODY'];
+    const defaultCaptions =
+      language === 'pt'
+        ? ['FRENTE', 'PERFIL', '3/4', 'CORPO INTEIRO']
+        : ['FRONT', 'PROFILE', '3/4 VIEW', 'FULL BODY'];
 
     for (let i = 0; i < 4; i += 1) {
       const col = i % 2;
@@ -846,7 +871,7 @@ function drawBackPage(
       const pad = 14;
       drawSlotOnCanvas(
         ctx,
-        backSlots[i] || { englishLabel: defaultCaptions[i] },
+        backSlots[i] || { englishLabel: defaultCaptions[i], portugueseLabel: defaultCaptions[i] },
         {
           x: cellX + pad,
           y: cellY + pad,
@@ -855,14 +880,13 @@ function drawBackPage(
           radius: 3,
         },
         loadedImages[i] || null,
-        officeName
+        officeName,
+        { language }
       );
 
       if (showDigitalCaptions) {
         const cap =
-          backSlots[i]?.caption ||
-          backSlots[i]?.englishLabel ||
-          defaultCaptions[i];
+          getSlotDisplayCaption(backSlots[i], language) || defaultCaptions[i];
         ctx.save();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -916,7 +940,7 @@ function drawBackPage(
     const row = Math.floor(i / 2);
     drawSlotOnCanvas(
       ctx,
-      backSlots[i] || { englishLabel: `LOOK ${i + 1}` },
+      backSlots[i] || { englishLabel: `LOOK ${i + 1}`, portugueseLabel: `LOOK ${i + 1}` },
       {
         x: gridLeft + col * (cellW + gap),
         y: gridTop + row * (cellH + gap),
@@ -925,7 +949,8 @@ function drawBackPage(
         radius: 10,
       },
       loadedImages[i] || null,
-      officeName
+      officeName,
+      { language }
     );
   }
 
@@ -960,6 +985,7 @@ export async function renderCompositeToCanvas({
   selectedSpecs = [],
   showAgencyContact = true,
   showDigitalCaptions = true,
+  language = 'en',
 }) {
   try {
     if (typeof document !== 'undefined' && document.fonts?.ready) {
@@ -997,6 +1023,7 @@ export async function renderCompositeToCanvas({
       officeName,
       officeSubtitle,
       showAgencyContact,
+      language,
     });
     return canvas;
   }
@@ -1018,6 +1045,7 @@ export async function renderCompositeToCanvas({
       officeName,
       officeSubtitle,
       showDigitalCaptions,
+      language,
     });
     return canvas;
   }
@@ -1045,6 +1073,7 @@ export async function renderCompositeToCanvas({
     officeName,
     officeSubtitle,
     showAgencyContact,
+    language,
   });
 
   ctx.strokeStyle = '#E4E4E7';
@@ -1066,6 +1095,7 @@ export async function renderCompositeToCanvas({
     officeName,
     officeSubtitle,
     showDigitalCaptions,
+    language,
   });
 
   return canvas;

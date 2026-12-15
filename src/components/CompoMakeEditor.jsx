@@ -40,9 +40,12 @@ import { logActivity } from '../services/auditLogService';
 import {
   COMPOSITE_LAYOUTS,
   buildSlotsForLayout,
+  getSlotDisplayBadge,
+  getSlotDisplayCaption,
   resolveCompositeLayout,
 } from '../constants/compositeLayouts';
 import {
+  DEFAULT_CARD_LANGUAGE,
   DEFAULT_SELECTED_SPEC_IDS,
   DEFAULT_UNIT_CONFIG,
   UNIT_PRESETS,
@@ -194,9 +197,11 @@ function InteractiveSlotBox({
   className = '',
   compact = false,
   footerCaption = '',
+  language = 'en',
 }) {
   const isActive = activeSlotIndex === slotIdx;
   const hasImg = Boolean(slot?.imageUrl);
+  const badgeText = getSlotDisplayBadge(slot, language);
 
   return (
     <div className={`flex flex-col ${className}`}>
@@ -239,13 +244,13 @@ function InteractiveSlotBox({
                 compact ? 'text-[7.5px]' : 'text-[8.5px]'
               } font-medium text-zinc-500 uppercase tracking-wider leading-tight`}
             >
-              {slot?.englishLabel || 'PHOTO'}
+              {badgeText}
             </span>
           </div>
         )}
 
         <span className="photo-overlay-badge absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/75 text-[7px] font-medium text-white uppercase tracking-wider pointer-events-none">
-          {slot?.englishLabel || 'PHOTO'}
+          {badgeText}
         </span>
       </div>
 
@@ -332,6 +337,7 @@ export default function CompoMakeEditor({ talents = [] }) {
   const [isDragging, setIsDragging] = useState(false);
   const dragStateRef = useRef(null);
 
+  const [cardLanguage, setCardLanguage] = useState(DEFAULT_CARD_LANGUAGE);
   const [unitConfig, setUnitConfig] = useState(DEFAULT_UNIT_CONFIG);
   const [selectedSpecIds, setSelectedSpecIds] = useState(
     DEFAULT_SELECTED_SPEC_IDS
@@ -369,8 +375,8 @@ export default function CompoMakeEditor({ talents = [] }) {
   }, []);
 
   const { allSpecs, defaultSelectedIds } = useMemo(
-    () => buildCompositeSpecs(activeTalent, unitConfig),
-    [activeTalent, unitConfig]
+    () => buildCompositeSpecs(activeTalent, unitConfig, cardLanguage),
+    [activeTalent, unitConfig, cardLanguage]
   );
 
   const selectedAttrs = useMemo(() => {
@@ -424,19 +430,18 @@ export default function CompoMakeEditor({ talents = [] }) {
     setIsCompositeDirty(false);
     setPendingShareLink(null);
 
-    if (saved?.unitConfig && typeof saved.unitConfig === 'object') {
-      setUnitConfig({ ...DEFAULT_UNIT_CONFIG, ...saved.unitConfig });
-    } else {
-      setUnitConfig(DEFAULT_UNIT_CONFIG);
-    }
+    const initialLang =
+      saved?.cardLanguage === 'pt' ? 'pt' : DEFAULT_CARD_LANGUAGE;
+    setCardLanguage(initialLang);
+
+    const resolvedUnitConfig =
+      saved?.unitConfig && typeof saved.unitConfig === 'object'
+        ? { ...DEFAULT_UNIT_CONFIG, ...saved.unitConfig }
+        : DEFAULT_UNIT_CONFIG;
+    setUnitConfig(resolvedUnitConfig);
 
     const { allSpecs: initialAllSpecs, defaultSelectedIds: baseDefaults } =
-      buildCompositeSpecs(
-        activeTalent,
-        saved?.unitConfig
-          ? { ...DEFAULT_UNIT_CONFIG, ...saved.unitConfig }
-          : DEFAULT_UNIT_CONFIG
-      );
+      buildCompositeSpecs(activeTalent, resolvedUnitConfig, initialLang);
     const validIds = new Set(initialAllSpecs.map((s) => s.id));
 
     if (
@@ -466,7 +471,12 @@ export default function CompoMakeEditor({ talents = [] }) {
     } else {
       const defaults = baseDefaults.filter((id) => validIds.has(id));
       setSelectedSpecIds(
-        defaults.length > 0 ? defaults : initialAllSpecs.slice(0, 6).map((s) => s.id)
+        defaults.length > 0
+          ? defaults
+          : initialAllSpecs
+              .filter((s) => s.id !== 'eyes')
+              .slice(0, 6)
+              .map((s) => s.id)
       );
     }
 
@@ -703,6 +713,8 @@ export default function CompoMakeEditor({ talents = [] }) {
       selectedSpecs: selectedAttrs,
       showAgencyContact,
       showDigitalCaptions,
+      cardLanguage,
+      language: cardLanguage,
     }),
     [
       activeLayout.id,
@@ -712,6 +724,7 @@ export default function CompoMakeEditor({ talents = [] }) {
       selectedAttrs,
       showAgencyContact,
       showDigitalCaptions,
+      cardLanguage,
     ]
   );
 
@@ -732,7 +745,9 @@ export default function CompoMakeEditor({ talents = [] }) {
           index: slot.index,
           label: slot.label,
           englishLabel: slot.englishLabel,
+          portugueseLabel: slot.portugueseLabel || slot.label,
           caption: slot.caption || '',
+          portugueseCaption: slot.portugueseCaption || slot.caption || '',
           aspectClass: slot.aspectClass,
           canvasAspect: slot.canvasAspect,
           editorWidth: slot.editorWidth || EDITOR_FRAME_WIDTH,
@@ -782,6 +797,7 @@ export default function CompoMakeEditor({ talents = [] }) {
       version: 2,
       layoutId: activeLayout.id,
       designTemplate: activeLayout.label,
+      cardLanguage,
       unitConfig,
       showAgencyContact,
       showDigitalCaptions,
@@ -809,6 +825,7 @@ export default function CompoMakeEditor({ talents = [] }) {
         backUrl,
         layoutId: activeLayout.id,
         layoutLabel: activeLayout.label,
+        cardLanguage,
         unitConfig,
         createdAt: nowIso,
         status: 'Salvo',
@@ -943,6 +960,7 @@ export default function CompoMakeEditor({ talents = [] }) {
         talentName: talentDisplayName,
         layoutId: activeLayout.id,
         designTemplate: activeLayout.label,
+        cardLanguage,
         unitConfig,
         showAgencyContact,
         showDigitalCaptions,
@@ -975,6 +993,9 @@ export default function CompoMakeEditor({ talents = [] }) {
       }
       if (typeof parsed.showDigitalCaptions === 'boolean') {
         setShowDigitalCaptions(parsed.showDigitalCaptions);
+      }
+      if (parsed.cardLanguage === 'pt' || parsed.cardLanguage === 'en') {
+        setCardLanguage(parsed.cardLanguage);
       }
       if (parsed.unitConfig && typeof parsed.unitConfig === 'object') {
         setUnitConfig({ ...DEFAULT_UNIT_CONFIG, ...parsed.unitConfig });
@@ -1189,7 +1210,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                   <CompositeSlotImage slot={slot} />
                 ) : (
                   <span className="text-[11px] uppercase tracking-wider text-zinc-500">
-                    {slot?.englishLabel || `EDITORIAL ${idx + 1}`}
+                    {getSlotDisplayBadge(slot, cardLanguage) || `EDITORIAL ${idx + 1}`}
                   </span>
                 )}
               </div>
@@ -1207,7 +1228,8 @@ export default function CompoMakeEditor({ talents = [] }) {
               <CompositeSlotImage slot={backSlots[0]} />
             ) : (
               <span className="text-[11px] uppercase tracking-wider text-zinc-500">
-                {backSlots[0]?.englishLabel || 'FULL LENGTH'}
+                {getSlotDisplayBadge(backSlots[0], cardLanguage) ||
+                  (cardLanguage === 'pt' ? 'CORPO INTEIRO' : 'FULL LENGTH')}
               </span>
             )}
           </div>
@@ -1223,7 +1245,8 @@ export default function CompoMakeEditor({ talents = [] }) {
                     <CompositeSlotImage slot={slot} />
                   ) : (
                     <span className="text-[11px] uppercase tracking-wider text-zinc-500">
-                      {slot?.englishLabel || `PORTRAIT ${idx}`}
+                      {getSlotDisplayBadge(slot, cardLanguage) ||
+                        (cardLanguage === 'pt' ? `RETRATO ${idx}` : `PORTRAIT ${idx}`)}
                     </span>
                   )}
                 </div>
@@ -1242,7 +1265,7 @@ export default function CompoMakeEditor({ talents = [] }) {
               <CompositeSlotImage slot={backSlots[0]} />
             ) : (
               <span className="text-[11px] uppercase tracking-wider text-zinc-500">
-                {backSlots[0]?.englishLabel || 'LIFESTYLE'}
+                {getSlotDisplayBadge(backSlots[0], cardLanguage) || 'LIFESTYLE'}
               </span>
             )}
           </div>
@@ -1258,7 +1281,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                     <CompositeSlotImage slot={slot} />
                   ) : (
                     <span className="text-[11px] uppercase tracking-wider text-zinc-500">
-                      {slot?.englishLabel || `LOOK ${idx}`}
+                      {getSlotDisplayBadge(slot, cardLanguage) || `LOOK ${idx}`}
                     </span>
                   )}
                 </div>
@@ -1270,12 +1293,16 @@ export default function CompoMakeEditor({ talents = [] }) {
     }
 
     if (activeLayout.id === 'digitals_polaroid') {
-      const defaultCaps = ['FRONT', 'PROFILE', '3/4 VIEW', 'FULL BODY'];
+      const defaultCaps =
+        cardLanguage === 'pt'
+          ? ['FRENTE', 'PERFIL', '3/4', 'CORPO INTEIRO']
+          : ['FRONT', 'PROFILE', '3/4 VIEW', 'FULL BODY'];
       return (
         <div className="grid grid-cols-2 gap-3 flex-1">
           {[0, 1, 2, 3].map((idx) => {
             const slot = backSlots[idx];
-            const cap = slot?.caption || slot?.englishLabel || defaultCaps[idx];
+            const cap =
+              getSlotDisplayCaption(slot, cardLanguage) || defaultCaps[idx];
             return (
               <div
                 key={slot?.id || idx}
@@ -1316,7 +1343,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                 <CompositeSlotImage slot={slot} />
               ) : (
                 <span className="text-[11px] uppercase tracking-wider text-zinc-500">
-                  {slot?.englishLabel || `LOOK ${idx + 1}`}
+                  {getSlotDisplayBadge(slot, cardLanguage) || `LOOK ${idx + 1}`}
                 </span>
               )}
             </div>
@@ -1874,6 +1901,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                     activeSlotIndex={activeSlotIndex}
                     onSelect={setActiveSlotIndex}
                     onClear={handleClearSlot}
+                    language={cardLanguage}
                     className={
                       activeLayout.id === 'digitals_polaroid'
                         ? 'p-1 border border-zinc-300 rounded bg-white aspect-[3/4]'
@@ -1923,6 +1951,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                           activeSlotIndex={activeSlotIndex}
                           onSelect={setActiveSlotIndex}
                           onClear={handleClearSlot}
+                          language={cardLanguage}
                           className="aspect-[9/16]"
                           compact
                         />
@@ -1936,6 +1965,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                         activeSlotIndex={activeSlotIndex}
                         onSelect={setActiveSlotIndex}
                         onClear={handleClearSlot}
+                        language={cardLanguage}
                         className="col-span-7 aspect-[9/16]"
                         compact
                       />
@@ -1948,6 +1978,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                             activeSlotIndex={activeSlotIndex}
                             onSelect={setActiveSlotIndex}
                             onClear={handleClearSlot}
+                            language={cardLanguage}
                             className="aspect-[4/5]"
                             compact
                           />
@@ -1962,6 +1993,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                         activeSlotIndex={activeSlotIndex}
                         onSelect={setActiveSlotIndex}
                         onClear={handleClearSlot}
+                        language={cardLanguage}
                         className="aspect-[16/9]"
                         compact
                       />
@@ -1974,6 +2006,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                             activeSlotIndex={activeSlotIndex}
                             onSelect={setActiveSlotIndex}
                             onClear={handleClearSlot}
+                            language={cardLanguage}
                             className="aspect-[4/5]"
                             compact
                           />
@@ -1990,12 +2023,12 @@ export default function CompoMakeEditor({ talents = [] }) {
                           activeSlotIndex={activeSlotIndex}
                           onSelect={setActiveSlotIndex}
                           onClear={handleClearSlot}
+                          language={cardLanguage}
                           className="aspect-[3/4] p-0.5 border border-zinc-300 rounded bg-white"
                           compact
                           footerCaption={
                             showDigitalCaptions
-                              ? slots[slotIdx]?.caption ||
-                                slots[slotIdx]?.englishLabel
+                              ? getSlotDisplayCaption(slots[slotIdx], cardLanguage)
                               : ''
                           }
                         />
@@ -2011,6 +2044,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                           activeSlotIndex={activeSlotIndex}
                           onSelect={setActiveSlotIndex}
                           onClear={handleClearSlot}
+                          language={cardLanguage}
                           className="aspect-[3/4]"
                           compact
                         />
@@ -2018,7 +2052,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                     </div>
                   )}
 
-                  {/* Rodapé em Inglês do Verso */}
+                  {/* Rodapé do Verso */}
                   <div className="border-t border-zinc-200 pt-1.5">
                     {selectedAttrs.length > 0 ? (
                       <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-left text-[8.5px] leading-tight">
@@ -2045,7 +2079,9 @@ export default function CompoMakeEditor({ talents = [] }) {
                       </div>
                     ) : (
                       <p className="text-center text-[8.5px] text-zinc-500">
-                        Select measurements below
+                        {cardLanguage === 'pt'
+                          ? 'Selecione as medidas abaixo'
+                          : 'Select measurements below'}
                       </p>
                     )}
                   </div>
@@ -2090,7 +2126,9 @@ export default function CompoMakeEditor({ talents = [] }) {
                 <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#27272A]/60">
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-[#F4F4F5]">
-                      Legendas dos quadros (FRONT / PROFILE / 3/4 / FULL BODY)
+                      {cardLanguage === 'pt'
+                        ? 'Legendas dos quadros (FRENTE / PERFIL / 3/4 / CORPO INTEIRO)'
+                        : 'Legendas dos quadros (FRONT / PROFILE / 3/4 / FULL BODY)'}
                     </p>
                   </div>
                   <button
@@ -2120,7 +2158,7 @@ export default function CompoMakeEditor({ talents = [] }) {
             </div>
           </section>
 
-          {/* Bloco 2: Informações do Talento + Sistema de Unidades */}
+          {/* Bloco 2: Informações do Talento + Idioma + Sistema de Unidades */}
           <section className="bg-[#141417] border border-[#27272A] rounded-2xl p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -2128,9 +2166,55 @@ export default function CompoMakeEditor({ talents = [] }) {
                   Informações do talento
                 </h2>
                 <p className="text-[11px] text-[#A1A1AA] mt-0.5">
-                  Card renderizado 100% em inglês • Clique para incluir ou
-                  remover
+                  {cardLanguage === 'pt'
+                    ? 'Card renderizado 100% em português • Clique para incluir ou remover'
+                    : 'Card renderizado 100% em inglês • Clique para incluir ou remover'}
                 </p>
+              </div>
+            </div>
+
+            {/* Seletor de Idioma do Card */}
+            <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                  Idioma do Card
+                </span>
+                <span className="text-[10px] text-zinc-500">
+                  {cardLanguage === 'pt' ? 'PT-BR' : 'EN-US'}
+                </span>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Idioma do Card"
+                className="grid grid-cols-2 gap-1 bg-[#141417] p-1 rounded-lg border border-[#27272A]"
+              >
+                {[
+                  { id: 'en', label: 'Inglês' },
+                  { id: 'pt', label: 'Português' },
+                ].map((langOpt) => {
+                  const isActive = cardLanguage === langOpt.id;
+                  return (
+                    <button
+                      key={langOpt.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        if (cardLanguage !== langOpt.id) {
+                          setCardLanguage(langOpt.id);
+                          setIsCompositeDirty(true);
+                        }
+                      }}
+                      className={`px-2 py-1.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer truncate ${
+                        isActive
+                          ? 'bg-[#FAFAFA] text-[#09090B] font-semibold'
+                          : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                      }`}
+                    >
+                      {langOpt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -2246,10 +2330,14 @@ export default function CompoMakeEditor({ talents = [] }) {
                         className="w-full px-2.5 py-1.5 rounded-lg bg-[#141417] border border-[#27272A] hover:border-zinc-500 text-left text-[11px] transition-colors flex items-center justify-between gap-2 cursor-pointer"
                       >
                         <span className="text-[#A1A1AA] truncate">
-                          {attr.label}{' '}
-                          <span className="text-[9.5px] text-zinc-500">
-                            ({attr.uiLabel})
-                          </span>
+                          {attr.label}
+                          {attr.uiLabel &&
+                            attr.label.toLowerCase() !== attr.uiLabel.toLowerCase() && (
+                              <span className="text-[9.5px] text-zinc-500">
+                                {' '}
+                                ({attr.uiLabel})
+                              </span>
+                            )}
                         </span>
                         <span className="font-semibold text-[#F4F4F5] shrink-0">
                           {attr.value}
@@ -2286,10 +2374,14 @@ export default function CompoMakeEditor({ talents = [] }) {
                         className="w-full px-2.5 py-1.5 rounded-lg bg-transparent border border-dashed border-[#27272A] hover:border-zinc-500 text-left text-[11px] transition-colors flex items-center justify-between gap-2 cursor-pointer"
                       >
                         <span className="text-[#A1A1AA] truncate">
-                          {attr.label}{' '}
-                          <span className="text-[9.5px] text-zinc-500">
-                            ({attr.uiLabel})
-                          </span>
+                          {attr.label}
+                          {attr.uiLabel &&
+                            attr.label.toLowerCase() !== attr.uiLabel.toLowerCase() && (
+                              <span className="text-[9.5px] text-zinc-500">
+                                {' '}
+                                ({attr.uiLabel})
+                              </span>
+                            )}
                         </span>
                         <span className="font-medium text-zinc-300 shrink-0">
                           {attr.value}
@@ -2308,7 +2400,7 @@ export default function CompoMakeEditor({ talents = [] }) {
         </div>
       </div>
 
-      {/* Modal de Pré-Visualização do Composite (Frente + Verso 100% Inglês) */}
+      {/* Modal de Pré-Visualização do Composite */}
       {isPreviewModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
@@ -2362,12 +2454,12 @@ export default function CompoMakeEditor({ talents = [] }) {
                           <CompositeSlotImage slot={slots[0]} />
                         ) : (
                           <span className="text-xs uppercase tracking-[0.22em] text-zinc-500">
-                            HEADSHOT
+                            {cardLanguage === 'pt' ? 'CAPA' : 'HEADSHOT'}
                           </span>
                         )}
                       </div>
                       <p className="text-[10px] font-semibold tracking-[0.25em] text-zinc-500 uppercase text-center">
-                        DIGITALS
+                        {cardLanguage === 'pt' ? 'DIGITAIS' : 'DIGITALS'}
                       </p>
                     </div>
                   ) : slots[0]?.imageUrl ? (
@@ -2378,7 +2470,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                         {activeTalent?.officeName || 'ÉVORA'}
                       </p>
                       <p className="text-[10px] tracking-[0.28em] text-zinc-500 uppercase mt-1">
-                        COVER PHOTO
+                        {cardLanguage === 'pt' ? 'FOTO DE CAPA' : 'COVER PHOTO'}
                       </p>
                     </div>
                   )}
@@ -2463,7 +2555,9 @@ export default function CompoMakeEditor({ talents = [] }) {
                     )
                   ) : (
                     <p className="text-center text-xs text-zinc-500">
-                      No measurements selected
+                      {cardLanguage === 'pt'
+                        ? 'Nenhuma medida selecionada'
+                        : 'No measurements selected'}
                     </p>
                   )}
                 </div>

@@ -1,3 +1,5 @@
+export const DEFAULT_CARD_LANGUAGE = 'en';
+
 export const DEFAULT_UNIT_CONFIG = {
   preset: 'metric',
   length: 'cm',
@@ -17,8 +19,7 @@ export const DEFAULT_SELECTED_SPEC_IDS = [
   'waist',
   'hips',
   'shoes',
-  'eyes',
-  'hair',
+  'dress',
 ];
 
 export const LEGACY_SPEC_ID_MAP = {
@@ -251,11 +252,22 @@ export function translateLanguagesToEnglish(raw) {
   return translated.join(', ');
 }
 
-export function translateDressToEnglish(raw) {
+export function formatDressSize(raw, language = 'en') {
   const clean = cleanRawValue(raw);
   if (!clean) return '';
   const upper = clean.toUpperCase().replace(/\s*BR\s*$/i, '').trim();
-  const map = {
+  if (language === 'pt') {
+    const ptMap = {
+      XS: 'PP',
+      S: 'P',
+      M: 'M',
+      L: 'G',
+      XL: 'GG',
+      XXL: 'XG',
+    };
+    return ptMap[upper] || upper;
+  }
+  const enMap = {
     PP: 'XS',
     P: 'S',
     M: 'M',
@@ -263,7 +275,159 @@ export function translateDressToEnglish(raw) {
     GG: 'XL',
     XG: 'XXL',
   };
-  return map[upper] || upper;
+  return enMap[upper] || upper;
+}
+
+export function translateDressToEnglish(raw) {
+  return formatDressSize(raw, 'en');
+}
+
+export function translateEyesToPortuguese(raw) {
+  const clean = cleanRawValue(raw);
+  if (!clean) return '';
+  const norm = normalizeLookup(clean);
+
+  if ((norm.includes('castanho') && norm.includes('escuro')) || norm === 'dark_brown' || norm === 'dark brown') {
+    return 'Castanho Escuro';
+  }
+  if ((norm.includes('castanho') && norm.includes('claro')) || norm === 'light_brown' || norm === 'light brown') {
+    return 'Castanho Claro';
+  }
+  if (norm.includes('castanho') || norm === 'brown') return 'Castanho';
+  if (norm.includes('verde') || norm === 'green') return 'Verde';
+  if (norm.includes('azul') || norm.includes('azuis') || norm === 'blue') return 'Azul';
+  if (norm === 'mel' || norm.includes('avela') || norm === 'hazel') return 'Mel';
+  if (norm.includes('preto') || norm === 'black') return 'Preto';
+  if (norm.includes('cinza') || norm === 'gray' || norm === 'grey') return 'Cinza';
+
+  return clean;
+}
+
+export function translateHairToPortuguese(raw) {
+  const clean = cleanRawValue(raw);
+  if (!clean) return '';
+  const norm = normalizeLookup(clean);
+
+  if (norm.includes('preto') || norm === 'black') return 'Preto';
+  if ((norm.includes('castanho') && norm.includes('escuro')) || norm === 'dark_brown' || norm === 'dark brown') {
+    return 'Castanho Escuro';
+  }
+  if ((norm.includes('castanho') && norm.includes('claro')) || norm === 'light_brown' || norm === 'light brown') {
+    return 'Castanho Claro';
+  }
+  if (norm.includes('castanho') || norm === 'brown') return 'Castanho';
+  if (norm.includes('loiro') || norm.includes('louro') || norm === 'blonde' || norm === 'blond') {
+    return 'Loiro';
+  }
+  if (norm.includes('ruivo') || norm === 'red' || norm === 'ginger') return 'Ruivo';
+  if (norm.includes('grisalho') || norm === 'gray' || norm === 'grey') return 'Grisalho';
+  if (norm.includes('platinado') || norm === 'platinum') return 'Platinado';
+  if (norm.includes('colorido') || norm.includes('fantasia') || norm === 'colored' || norm.includes('dyed')) {
+    return 'Colorido';
+  }
+  if (norm.includes('branco') || norm === 'white') return 'Branco';
+  if (norm.includes('careca') || norm.includes('calvo') || norm === 'bald') return 'Careca';
+
+  return clean;
+}
+
+function translateSingleCategoryToPortuguese(rawToken) {
+  const clean = cleanRawValue(rawToken);
+  if (!clean) return '';
+  const norm = normalizeLookup(clean);
+
+  if (norm === 'modelo' || norm === 'model') return 'Modelo';
+  if (norm === 'atriz' || norm === 'actress') return 'Atriz';
+  if (norm === 'ator' || norm === 'actor') return 'Ator';
+  if (norm.includes('influenciador') || norm.includes('digital')) {
+    return 'Influenciador Digital';
+  }
+  if (norm.includes('celebridade') || norm === 'celebrity') return 'Celebridade';
+  if (norm.includes('figurante') || norm.includes('background')) {
+    return 'Figurante';
+  }
+
+  return clean;
+}
+
+export function translateCategoryToPortuguese(raw) {
+  const clean = cleanRawValue(raw);
+  if (!clean) return '';
+  if (clean.includes(',')) {
+    const parts = clean
+      .split(',')
+      .map((part) => translateSingleCategoryToPortuguese(part))
+      .filter(Boolean);
+    return Array.from(new Set(parts)).join(', ');
+  }
+  return translateSingleCategoryToPortuguese(clean);
+}
+
+const PORTUGUESE_LANGUAGE_MAP = {
+  pt: 'Português',
+  portugues: 'Português',
+  portuguese: 'Português',
+  en: 'Inglês',
+  ingles: 'Inglês',
+  english: 'Inglês',
+  es: 'Espanhol',
+  espanhol: 'Espanhol',
+  spanish: 'Espanhol',
+  fr: 'Francês',
+  frances: 'Francês',
+  french: 'Francês',
+  it: 'Italiano',
+  italiano: 'Italiano',
+  italian: 'Italiano',
+  de: 'Alemão',
+  alemao: 'Alemão',
+  german: 'Alemão',
+  jp: 'Japonês',
+  ja: 'Japonês',
+  japones: 'Japonês',
+  japanese: 'Japonês',
+  zh: 'Mandarim',
+  mandarim: 'Mandarim',
+  chines: 'Mandarim',
+  mandarin: 'Mandarim',
+};
+
+export function translateLanguagesToPortuguese(raw) {
+  if (!raw) return '';
+  let tokens = [];
+
+  if (Array.isArray(raw)) {
+    tokens = raw
+      .map((item) => {
+        if (typeof item === 'string') return item;
+        if (item && typeof item === 'object') {
+          return item.language || item.label || item.name || '';
+        }
+        return '';
+      })
+      .filter(Boolean);
+  } else {
+    tokens = String(raw)
+      .split(/[,;/]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  const seen = new Set();
+  const translated = [];
+
+  tokens.forEach((tok) => {
+    const stripped = tok.replace(/\([^)]*\)/g, '').trim();
+    if (!stripped) return;
+    const norm = normalizeLookup(stripped);
+    const pt = PORTUGUESE_LANGUAGE_MAP[norm] || stripped;
+    if (!seen.has(pt.toLowerCase())) {
+      seen.add(pt.toLowerCase());
+      translated.push(pt);
+    }
+  });
+
+  return translated.join(', ');
 }
 
 export function parseMetricNumber(raw, { isHeight = false } = {}) {
@@ -375,80 +539,85 @@ export function normalizeSavedSpecIds(savedIdsOrSpecs = []) {
   return mapped;
 }
 
-export function buildCompositeSpecs(talent, unitConfig = DEFAULT_UNIT_CONFIG) {
+export function buildCompositeSpecs(
+  talent,
+  unitConfig = DEFAULT_UNIT_CONFIG,
+  language = DEFAULT_CARD_LANGUAGE
+) {
   const cfg = {
     ...DEFAULT_UNIT_CONFIG,
     ...(unitConfig || {}),
   };
+  const isPt = language === 'pt';
   const male = isMaleTalent(talent);
 
   if (!talent) {
     const demoSpecs = [
       {
         id: 'height',
-        label: 'HEIGHT',
+        label: isPt ? 'ALTURA' : 'HEIGHT',
         uiLabel: 'Altura',
         value: formatHeightFromCm(178, cfg.length),
       },
       {
         id: 'bust',
-        label: 'BUST',
+        label: isPt ? 'BUSTO' : 'BUST',
         uiLabel: 'Busto',
         value: formatBodyCm(84, cfg.length),
       },
       {
         id: 'waist',
-        label: 'WAIST',
+        label: isPt ? 'CINTURA' : 'WAIST',
         uiLabel: 'Cintura',
         value: formatBodyCm(60, cfg.length),
       },
       {
         id: 'hips',
-        label: 'HIPS',
+        label: isPt ? 'QUADRIL' : 'HIPS',
         uiLabel: 'Quadril',
         value: formatBodyCm(89, cfg.length),
       },
       {
         id: 'weight',
-        label: 'WEIGHT',
+        label: isPt ? 'PESO' : 'WEIGHT',
         uiLabel: 'Peso',
         value: formatWeightFromKg(55, cfg.weight),
       },
       {
         id: 'dress',
-        label: 'DRESS',
+        label: isPt ? 'MANEQUIM' : 'DRESS',
         uiLabel: 'Manequim',
         value: '36',
       },
       {
         id: 'shoes',
-        label: 'SHOES',
+        label: isPt ? 'SAPATO' : 'SHOES',
         uiLabel: 'Sapato',
         value: formatShoeSize('37 BR', cfg.shoes, false),
       },
       {
         id: 'eyes',
-        label: 'EYES',
+        label: isPt ? 'OLHOS' : 'EYES',
         uiLabel: 'Olhos',
-        value: 'Brown',
+        value: isPt ? 'Castanho' : 'Brown',
       },
       {
         id: 'hair',
-        label: 'HAIR',
+        label: isPt ? 'CABELO' : 'HAIR',
         uiLabel: 'Cabelo',
-        value: 'Brown',
+        value: isPt ? 'Castanho' : 'Brown',
       },
       {
         id: 'languages',
-        label: 'LANGUAGES',
+        label: isPt ? 'IDIOMAS' : 'LANGUAGES',
         uiLabel: 'Idiomas',
-        value: 'Portuguese, English',
+        value: isPt ? 'Português, Inglês' : 'Portuguese, English',
       },
       {
         id: 'category',
-        label: 'CATEGORY',
+        label: isPt ? 'CATEGORIA' : 'CATEGORY',
         uiLabel: 'Categoria',
-        value: 'Model',
+        value: isPt ? 'Modelo' : 'Model',
       },
     ];
     return {
@@ -485,12 +654,20 @@ export function buildCompositeSpecs(talent, unitConfig = DEFAULT_UNIT_CONFIG) {
     cleanRawValue(meas.shoes) ||
     cleanRawValue(attrs.sapato);
   const rawDress =
-    cleanRawValue(info.manequim) ||
+    cleanRawValue(talent.manequim) ||
+    cleanRawValue(talent.dressSize) ||
+    cleanRawValue(talent.mannequin) ||
+    cleanRawValue(talent.clothingSize) ||
     cleanRawValue(meas.mannequin) ||
     cleanRawValue(meas.manequim) ||
+    cleanRawValue(meas.dressSize) ||
     cleanRawValue(meas.clothingSize) ||
-    cleanRawValue(talent.manequim) ||
-    cleanRawValue(attrs.manequim);
+    cleanRawValue(attrs.manequim) ||
+    cleanRawValue(attrs.dressSize) ||
+    cleanRawValue(attrs.mannequin) ||
+    cleanRawValue(attrs.clothingSize) ||
+    cleanRawValue(info.manequim) ||
+    cleanRawValue(info.dressSize);
   const rawEyes =
     cleanRawValue(info.olhos) ||
     cleanRawValue(attrs.eyesLabel) ||
@@ -511,69 +688,69 @@ export function buildCompositeSpecs(talent, unitConfig = DEFAULT_UNIT_CONFIG) {
   const candidates = [
     {
       id: 'height',
-      label: 'HEIGHT',
+      label: isPt ? 'ALTURA' : 'HEIGHT',
       uiLabel: 'Altura',
       value: heightCm ? formatHeightFromCm(heightCm, cfg.length) : '',
     },
     {
       id: 'bust',
-      label: male ? 'CHEST' : 'BUST',
+      label: isPt ? (male ? 'TÓRAX' : 'BUSTO') : (male ? 'CHEST' : 'BUST'),
       uiLabel: male ? 'Tórax' : 'Busto',
       value: bustCm ? formatBodyCm(bustCm, cfg.length) : '',
     },
     {
       id: 'waist',
-      label: 'WAIST',
+      label: isPt ? 'CINTURA' : 'WAIST',
       uiLabel: 'Cintura',
       value: waistCm ? formatBodyCm(waistCm, cfg.length) : '',
     },
     {
       id: 'hips',
-      label: 'HIPS',
+      label: isPt ? 'QUADRIL' : 'HIPS',
       uiLabel: 'Quadril',
       value: hipsCm ? formatBodyCm(hipsCm, cfg.length) : '',
     },
     {
       id: 'weight',
-      label: 'WEIGHT',
+      label: isPt ? 'PESO' : 'WEIGHT',
       uiLabel: 'Peso',
       value: weightKg ? formatWeightFromKg(weightKg, cfg.weight) : '',
     },
     {
       id: 'dress',
-      label: male ? 'SUIT' : 'DRESS',
+      label: isPt ? 'MANEQUIM' : (male ? 'SUIT' : 'DRESS'),
       uiLabel: male ? 'Terno / Manequim' : 'Manequim',
-      value: translateDressToEnglish(rawDress),
+      value: formatDressSize(rawDress, isPt ? 'pt' : 'en'),
     },
     {
       id: 'shoes',
-      label: 'SHOES',
+      label: isPt ? 'SAPATO' : 'SHOES',
       uiLabel: 'Sapato',
       value: rawShoes ? formatShoeSize(rawShoes, cfg.shoes, male) : '',
     },
     {
       id: 'eyes',
-      label: 'EYES',
+      label: isPt ? 'OLHOS' : 'EYES',
       uiLabel: 'Olhos',
-      value: translateEyesToEnglish(rawEyes),
+      value: isPt ? translateEyesToPortuguese(rawEyes) : translateEyesToEnglish(rawEyes),
     },
     {
       id: 'hair',
-      label: 'HAIR',
+      label: isPt ? 'CABELO' : 'HAIR',
       uiLabel: 'Cabelo',
-      value: translateHairToEnglish(rawHair),
+      value: isPt ? translateHairToPortuguese(rawHair) : translateHairToEnglish(rawHair),
     },
     {
       id: 'languages',
-      label: 'LANGUAGES',
+      label: isPt ? 'IDIOMAS' : 'LANGUAGES',
       uiLabel: 'Idiomas',
-      value: translateLanguagesToEnglish(rawLanguages),
+      value: isPt ? translateLanguagesToPortuguese(rawLanguages) : translateLanguagesToEnglish(rawLanguages),
     },
     {
       id: 'category',
-      label: 'CATEGORY',
+      label: isPt ? 'CATEGORIA' : 'CATEGORY',
       uiLabel: 'Categoria',
-      value: translateCategoryToEnglish(rawCategory),
+      value: isPt ? translateCategoryToPortuguese(rawCategory) : translateCategoryToEnglish(rawCategory),
     },
   ];
 
