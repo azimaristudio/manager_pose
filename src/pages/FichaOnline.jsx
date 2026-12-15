@@ -40,6 +40,7 @@ import {
   deepStripEmojis,
   formatBankAccountMask,
   formatBankAgencyMask,
+  formatCnpjMask,
   formatCpfCnpjMask,
   formatPixKeyByType,
   formatRgMask,
@@ -48,16 +49,19 @@ import {
   isEmergencyContactComplete,
   getEmergencyPhoneConflict,
   maskSensitiveValue,
+  normalizePortfolioLink,
   sanitizeNameValue,
   sanitizeSocialHandle,
   stripEmojis,
   validateBirthDateField,
+  validateCnpjField,
   validateCpfCnpjField,
   validateCpfField,
   validateEmailField,
   validateNameField,
   validatePhoneField,
   validatePixKeyField,
+  validatePortfolioLinkField,
   validateRgField,
 } from '../utils/fichaValidation';
 import {
@@ -324,6 +328,7 @@ export default function FichaOnline() {
   const [rg, setRg] = useState('');
   const [cpf, setCpf] = useState('');
   const [invoicesAsCompany, setInvoicesAsCompany] = useState('no');
+  const [companyCnpj, setCompanyCnpj] = useState('');
   const [municipalRegistration, setMunicipalRegistration] = useState('');
   const [bankingDataConsent, setBankingDataConsent] = useState(false);
 
@@ -436,6 +441,7 @@ export default function FichaOnline() {
       rg,
       cpf,
       invoicesAsCompany,
+      companyCnpj,
       municipalRegistration,
       hasDrt,
       drtActor,
@@ -490,6 +496,7 @@ export default function FichaOnline() {
       rg,
       cpf,
       invoicesAsCompany,
+      companyCnpj,
       municipalRegistration,
       hasDrt,
       drtActor,
@@ -580,6 +587,9 @@ export default function FichaOnline() {
     setCpf(restored.cpf ?? '');
     const restoredPj = restored.invoicesAsCompany || 'no';
     setInvoicesAsCompany(restoredPj);
+    setCompanyCnpj(
+      restoredPj === 'yes' ? formatCnpjMask(restored.companyCnpj ?? '') : ''
+    );
     setMunicipalRegistration(
       restoredPj === 'yes' ? restored.municipalRegistration ?? '' : ''
     );
@@ -836,7 +846,7 @@ export default function FichaOnline() {
     if (field === 'keyType') {
       const nextType = stripEmojis(value);
       if (nextType !== paymentInfo.keyType) {
-        setTouchedFields((prevTouched) => ({
+        setTouched((prevTouched) => ({
           ...prevTouched,
           pixKey: false,
         }));
@@ -874,7 +884,9 @@ export default function FichaOnline() {
   const handleChangeInvoicesAsCompany = (nextVal) => {
     setInvoicesAsCompany(nextVal);
     if (nextVal !== 'yes') {
+      setCompanyCnpj('');
       setMunicipalRegistration('');
+      setTouched((prev) => ({ ...prev, companyCnpj: false }));
     }
   };
 
@@ -978,6 +990,7 @@ export default function FichaOnline() {
     setRg('');
     setCpf('');
     setInvoicesAsCompany('no');
+    setCompanyCnpj('');
     setMunicipalRegistration('');
     setBankingDataConsent(false);
     setHasDrt('no');
@@ -1101,6 +1114,9 @@ export default function FichaOnline() {
       errs.instagram = 'Informe seu @ do Instagram.';
     }
 
+    const portfolioErr = validatePortfolioLinkField(portfolioLink);
+    if (portfolioErr) errs.portfolioLink = portfolioErr;
+
     // 4. Contatos de Emergência: ao menos 1 completo, sem linhas parciais
     let completeCount = 0;
     emergencyContacts.forEach((contact, idx) => {
@@ -1170,6 +1186,10 @@ export default function FichaOnline() {
     if (rgErr) errs.rg = rgErr;
     const cpfErr = validateCpfField(cpf, { required: true });
     if (cpfErr) errs.cpf = cpfErr;
+    if (invoicesAsCompany === 'yes') {
+      const companyCnpjErr = validateCnpjField(companyCnpj, { required: true });
+      if (companyCnpjErr) errs.companyCnpj = companyCnpjErr;
+    }
 
     // 7. PIX & Dados Bancários (todos obrigatórios)
     if (!String(paymentInfo.keyType || '').trim()) {
@@ -1252,6 +1272,7 @@ export default function FichaOnline() {
     email,
     phone,
     instagram,
+    portfolioLink,
     emergencyContacts,
     height,
     weight,
@@ -1271,6 +1292,8 @@ export default function FichaOnline() {
     children,
     rg,
     cpf,
+    invoicesAsCompany,
+    companyCnpj,
     paymentInfo,
     hasDrt,
     drtActor,
@@ -1314,7 +1337,8 @@ export default function FichaOnline() {
     const hasContact =
       !validationErrors.email &&
       !validationErrors.phone &&
-      !validationErrors.instagram;
+      !validationErrors.instagram &&
+      !validationErrors.portfolioLink;
     const hasEmergency =
       !validationErrors.emergencyGlobal &&
       !Object.keys(validationErrors).some((k) => k.startsWith('emergency_'));
@@ -1337,7 +1361,8 @@ export default function FichaOnline() {
       !validationErrors.maritalStatus &&
       !validationErrors.children &&
       !validationErrors.rg &&
-      !validationErrors.cpf;
+      !validationErrors.cpf &&
+      !validationErrors.companyCnpj;
     const hasPayment =
       !validationErrors.keyType &&
       !validationErrors.pixKey &&
@@ -1416,7 +1441,7 @@ export default function FichaOnline() {
             'neighborhood',
           ];
         case 2:
-          return ['email', 'phone', 'instagram'];
+          return ['email', 'phone', 'instagram', 'portfolioLink'];
         case 3:
           return [
             'emergencyGlobal',
@@ -1444,7 +1469,7 @@ export default function FichaOnline() {
             ...BODY_DETAIL_ROWS.map((row) => `bodyDetail_${row.key}`),
           ];
         case 5:
-          return ['maritalStatus', 'children', 'rg', 'cpf'];
+          return ['maritalStatus', 'children', 'rg', 'cpf', 'companyCnpj'];
         case 6:
           return [
             'keyType',
@@ -1668,7 +1693,7 @@ export default function FichaOnline() {
       phone: phone.trim(),
       instagramDisplay: igHandle ? `@${igHandle}` : 'Não informado',
       tiktokDisplay: ttHandle ? `@${ttHandle}` : 'Não informado',
-      portfolioLinkDisplay: portfolioLink.trim(),
+      portfolioLinkDisplay: normalizePortfolioLink(portfolioLink),
       languagesDisplay: languages
         .map(
           (l) =>
@@ -1771,6 +1796,8 @@ export default function FichaOnline() {
       children: true,
       rg: true,
       cpf: true,
+      companyCnpj: true,
+      portfolioLink: true,
       keyType: true,
       pixKey: true,
       pixHolderName: true,
@@ -1932,9 +1959,9 @@ export default function FichaOnline() {
         socials: {
           instagram: igHandle ? `@${igHandle}` : '',
           tiktok: ttHandle ? `@${ttHandle}` : '',
-          youtube: portfolioLink.trim(),
+          youtube: normalizePortfolioLink(portfolioLink),
           facebook: '',
-          modelsDotCom: portfolioLink.trim(),
+          modelsDotCom: normalizePortfolioLink(portfolioLink),
         },
         packageNotes: '',
         relatedContacts: cleanedEmergencyContacts.map((item, idx) => ({
@@ -1991,6 +2018,7 @@ export default function FichaOnline() {
         rg: rg.trim(),
         cpf: cpf.trim(),
         invoicesAsCompany,
+        cnpj: invoicesAsCompany === 'yes' ? companyCnpj.trim() : '',
         municipalRegistration:
           invoicesAsCompany === 'yes' ? municipalRegistration.trim() : '',
         imageRightsAuthorized: 'unknown',
@@ -3174,13 +3202,27 @@ export default function FichaOnline() {
                   </label>
                   <input
                     type="text"
+                    data-field-invalid={Boolean(getFieldError('portfolioLink'))}
                     value={portfolioLink}
                     onChange={(e) =>
                       setPortfolioLink(stripEmojis(e.target.value))
                     }
-                    placeholder="https://models.com/... ou link do portfólio"
-                    className={INPUT_CLASS}
+                    onBlur={() => {
+                      setPortfolioLink((prev) => normalizePortfolioLink(prev));
+                      markFieldTouched('portfolioLink');
+                    }}
+                    placeholder="https://models.com/... ou instagram.com/perfil"
+                    className={
+                      getFieldError('portfolioLink')
+                        ? INPUT_ERROR_CLASS
+                        : INPUT_CLASS
+                    }
                   />
+                  {getFieldError('portfolioLink') && (
+                    <p className="text-xs text-red-400 mt-1.5">
+                      {getFieldError('portfolioLink')}
+                    </p>
+                  )}
                 </div>
               </div>
               {renderStepFooter()}
@@ -4148,23 +4190,54 @@ export default function FichaOnline() {
                 </div>
 
                 {invoicesAsCompany === 'yes' && (
-                  <div>
-                    <label className={LABEL_CLASS}>
-                      Inscrição Municipal{' '}
-                      <span className="text-zinc-400 font-normal">
-                        (opcional)
-                      </span>
-                    </label>
-                    <input
-                      type="text"
-                      value={municipalRegistration}
-                      onChange={(e) =>
-                        setMunicipalRegistration(stripEmojis(e.target.value))
-                      }
-                      placeholder="Número da inscrição municipal (se houver)"
-                      className={INPUT_CLASS}
-                    />
-                  </div>
+                  <>
+                    <div>
+                      <label className={LABEL_CLASS}>
+                        CNPJ <span className="text-red-400">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={18}
+                        required
+                        data-field-invalid={Boolean(getFieldError('companyCnpj'))}
+                        value={companyCnpj}
+                        onChange={(e) =>
+                          setCompanyCnpj(formatCnpjMask(e.target.value))
+                        }
+                        onBlur={() => markFieldTouched('companyCnpj')}
+                        placeholder="00.000.000/0000-00"
+                        className={`${
+                          getFieldError('companyCnpj')
+                            ? INPUT_ERROR_CLASS
+                            : INPUT_CLASS
+                        } tabular-nums`}
+                      />
+                      {getFieldError('companyCnpj') && (
+                        <p className="text-xs text-red-400 mt-1.5">
+                          {getFieldError('companyCnpj')}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className={LABEL_CLASS}>
+                        Inscrição Municipal{' '}
+                        <span className="text-zinc-400 font-normal">
+                          (opcional)
+                        </span>
+                      </label>
+                      <input
+                        type="text"
+                        value={municipalRegistration}
+                        onChange={(e) =>
+                          setMunicipalRegistration(stripEmojis(e.target.value))
+                        }
+                        placeholder="Número da inscrição municipal (se houver)"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  </>
                 )}
               </div>
               {renderStepFooter()}

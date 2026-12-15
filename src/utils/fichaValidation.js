@@ -92,6 +92,53 @@ export function validateBirthDateField(value, { required = false } = {}) {
   return '';
 }
 
+export function isValidCPF(raw = '') {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(digits)) return false;
+
+  let sum = 0;
+  for (let i = 0; i < 9; i += 1) {
+    sum += Number(digits[i]) * (10 - i);
+  }
+  let remainder = (sum * 10) % 11;
+  if (remainder === 10) remainder = 0;
+  if (remainder !== Number(digits[9])) return false;
+
+  sum = 0;
+  for (let i = 0; i < 10; i += 1) {
+    sum += Number(digits[i]) * (11 - i);
+  }
+  remainder = (sum * 10) % 11;
+  if (remainder === 10) remainder = 0;
+  return remainder === Number(digits[10]);
+}
+
+export function isValidCNPJ(raw = '') {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length !== 14) return false;
+  if (/^(\d)\1{13}$/.test(digits)) return false;
+
+  const weights1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const weights2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+
+  let sum = 0;
+  for (let i = 0; i < 12; i += 1) {
+    sum += Number(digits[i]) * weights1[i];
+  }
+  let remainder = sum % 11;
+  const digit1 = remainder < 2 ? 0 : 11 - remainder;
+  if (digit1 !== Number(digits[12])) return false;
+
+  sum = 0;
+  for (let i = 0; i < 13; i += 1) {
+    sum += Number(digits[i]) * weights2[i];
+  }
+  remainder = sum % 11;
+  const digit2 = remainder < 2 ? 0 : 11 - remainder;
+  return digit2 === Number(digits[13]);
+}
+
 export function validateCpfField(value, { required = false } = {}) {
   const digits = String(value || '').replace(/\D/g, '');
   if (!digits) {
@@ -99,6 +146,36 @@ export function validateCpfField(value, { required = false } = {}) {
   }
   if (digits.length !== 11) {
     return 'Informe um CPF válido (11 dígitos).';
+  }
+  if (!isValidCPF(digits)) {
+    return 'CPF inválido. Verifique os dígitos.';
+  }
+  return '';
+}
+
+export function formatCnpjMask(raw = '') {
+  const digits = String(raw || '').replace(/\D/g, '').slice(0, 14);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 5) return `${digits.slice(0, 2)}.${digits.slice(2)}`;
+  if (digits.length <= 8) {
+    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5)}`;
+  }
+  if (digits.length <= 12) {
+    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8)}`;
+  }
+  return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12, 14)}`;
+}
+
+export function validateCnpjField(value, { required = false } = {}) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (!digits) {
+    return required ? 'Informe o CNPJ da empresa.' : '';
+  }
+  if (digits.length !== 14) {
+    return 'Informe um CNPJ válido (14 dígitos).';
+  }
+  if (!isValidCNPJ(digits)) {
+    return 'CNPJ inválido. Verifique os dígitos.';
   }
   return '';
 }
@@ -148,49 +225,44 @@ export function maskSensitiveValue(val = '') {
 }
 
 export function formatRgMask(raw = '') {
-  const clean = stripEmojis(raw)
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '')
-    .slice(0, 10);
-  if (!clean) return '';
+  const upper = stripEmojis(raw).toUpperCase().replace(/[^0-9X]/g, '');
+  if (!upper) return '';
 
-  // State-prefixed RG (e.g. MG12345678 -> MG-12.345.678)
-  if (/^[A-Z]{2}\d/.test(clean)) {
-    const uf = clean.slice(0, 2);
-    const rest = clean.slice(2, 10);
-    if (rest.length <= 2) return `${uf}-${rest}`;
-    if (rest.length <= 5) return `${uf}-${rest.slice(0, 2)}.${rest.slice(2)}`;
-    return `${uf}-${rest.slice(0, 2)}.${rest.slice(2, 5)}.${rest.slice(5)}`;
+  const hasTrailingX = upper.endsWith('X');
+  if (hasTrailingX) {
+    const digits = upper.slice(0, -1).replace(/\D/g, '').slice(0, 8);
+    if (!digits) return '';
+    if (digits.length <= 2) return `${digits}-X`;
+    if (digits.length <= 5) return `${digits.slice(0, 2)}.${digits.slice(2)}-X`;
+    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}-X`;
   }
 
-  // Standard Brazilian RG (digits + optional trailing X, never 11-digit CPF format)
-  if (/^\d+X?$/.test(clean)) {
-    if (clean.length <= 2) return clean;
-    if (clean.length <= 5) return `${clean.slice(0, 2)}.${clean.slice(2)}`;
-    if (clean.length <= 8) {
-      return `${clean.slice(0, 2)}.${clean.slice(2, 5)}.${clean.slice(5)}`;
-    }
-    if (clean.length === 9) {
-      return `${clean.slice(0, 2)}.${clean.slice(2, 5)}.${clean.slice(5, 8)}-${clean.slice(8)}`;
-    }
-    return `${clean.slice(0, 2)}.${clean.slice(2, 5)}.${clean.slice(5, 8)}-${clean.slice(8, 10)}`;
+  const digits = upper.replace(/\D/g, '').slice(0, 10);
+  if (!digits) return '';
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 5) return `${digits.slice(0, 2)}.${digits.slice(2)}`;
+  if (digits.length <= 8) {
+    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5)}`;
   }
-
-  return clean;
+  if (digits.length === 9) {
+    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}-${digits.slice(8)}`;
+  }
+  return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}-${digits.slice(8, 10)}`;
 }
 
 export function validateRgField(value, { required = false } = {}) {
-  const clean = stripEmojis(value)
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
-  if (!clean) {
+  const rawClean = stripEmojis(value).trim().toUpperCase();
+  if (!rawClean) {
     return required ? 'Campo obrigatório.' : '';
   }
-  const digitCount = (clean.match(/\d/g) || []).length;
-  if (clean.length < 5 || digitCount < 5) {
-    return 'Informe um RG válido (mínimo 5 dígitos).';
+  const compact = rawClean.replace(/[.\-\s]/g, '');
+  if (!/^\d+X?$/.test(compact)) {
+    return 'Informe um RG válido (apenas números e, se houver, X no final).';
   }
-  if (clean.length > 10) {
+  if (compact.length < 7) {
+    return 'Informe um RG válido (mínimo 7 dígitos).';
+  }
+  if (compact.length > 10) {
     return 'Informe um RG válido (máximo 10 caracteres).';
   }
   return '';
@@ -229,10 +301,13 @@ export function validateCpfCnpjField(value, { required = false } = {}) {
   if (!digits) {
     return required ? 'Informe o CPF ou CNPJ do titular.' : '';
   }
-  if (digits.length !== 11 && digits.length !== 14) {
-    return 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.';
+  if (digits.length === 11) {
+    return isValidCPF(digits) ? '' : 'CPF inválido. Verifique os dígitos.';
   }
-  return '';
+  if (digits.length === 14) {
+    return isValidCNPJ(digits) ? '' : 'CNPJ inválido. Verifique os dígitos.';
+  }
+  return 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.';
 }
 
 export function normalizePhoneForComparison(phone, ddi = '') {
@@ -388,10 +463,13 @@ export function validatePixKeyField(
 
   if (normalizedType.includes('cpf') || normalizedType.includes('cnpj')) {
     const digits = trimmed.replace(/\D/g, '');
-    if (digits.length !== 11 && digits.length !== 14) {
-      return 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.';
+    if (digits.length === 11) {
+      return isValidCPF(digits) ? '' : 'CPF inválido. Verifique os dígitos.';
     }
-    return '';
+    if (digits.length === 14) {
+      return isValidCNPJ(digits) ? '' : 'CNPJ inválido. Verifique os dígitos.';
+    }
+    return 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.';
   }
 
   if (
@@ -468,4 +546,53 @@ export function hasInviteNameMismatch(recipientName, submittedName) {
     (token) => token.length >= 3 && submittedSet.has(token)
   );
   return !hasMeaningfulOverlap;
+}
+
+const PORTFOLIO_LINK_ERROR =
+  'Informe um link ou endereço de portfólio válido (ex.: https://... ou instagram.com/perfil).';
+
+function isValidPortfolioUrlCandidate(raw = '') {
+  const trimmed = stripEmojis(raw).trim();
+  if (!trimmed || /\s/.test(trimmed)) return false;
+
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+    const hostname = parsed.hostname || '';
+    if (!hostname.includes('.')) return false;
+    const labels = hostname.split('.');
+    if (labels.some((label) => !/^[a-zA-Z0-9-]+$/.test(label))) {
+      return false;
+    }
+    const tld = labels[labels.length - 1];
+    if (!/^[a-zA-Z]{2,}$/.test(tld)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function normalizePortfolioLink(raw = '') {
+  const trimmed = stripEmojis(raw).trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (isValidPortfolioUrlCandidate(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+}
+
+export function validatePortfolioLinkField(value) {
+  const trimmed = stripEmojis(value).trim();
+  if (!trimmed) return '';
+  if (!isValidPortfolioUrlCandidate(trimmed)) {
+    return PORTFOLIO_LINK_ERROR;
+  }
+  return '';
 }

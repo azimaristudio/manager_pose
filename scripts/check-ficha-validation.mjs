@@ -6,6 +6,12 @@ import {
   validatePhoneField,
   formatRgMask,
   validateRgField,
+  isValidCPF,
+  isValidCNPJ,
+  validateCpfField,
+  validateCpfCnpjField,
+  formatCnpjMask,
+  validateCnpjField,
   formatCpfCnpjMask,
   isEmergencyContactComplete,
   stripEmojis,
@@ -15,6 +21,8 @@ import {
   formatPixKeyByType,
   getPixKeyInputProps,
   validatePixKeyField,
+  normalizePortfolioLink,
+  validatePortfolioLinkField,
   hasInviteNameMismatch,
 } from '../src/utils/fichaValidation.js';
 import {
@@ -143,22 +151,40 @@ assert.deepEqual(deepStripEmojis(nestedWithEmojis), {
   list: ['153.568.644-85 ', 'Conceição '],
 });
 
-// RG formatting & validation (never CPF 000.000.000-00)
+// RG formatting & validation (digits + optional trailing X only, never CPF 000.000.000-00)
 assert.equal(formatRgMask('1234567'), '12.345.67');
 assert.equal(formatRgMask('12345678'), '12.345.678');
 assert.equal(formatRgMask('123456789'), '12.345.678-9');
 assert.equal(formatRgMask('12345678x'), '12.345.678-X');
 assert.equal(formatRgMask('12345678901'), '12.345.678-90');
-assert.equal(formatRgMask('mg12345678'), 'MG-12.345.678');
+assert.equal(formatRgMask('12345ABCDE'), '12.345');
 assert.equal(formatRgMask('12.345.678-x 😀'), '12.345.678-X');
 assert.equal(validateRgField('12.345.67', { required: true }), '');
 assert.equal(validateRgField('12.345.678-X', { required: true }), '');
-assert.equal(validateRgField('MG-12.345.678', { required: true }), '');
+assert.notEqual(validateRgField('12345ABCDE', { required: true }), '');
+assert.notEqual(validateRgField('12X345678', { required: true }), '');
 assert.notEqual(validateRgField('1234', { required: true }), '');
 
+// Real CPF & CNPJ check-digit validation
+assert.equal(isValidCPF('52998224725'), true);
+assert.equal(isValidCPF('111.111.111-11'), false);
+assert.equal(isValidCPF('000.000.000-00'), false);
+assert.equal(isValidCPF('529.982.247-20'), false);
+assert.equal(validateCpfField('529.982.247-25', { required: true }), '');
+assert.equal(validateCpfField('111.111.111-11', { required: true }), 'CPF inválido. Verifique os dígitos.');
+assert.equal(validateCpfCnpjField('111.111.111-11', { required: true }), 'CPF inválido. Verifique os dígitos.');
+
+assert.equal(isValidCNPJ('11222333000181'), true);
+assert.equal(isValidCNPJ('11444777000161'), true);
+assert.equal(isValidCNPJ('11.111.111/1111-11'), false);
+assert.equal(isValidCNPJ('11.222.333/0001-80'), false);
+assert.equal(formatCnpjMask('11222333000181'), '11.222.333/0001-81');
+assert.equal(validateCnpjField('11.222.333/0001-81', { required: true }), '');
+assert.equal(validateCnpjField('11.111.111/1111-11', { required: true }), 'CNPJ inválido. Verifique os dígitos.');
+
 // PIX formatting, input props & validation by key type
-assert.equal(formatPixKeyByType('153.568.644-85 😀', 'CPF / CNPJ'), '153.568.644-85');
-assert.equal(formatPixKeyByType('12345678000199🙂', 'CPF / CNPJ'), '12.345.678/0001-99');
+assert.equal(formatPixKeyByType('529.982.247-25 😀', 'CPF / CNPJ'), '529.982.247-25');
+assert.equal(formatPixKeyByType('11222333000181🙂', 'CPF / CNPJ'), '11.222.333/0001-81');
 assert.equal(formatPixKeyByType('81998646982😀', 'Celular'), '(81) 9 9864-6982');
 assert.equal(formatPixKeyByType('+55 (81) 9 9864-6982', 'Celular'), '(81) 9 9864-6982');
 assert.equal(formatPixKeyByType('81998646982😀', 'Telefone'), '(81) 9 9864-6982');
@@ -171,8 +197,10 @@ assert.equal(getPixKeyInputProps('E-mail').inputMode, 'email');
 assert.equal(getPixKeyInputProps('E-mail').placeholder, 'exemplo@email.com');
 assert.equal(getPixKeyInputProps('Chave Aleatória').placeholder, 'Cole sua chave aleatória PIX');
 
-assert.equal(validatePixKeyField('153.568.644-85', 'CPF / CNPJ', { required: true }), '');
-assert.equal(validatePixKeyField('12.345.678/0001-99', 'CPF / CNPJ', { required: true }), '');
+assert.equal(validatePixKeyField('529.982.247-25', 'CPF / CNPJ', { required: true }), '');
+assert.equal(validatePixKeyField('11.222.333/0001-81', 'CPF / CNPJ', { required: true }), '');
+assert.equal(validatePixKeyField('111.111.111-11', 'CPF / CNPJ', { required: true }), 'CPF inválido. Verifique os dígitos.');
+assert.equal(validatePixKeyField('11.111.111/1111-11', 'CPF / CNPJ', { required: true }), 'CNPJ inválido. Verifique os dígitos.');
 assert.notEqual(validatePixKeyField('12345', 'CPF / CNPJ', { required: true }), '');
 assert.equal(validatePixKeyField('(81) 9 9864-6982', 'Celular', { required: true }), '');
 assert.notEqual(validatePixKeyField('(81) 9864-698', 'Celular', { required: true }), '');
@@ -183,6 +211,17 @@ assert.equal(
   ''
 );
 assert.notEqual(validatePixKeyField('curta-123', 'Chave Aleatória', { required: true }), '');
+
+// Portfolio URL validation & normalization
+assert.equal(validatePortfolioLinkField(''), '');
+assert.notEqual(validatePortfolioLinkField('abc'), '');
+assert.equal(validatePortfolioLinkField('instagram.com/perfil'), '');
+assert.equal(validatePortfolioLinkField('behance.net/user'), '');
+assert.equal(validatePortfolioLinkField('www.site.com.br'), '');
+assert.equal(validatePortfolioLinkField('https://vimeo.com/123'), '');
+assert.equal(normalizePortfolioLink('instagram.com/perfil 😀'), 'https://instagram.com/perfil');
+assert.equal(normalizePortfolioLink('https://vimeo.com/123'), 'https://vimeo.com/123');
+assert.equal(normalizePortfolioLink('abc'), 'abc');
 
 // Social handle sanitization
 assert.equal(sanitizeSocialHandle('@modelo.evora_1 😀'), 'modelo.evora_1');
