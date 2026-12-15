@@ -56,7 +56,7 @@ export function isHeicOrHeif({ name = '', type = '' } = {}) {
 
 export function validateImageFile(
   file,
-  { maxBytes = MAX_IMAGE_UPLOAD_BYTES } = {}
+  { maxBytes = MAX_IMAGE_UPLOAD_BYTES, allowHeic = false } = {}
 ) {
   if (!file) {
     return {
@@ -80,7 +80,8 @@ export function validateImageFile(
     };
   }
 
-  if (isHeicOrHeif({ name, type })) {
+  const isHeic = isHeicOrHeif({ name, type });
+  if (isHeic && !allowHeic) {
     return {
       ok: false,
       code: 'UNSUPPORTED_HEIC',
@@ -92,12 +93,13 @@ export function validateImageFile(
   const ext = getFileExtension(name);
   const isImageMime = type.startsWith('image/');
   const isBlockedImageMime = UNSUPPORTED_EXPLICIT_IMAGE_MIMES.has(type);
-  const isSupportedExt = SUPPORTED_IMAGE_EXTENSIONS.has(ext);
+  const isSupportedExt = SUPPORTED_IMAGE_EXTENSIONS.has(ext) || (allowHeic && isHeic);
 
   if (
-    isBlockedImageMime ||
-    (type && !isImageMime) ||
-    (!type && ext && !isSupportedExt)
+    !isHeic &&
+    (isBlockedImageMime ||
+      (type && !isImageMime) ||
+      (!type && ext && !isSupportedExt))
   ) {
     const receivedLabel = type
       ? type
@@ -132,6 +134,10 @@ export function diagnoseImageLoadError({
   error = null,
   maxBytes = MAX_IMAGE_UPLOAD_BYTES,
 } = {}) {
+  if (error?.code === 'HEIC_CONVERSION_FAILED' && error?.message) {
+    return error.message;
+  }
+
   if (isHeicOrHeif({ name: fileName, type: fileType })) {
     return validateImageFile(
       { name: fileName, type: fileType, size: fileSize ?? 1 },

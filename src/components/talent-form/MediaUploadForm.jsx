@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Crop,
 } from 'lucide-react';
+import { isHeicFile } from '../../utils/heicConverter';
 
 const UPLOAD_DESTINATION_OPTIONS = [
   { value: 'Book', label: 'Book / Portfolio' },
@@ -82,8 +83,8 @@ export default function MediaUploadForm({
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
-    const files = Array.from(e.dataTransfer?.files || []).filter((file) =>
-      String(file.type || '').startsWith('image/')
+    const files = Array.from(e.dataTransfer?.files || []).filter(
+      (file) => String(file.type || '').startsWith('image/') || isHeicFile(file)
     );
     if (files.length > 0) {
       onAddMediaFiles?.(files, defaultUploadCategory, false);
@@ -224,7 +225,7 @@ export default function MediaUploadForm({
           <input
             ref={profileInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/*"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,image/*"
             onChange={handleProfileFileChange}
             className="hidden"
           />
@@ -329,7 +330,7 @@ export default function MediaUploadForm({
         <input
           ref={multiInputRef}
           type="file"
-          accept="image/*"
+          accept="image/*,.heic,.heif,image/heic,image/heif"
           multiple
           onChange={handleMultipleFilesChange}
           className="hidden"

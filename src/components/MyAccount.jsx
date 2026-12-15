@@ -17,6 +17,11 @@ import { uploadMediaToR2 } from '../services/storageService';
 import { useAuth } from '../context/AuthContext';
 import { sanitizeSocialHandle, stripEmojis } from '../utils/fichaValidation';
 import { validateImageFile } from '../utils/imageFileDiagnostics';
+import {
+  HEIC_CONVERSION_STATUS_MESSAGE,
+  ensureBrowserCompatibleImageFile,
+  isHeicFile,
+} from '../utils/heicConverter';
 
 const INPUT_CLASS =
   'w-full min-w-0 px-3 py-2 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors';
@@ -78,6 +83,7 @@ export default function MyAccount() {
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState('');
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isConvertingAvatar, setIsConvertingAvatar] = useState(false);
   const [isSendingReset, setIsSendingReset] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -160,11 +166,11 @@ export default function MyAccount() {
     }
   };
 
-  const handleAvatarChange = (e) => {
+  const handleAvatarChange = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const check = validateImageFile(file);
+    const check = validateImageFile(file, { allowHeic: true });
     if (!check.ok) {
       showToast({
         type: 'error',
@@ -173,9 +179,28 @@ export default function MyAccount() {
       });
       return;
     }
-    const preview = URL.createObjectURL(file);
+
+    let finalFile = file;
+    if (isHeicFile(file)) {
+      setIsConvertingAvatar(true);
+      try {
+        const result = await ensureBrowserCompatibleImageFile(file);
+        finalFile = result.file;
+      } catch (err) {
+        showToast({
+          type: 'error',
+          title: 'Não foi possível converter a imagem',
+          subtitle: err?.message,
+        });
+        return;
+      } finally {
+        setIsConvertingAvatar(false);
+      }
+    }
+
+    const preview = URL.createObjectURL(finalFile);
     createdObjectUrlsRef.current.push(preview);
-    setAvatarFile(file);
+    setAvatarFile(finalFile);
     setAvatarPreviewUrl(preview);
   };
 
@@ -383,18 +408,28 @@ export default function MyAccount() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,.heic,.heif,image/heic,image/heif"
                 onChange={handleAvatarChange}
                 className="hidden"
               />
 
               <button
                 type="button"
+                disabled={isConvertingAvatar}
                 onClick={() => fileInputRef.current?.click()}
-                className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+                className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 disabled:opacity-60 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer disabled:cursor-not-allowed"
               >
-                <Camera className="w-3.5 h-3.5 text-[#A1A1AA]" />
-                <span>Alterar foto</span>
+                {isConvertingAvatar ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#A1A1AA]" />
+                    <span>{HEIC_CONVERSION_STATUS_MESSAGE}</span>
+                  </>
+                ) : (
+                  <>
+                    <Camera className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                    <span>Alterar foto</span>
+                  </>
+                )}
               </button>
 
               <div className="mt-4 space-y-0.5 max-w-full">
@@ -669,7 +704,7 @@ export default function MyAccount() {
             <div className="flex justify-end">
               <button
                 type="submit"
-                disabled={isSaving}
+                disabled={isSaving || isConvertingAvatar}
                 className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 disabled:opacity-60 text-[#09090B] text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer disabled:cursor-not-allowed"
               >
                 {isSaving ? (

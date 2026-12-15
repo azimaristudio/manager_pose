@@ -4689,13 +4689,13 @@ export default function FichaOnline() {
                 <label className={LABEL_CLASS}>
                   Foto de Perfil Principal <span className="text-red-400">*</span>
                 </label>
-                <input
-                  ref={profileInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/*"
-                  onChange={handleSelectProfilePhoto}
-                  className="hidden"
-                />
+                  <input
+                    ref={profileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,image/*"
+                    onChange={handleSelectProfilePhoto}
+                    className="hidden"
+                  />
 
                 {profilePhotoPreview ? (
                   <div className="flex items-center gap-4 bg-[#09090B] border border-[#27272A] rounded-xl p-3">
@@ -4752,7 +4752,7 @@ export default function FichaOnline() {
                       Selecionar foto de perfil
                     </span>
                     <span className="text-xs text-zinc-300">
-                      Proporção 3:4 recomendada • JPG, PNG ou WEBP
+                      Proporção 3:4 recomendada • JPG, PNG, WEBP ou HEIC
                     </span>
                   </button>
                 )}

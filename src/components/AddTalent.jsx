@@ -37,6 +37,12 @@ import {
   summarizeTalentChanges,
 } from '../services/auditLogService';
 import { moveMediaToTrash } from '../services/mediaTrashService';
+import { validateImageFile } from '../utils/imageFileDiagnostics';
+import {
+  HEIC_CONVERSION_STATUS_MESSAGE,
+  ensureBrowserCompatibleImageFile,
+  isHeicFile,
+} from '../utils/heicConverter';
 import {
   CATEGORY_OPTIONS,
   STATUS_OPTIONS,
@@ -639,12 +645,51 @@ export default function AddTalent({
     });
   };
 
-  const handleAddMediaFiles = (
+  const handleAddMediaFiles = async (
     files,
     defaultCategory = 'Book',
     setAsProfile = false
   ) => {
-    const createdItems = files.map((file, idx) => {
+    const incomingFiles = Array.from(files || []);
+    if (incomingFiles.length === 0) return;
+
+    const hasHeic = incomingFiles.some((file) => isHeicFile(file));
+    if (hasHeic) {
+      showToast({
+        type: 'info',
+        title: HEIC_CONVERSION_STATUS_MESSAGE,
+        subtitle: 'Aguarde enquanto preparamos sua foto para envio.',
+      });
+    }
+
+    const preparedFiles = [];
+    for (const file of incomingFiles) {
+      const check = validateImageFile(file, { allowHeic: true });
+      if (!check.ok) {
+        showToast({
+          type: 'error',
+          title: `Arquivo ignorado: ${file.name || 'imagem'}`,
+          subtitle: check.message,
+        });
+        continue;
+      }
+
+      try {
+        const { file: compatibleFile } =
+          await ensureBrowserCompatibleImageFile(file);
+        preparedFiles.push(compatibleFile);
+      } catch (err) {
+        showToast({
+          type: 'error',
+          title: `Não foi possível converter ${file.name || 'a imagem HEIC'}`,
+          subtitle: err?.message,
+        });
+      }
+    }
+
+    if (preparedFiles.length === 0) return;
+
+    const createdItems = preparedFiles.map((file, idx) => {
       const objectUrl = URL.createObjectURL(file);
       createdObjectUrlsRef.current.push(objectUrl);
       return {

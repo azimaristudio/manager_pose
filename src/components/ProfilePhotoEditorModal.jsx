@@ -18,6 +18,12 @@ import {
   diagnoseImageLoadError,
   validateImageFile,
 } from '../utils/imageFileDiagnostics';
+import {
+  HEIC_CONVERSION_STATUS_MESSAGE,
+  convertHeicBlobToJpeg,
+  isHeicFile,
+  replaceHeicExtensionWithJpg,
+} from '../utils/heicConverter';
 
 function createImage(url, meta = {}) {
   return new Promise((resolve, reject) => {
@@ -67,7 +73,11 @@ function normalizeFileName(rawName) {
 
 const MAX_PREVIEW_DIMENSION = 2000;
 
-async function preparePreviewImage(rawSrc, meta = {}) {
+async function preparePreviewImage(
+  rawSrc,
+  meta = {},
+  { onStatusChange } = {}
+) {
   const srcStr = String(rawSrc || '').trim();
   if (!srcStr) {
     throw new Error(diagnoseImageLoadError(meta));
@@ -80,7 +90,7 @@ async function preparePreviewImage(rawSrc, meta = {}) {
         type: meta.fileType || '',
         size: meta.fileSize,
       },
-      { maxBytes: MAX_IMAGE_UPLOAD_BYTES }
+      { maxBytes: MAX_IMAGE_UPLOAD_BYTES, allowHeic: true }
     );
     if (!precheck.ok) {
       throw new Error(precheck.message);
@@ -92,7 +102,7 @@ async function preparePreviewImage(rawSrc, meta = {}) {
         type: meta.fileType || '',
         size: 1,
       },
-      { maxBytes: MAX_IMAGE_UPLOAD_BYTES }
+      { maxBytes: MAX_IMAGE_UPLOAD_BYTES, allowHeic: true }
     );
     if (!precheck.ok) {
       throw new Error(precheck.message);
@@ -101,7 +111,11 @@ async function preparePreviewImage(rawSrc, meta = {}) {
 
   // Remote HTTP(S) URLs are passed directly (CORS rules apply at export time)
   if (/^https?:\/\//i.test(srcStr)) {
-    return { url: srcStr, isManaged: false };
+    return {
+      url: srcStr,
+      isManaged: false,
+      resolvedFileName: meta.fileName || 'foto-perfil.jpg',
+    };
   }
 
   let bitmap = null;
@@ -110,10 +124,27 @@ async function preparePreviewImage(rawSrc, meta = {}) {
   let height = 0;
   let inspectedBlobType = meta.fileType || '';
   let inspectedBlobSize = meta.fileSize ?? null;
+  let activeSrc = srcStr;
+  let activeBlob = null;
+  let activeFileName = meta.fileName || 'foto-perfil.jpg';
+  let wasConvertedFromHeic = false;
+  let tempDecodedUrl = '';
+
+  const revokeTempUrl = () => {
+    if (tempDecodedUrl) {
+      try {
+        URL.revokeObjectURL(tempDecodedUrl);
+      } catch {
+        // ignore
+      }
+      tempDecodedUrl = '';
+    }
+  };
 
   try {
     const response = await fetch(srcStr);
     const blob = await response.blob();
+    activeBlob = blob;
     inspectedBlobType = blob.type || inspectedBlobType;
     inspectedBlobSize = typeof blob.size === 'number' ? blob.size : inspectedBlobSize;
 
@@ -123,7 +154,7 @@ async function preparePreviewImage(rawSrc, meta = {}) {
         type: inspectedBlobType,
         size: inspectedBlobSize ?? 1,
       },
-      { maxBytes: MAX_IMAGE_UPLOAD_BYTES }
+      { maxBytes: MAX_IMAGE_UPLOAD_BYTES, allowHeic: true }
     );
     if (!blobValidation.ok) {
       throw new Error(blobValidation.message);
@@ -154,21 +185,71 @@ async function preparePreviewImage(rawSrc, meta = {}) {
   }
 
   if (!bitmap) {
-    fallbackImg = await createImage(srcStr, {
-      fileName: meta.fileName,
-      fileType: inspectedBlobType,
-      fileSize: inspectedBlobSize,
-    });
-    width = fallbackImg.naturalWidth || fallbackImg.width || 0;
-    height = fallbackImg.naturalHeight || fallbackImg.height || 0;
+    try {
+      fallbackImg = await createImage(srcStr, {
+        fileName: meta.fileName,
+        fileType: inspectedBlobType,
+        fileSize: inspectedBlobSize,
+      });
+      width = fallbackImg.naturalWidth || fallbackImg.width || 0;
+      height = fallbackImg.naturalHeight || fallbackImg.height || 0;
+    } catch (nativeErr) {
+      if (
+        activeBlob &&
+        isHeicFile({ name: meta.fileName, type: inspectedBlobType })
+      ) {
+        onStatusChange?.('converting-heic');
+        const converted = await convertHeicBlobToJpeg(activeBlob, {
+          fileName: meta.fileName || 'foto-perfil.heic',
+          quality: 0.92,
+          skipNativeCheck: true,
+        });
+        wasConvertedFromHeic = true;
+        activeBlob = converted.blob;
+        activeFileName = converted.fileName;
+        inspectedBlobType = 'image/jpeg';
+        inspectedBlobSize = converted.blob.size;
+        tempDecodedUrl = URL.createObjectURL(converted.blob);
+        activeSrc = tempDecodedUrl;
+
+        if (typeof createImageBitmap === 'function') {
+          try {
+            try {
+              bitmap = await createImageBitmap(converted.blob, {
+                imageOrientation: 'from-image',
+              });
+            } catch {
+              bitmap = await createImageBitmap(converted.blob);
+            }
+            width = bitmap.width;
+            height = bitmap.height;
+          } catch {
+            bitmap = null;
+          }
+        }
+
+        if (!bitmap) {
+          fallbackImg = await createImage(tempDecodedUrl, {
+            fileName: activeFileName,
+            fileType: inspectedBlobType,
+            fileSize: inspectedBlobSize,
+          });
+          width = fallbackImg.naturalWidth || fallbackImg.width || 0;
+          height = fallbackImg.naturalHeight || fallbackImg.height || 0;
+        }
+      } else {
+        throw nativeErr;
+      }
+    }
   }
 
   if (!width || !height) {
     if (bitmap && typeof bitmap.close === 'function') bitmap.close();
+    revokeTempUrl();
     throw new Error(
       diagnoseImageLoadError({
-        url: srcStr,
-        fileName: meta.fileName,
+        url: activeSrc,
+        fileName: activeFileName,
         fileType: inspectedBlobType,
         fileSize: inspectedBlobSize,
       })
@@ -178,7 +259,18 @@ async function preparePreviewImage(rawSrc, meta = {}) {
   const maxSide = Math.max(width, height);
   if (maxSide <= MAX_PREVIEW_DIMENSION) {
     if (bitmap && typeof bitmap.close === 'function') bitmap.close();
-    return { url: srcStr, isManaged: false };
+    if (wasConvertedFromHeic && tempDecodedUrl) {
+      return {
+        url: tempDecodedUrl,
+        isManaged: true,
+        resolvedFileName: activeFileName,
+      };
+    }
+    return {
+      url: srcStr,
+      isManaged: false,
+      resolvedFileName: replaceHeicExtensionWithJpg(activeFileName),
+    };
   }
 
   const scale = MAX_PREVIEW_DIMENSION / maxSide;
@@ -191,7 +283,18 @@ async function preparePreviewImage(rawSrc, meta = {}) {
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     if (bitmap && typeof bitmap.close === 'function') bitmap.close();
-    return { url: srcStr, isManaged: false };
+    if (wasConvertedFromHeic && tempDecodedUrl) {
+      return {
+        url: tempDecodedUrl,
+        isManaged: true,
+        resolvedFileName: activeFileName,
+      };
+    }
+    return {
+      url: srcStr,
+      isManaged: false,
+      resolvedFileName: replaceHeicExtensionWithJpg(activeFileName),
+    };
   }
 
   ctx.fillStyle = '#FFFFFF';
@@ -209,12 +312,26 @@ async function preparePreviewImage(rawSrc, meta = {}) {
   });
 
   if (!downscaledBlob) {
-    return { url: srcStr, isManaged: false };
+    if (wasConvertedFromHeic && tempDecodedUrl) {
+      return {
+        url: tempDecodedUrl,
+        isManaged: true,
+        resolvedFileName: activeFileName,
+      };
+    }
+    return {
+      url: srcStr,
+      isManaged: false,
+      resolvedFileName: replaceHeicExtensionWithJpg(activeFileName),
+    };
   }
+
+  revokeTempUrl();
 
   return {
     url: URL.createObjectURL(downscaledBlob),
     isManaged: true,
+    resolvedFileName: replaceHeicExtensionWithJpg(activeFileName),
   };
 }
 
@@ -341,8 +458,9 @@ export default function ProfilePhotoEditorModal({
   const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [previewStatus, setPreviewStatus] = useState('loading'); // 'loading' | 'ready' | 'error'
+  const [previewStatus, setPreviewStatus] = useState('loading'); // 'loading' | 'converting-heic' | 'ready' | 'error'
   const [resolvedImageSrc, setResolvedImageSrc] = useState('');
+  const [resolvedFileName, setResolvedFileName] = useState(fileName);
   const [stageReady, setStageReady] = useState(false);
 
   const stageRef = useRef(null);
@@ -368,6 +486,7 @@ export default function ProfilePhotoEditorModal({
   useEffect(() => {
     if (!isOpen || !imageSrc) {
       setResolvedImageSrc('');
+      setResolvedFileName(fileName);
       setPreviewStatus('loading');
       setStageReady(false);
       revokeManagedPreviewUrl();
@@ -383,9 +502,18 @@ export default function ProfilePhotoEditorModal({
     setErrorMsg('');
     setPreviewStatus('loading');
     setResolvedImageSrc('');
+    setResolvedFileName(fileName);
 
-    preparePreviewImage(imageSrc, { fileName, fileType, fileSize })
-      .then(({ url, isManaged }) => {
+    preparePreviewImage(
+      imageSrc,
+      { fileName, fileType, fileSize },
+      {
+        onStatusChange: (status) => {
+          if (!cancelled) setPreviewStatus(status);
+        },
+      }
+    )
+      .then(({ url, isManaged, resolvedFileName: nextName }) => {
         if (cancelled) {
           if (isManaged && url) {
             try {
@@ -399,6 +527,9 @@ export default function ProfilePhotoEditorModal({
         revokeManagedPreviewUrl();
         if (isManaged) {
           managedBlobUrlRef.current = url;
+        }
+        if (nextName) {
+          setResolvedFileName(nextName);
         }
         setResolvedImageSrc(url);
       })
@@ -523,7 +654,7 @@ export default function ProfilePhotoEditorModal({
         activeSrc,
         croppedAreaPixels,
         rotation,
-        { fileName }
+        { fileName: resolvedFileName || fileName }
       );
       await onApply?.(result);
     } catch (err) {
@@ -604,10 +735,15 @@ export default function ProfilePhotoEditorModal({
             />
           )}
 
-          {previewStatus === 'loading' && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#09090B]/90 text-[#A1A1AA]">
+          {(previewStatus === 'loading' ||
+            previewStatus === 'converting-heic') && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 px-4 text-center bg-[#09090B]/90 text-[#A1A1AA]">
               <Loader2 className="w-6 h-6 animate-spin text-[#FAFAFA]" />
-              <span className="text-xs font-medium">Carregando prévia...</span>
+              <span className="text-xs font-medium text-[#F4F4F5]">
+                {previewStatus === 'converting-heic'
+                  ? HEIC_CONVERSION_STATUS_MESSAGE
+                  : 'Carregando prévia...'}
+              </span>
             </div>
           )}
 

@@ -31,6 +31,11 @@ import {
   validateImageFile,
 } from '../src/utils/imageFileDiagnostics.js';
 import {
+  HEIC_CONVERSION_ERROR_MESSAGE,
+  isHeicFile,
+  replaceHeicExtensionWithJpg,
+} from '../src/utils/heicConverter.js';
+import {
   COMPOSITE_LAYOUTS,
   resolveCompositeLayout,
 } from '../src/constants/compositeLayouts.js';
@@ -280,11 +285,46 @@ assert.equal(chestSpec?.value, '39.5"');
 assert.equal(maleSpecs.allSpecs.find((s) => s.id === 'eyes')?.value, 'Green');
 assert.equal(maleSpecs.allSpecs.find((s) => s.id === 'hair')?.value, 'Black');
 
-// Image file diagnostics
+// Image file diagnostics & HEIC conversion helpers
 const heicCheck = validateImageFile({ name: 'IMG_1234.HEIC', type: 'image/heic', size: 1024 });
 assert.equal(heicCheck.ok, false);
 assert.equal(heicCheck.code, 'UNSUPPORTED_HEIC');
 assert.ok(heicCheck.message.includes('HEIC'));
+
+assert.equal(
+  validateImageFile({ name: 'IMG_1234.HEIC', type: 'image/heic', size: 1024 }, { allowHeic: true }).ok,
+  true
+);
+assert.equal(
+  validateImageFile({ name: 'IMG_1234.HEIC', type: 'image/heic', size: 0 }, { allowHeic: true }).code,
+  'EMPTY_FILE'
+);
+assert.equal(
+  validateImageFile(
+    { name: 'IMG_1234.HEIC', type: 'image/heic', size: MAX_IMAGE_UPLOAD_BYTES + 1 },
+    { allowHeic: true }
+  ).code,
+  'FILE_TOO_LARGE'
+);
+assert.equal(isHeicFile({ name: 'foto.HEIC', type: '' }), true);
+assert.equal(isHeicFile({ name: 'foto.heif', type: 'image/heif' }), true);
+assert.equal(isHeicFile({ name: 'foto.jpg', type: 'image/jpeg' }), false);
+assert.equal(replaceHeicExtensionWithJpg('IMG_1234.HEIC'), 'IMG_1234.jpg');
+assert.equal(replaceHeicExtensionWithJpg('portrait.heif'), 'portrait.jpg');
+assert.equal(replaceHeicExtensionWithJpg('foto.png'), 'foto.png');
+
+const heicConvErr = new Error(HEIC_CONVERSION_ERROR_MESSAGE);
+heicConvErr.code = 'HEIC_CONVERSION_FAILED';
+assert.equal(
+  diagnoseImageLoadError({
+    url: 'blob:http://localhost/abc',
+    fileName: 'IMG_1234.HEIC',
+    fileType: 'image/heic',
+    fileSize: 1024,
+    error: heicConvErr,
+  }),
+  HEIC_CONVERSION_ERROR_MESSAGE
+);
 
 const emptyCheck = validateImageFile({ name: 'vazia.jpg', type: 'image/jpeg', size: 0 });
 assert.equal(emptyCheck.ok, false);

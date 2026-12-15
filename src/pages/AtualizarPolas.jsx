@@ -28,6 +28,11 @@ import {
 } from '../services/talentUpdatesService';
 import { validateImageFile } from '../utils/imageFileDiagnostics';
 import {
+  HEIC_CONVERSION_STATUS_MESSAGE,
+  ensureBrowserCompatibleImageFile,
+  isHeicFile,
+} from '../utils/heicConverter';
+import {
   deepStripEmojis,
   sanitizeSocialHandle,
   stripEmojis,
@@ -119,6 +124,13 @@ export default function AtualizarPolas() {
   });
   const [submitError, setSubmitError] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [convertingSlots, setConvertingSlots] = useState({
+    frente: false,
+    costas: false,
+    ladoEsquerdo: false,
+    ladoDireito: false,
+  });
+  const slotRequestIdRef = useRef({});
 
   // Guia ilustrado de medição (gênero via URL ?genero= ou seleção manual)
   const [guideGender, setGuideGender] = useState(() =>
@@ -259,38 +271,64 @@ export default function AtualizarPolas() {
     }));
   };
 
-  const handleSelectSlotFile = (slotKey, e) => {
+  const handleSelectSlotFile = async (slotKey, e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
 
-    const check = validateImageFile(file);
+    const check = validateImageFile(file, { allowHeic: true });
     if (!check.ok) {
       setSubmitError(check.message);
       return;
     }
     setSubmitError('');
 
-    const previewUrl = URL.createObjectURL(file);
+    const requestId = (slotRequestIdRef.current[slotKey] || 0) + 1;
+    slotRequestIdRef.current[slotKey] = requestId;
+
+    let finalFile = file;
+    if (isHeicFile(file)) {
+      setConvertingSlots((prev) => ({ ...prev, [slotKey]: true }));
+      try {
+        const result = await ensureBrowserCompatibleImageFile(file);
+        if (slotRequestIdRef.current[slotKey] !== requestId) return;
+        finalFile = result.file;
+      } catch (err) {
+        if (slotRequestIdRef.current[slotKey] !== requestId) return;
+        setSubmitError(err?.message || 'Não foi possível converter a imagem HEIC.');
+        return;
+      } finally {
+        if (slotRequestIdRef.current[slotKey] === requestId) {
+          setConvertingSlots((prev) => ({ ...prev, [slotKey]: false }));
+        }
+      }
+    }
+
+    const previewUrl = URL.createObjectURL(finalFile);
     createdObjectUrlsRef.current.push(previewUrl);
 
     setPolaSlots((prev) => ({
       ...prev,
       [slotKey]: {
-        file,
+        file: finalFile,
         previewUrl,
-        name: file.name,
+        name: finalFile.name,
       },
     }));
   };
 
   const handleClearSlot = (slotKey, e) => {
     if (e) e.stopPropagation();
+    slotRequestIdRef.current[slotKey] =
+      (slotRequestIdRef.current[slotKey] || 0) + 1;
+    setConvertingSlots((prev) => ({ ...prev, [slotKey]: false }));
     setPolaSlots((prev) => ({
       ...prev,
       [slotKey]: null,
     }));
   };
+
+  const isConvertingAnySlot = Object.values(convertingSlots).some(Boolean);
 
   const filledPolasCount = POLA_SLOT_DEFS.filter((def) =>
     Boolean(polaSlots[def.key]?.file || polaSlots[def.key]?.url)
@@ -760,7 +798,7 @@ export default function AtualizarPolas() {
                         slotInputRefs.current[slotDef.key] = el;
                       }}
                       type="file"
-                      accept="image/*"
+                      accept="image/*,.heic,.heif,image/heic,image/heif"
                       onChange={(e) => handleSelectSlotFile(slotDef.key, e)}
                       className="hidden"
                     />
@@ -783,6 +821,17 @@ export default function AtualizarPolas() {
                           : 'border border-dashed border-[#27272A] hover:border-zinc-500'
                       }`}
                     >
+                      {convertingSlots[slotDef.key] && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute inset-0 z-20 bg-[#09090B]/90 flex flex-col items-center justify-center gap-2 px-3 text-center"
+                        >
+                          <Loader2 className="w-5 h-5 animate-spin text-[#FAFAFA]" />
+                          <span className="text-[11px] font-medium text-[#F4F4F5] leading-snug">
+                            {HEIC_CONVERSION_STATUS_MESSAGE}
+                          </span>
+                        </div>
+                      )}
                       {isFilled ? (
                         <>
                           <img
@@ -871,7 +920,7 @@ export default function AtualizarPolas() {
 
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isConvertingAnySlot}
               className="w-full py-3.5 px-6 rounded-xl bg-[#FAFAFA] hover:bg-zinc-200 disabled:opacity-60 text-[#09090B] text-xs sm:text-sm font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer disabled:cursor-not-allowed"
             >
               {isSubmitting ? (
