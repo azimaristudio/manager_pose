@@ -37,6 +37,7 @@ import {
   sanitizeSocialHandle,
   stripEmojis,
 } from '../utils/fichaValidation';
+import { toBrazilianTitleCase } from '../utils/textFormatters';
 
 const INPUT_CLASS =
   'w-full px-3 py-2.5 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors';
@@ -388,7 +389,8 @@ export default function AtualizarPolas() {
     try {
       await submitTalentPolasUpdate({
         talentId: talentId || null,
-        talentName: stripEmojis(talentName).trim() || stripEmojis(queryName),
+        talentName:
+          toBrazilianTitleCase(talentName) || toBrazilianTitleCase(queryName),
         instagram: sanitizeSocialHandle(instagram),
         unit,
         measurements: deepStripEmojis(measurements),
@@ -562,6 +564,9 @@ export default function AtualizarPolas() {
                     required
                     value={talentName}
                     onChange={(e) => setTalentName(stripEmojis(e.target.value))}
+                    onBlur={() =>
+                      setTalentName((prev) => toBrazilianTitleCase(prev))
+                    }
                     placeholder="Seu nome artístico ou completo"
                     className={INPUT_CLASS}
                   />

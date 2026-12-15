@@ -52,6 +52,7 @@ import {
 import { normalizeCountryName, normalizeStateName } from '../constants/locations';
 import { normalizeMeasurementsBodyDetails } from '../utils/bodyDetailsUtils';
 import { deepStripEmojis } from '../utils/fichaValidation';
+import { normalizeTalentFormProperNouns } from '../utils/textFormatters';
 
 const TABS = [
   { id: 'geral', label: 'Geral', icon: User },
@@ -1042,7 +1043,7 @@ export default function AddTalent({
 
         const updatedTalent = await updateTalentWithMedia({
           talentId: editTalentId,
-          formData: deepStripEmojis(formData),
+          formData: normalizeTalentFormProperNouns(deepStripEmojis(formData)),
           profilePhotoFile,
           profilePhotoPreviewUrl: profilePhotoUrl,
           mediaItems,
@@ -1092,7 +1093,7 @@ export default function AddTalent({
         });
       } else {
         const savedTalent = await createTalentWithMedia({
-          formData: deepStripEmojis(formData),
+          formData: normalizeTalentFormProperNouns(deepStripEmojis(formData)),
           profilePhotoFile,
           profilePhotoPreviewUrl: profilePhotoUrl,
           mediaItems,

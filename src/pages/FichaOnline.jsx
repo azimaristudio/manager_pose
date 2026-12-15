@@ -94,6 +94,11 @@ import {
 } from '../constants/locations';
 import { createPublicTalentFromFichaOnline } from '../services/talentsService';
 import {
+  normalizeStateUF,
+  normalizeTalentFormProperNouns,
+  toBrazilianTitleCase,
+} from '../utils/textFormatters';
+import {
   formatInviteDateTime,
   getInviteByToken,
   getInviteQuota,
@@ -2081,10 +2086,13 @@ export default function FichaOnline() {
         !inviteRecipientName ||
         inviteRecipientName === 'Convite único'
           ? false
-          : hasInviteNameMismatch(inviteRecipientName, fullName.trim());
+          : hasInviteNameMismatch(
+              inviteRecipientName,
+              toBrazilianTitleCase(fullName)
+            );
 
       await createPublicTalentFromFichaOnline({
-        formData: deepStripEmojis(formData),
+        formData: normalizeTalentFormProperNouns(deepStripEmojis(formData)),
         profilePhotoFile,
         galleryItems: [],
         unit,
@@ -2514,7 +2522,10 @@ export default function FichaOnline() {
                         setStageName(sanitized);
                         if (hadInvalidChars) triggerNameInvalidHint('stageName');
                       }}
-                      onBlur={() => markFieldTouched('stageName')}
+                      onBlur={() => {
+                        setStageName((prev) => toBrazilianTitleCase(prev));
+                        markFieldTouched('stageName');
+                      }}
                       placeholder="Como deseja ser chamado(a)"
                       className={
                         getFieldError('stageName')
@@ -2545,7 +2556,10 @@ export default function FichaOnline() {
                         setFullName(sanitized);
                         if (hadInvalidChars) triggerNameInvalidHint('fullName');
                       }}
-                      onBlur={() => markFieldTouched('fullName')}
+                      onBlur={() => {
+                        setFullName((prev) => toBrazilianTitleCase(prev));
+                        markFieldTouched('fullName');
+                      }}
                       placeholder="Nome civil completo"
                       className={
                         getFieldError('fullName')
@@ -2704,7 +2718,10 @@ export default function FichaOnline() {
                         setBirthCity(sanitized);
                         if (hadInvalidChars) triggerNameInvalidHint('birthCity');
                       }}
-                      onBlur={() => markFieldTouched('birthCity')}
+                      onBlur={() => {
+                        setBirthCity((prev) => toBrazilianTitleCase(prev));
+                        markFieldTouched('birthCity');
+                      }}
                       placeholder="Ex: São Paulo - SP"
                       className={
                         getFieldError('birthCity')
@@ -2930,7 +2947,10 @@ export default function FichaOnline() {
                             setStateName(e.target.value);
                             markFieldTouched('stateName');
                           }}
-                          onBlur={() => markFieldTouched('stateName')}
+                          onBlur={() => {
+                          setStateName((prev) => normalizeStateUF(prev));
+                          markFieldTouched('stateName');
+                        }}
                           className={
                             getFieldError('stateName')
                               ? SELECT_ERROR_CLASS
@@ -2953,7 +2973,10 @@ export default function FichaOnline() {
                         data-field-invalid={Boolean(getFieldError('stateName'))}
                         value={stateName}
                         onChange={(e) => setStateName(stripEmojis(e.target.value))}
-                        onBlur={() => markFieldTouched('stateName')}
+                        onBlur={() => {
+                          setStateName((prev) => normalizeStateUF(prev));
+                          markFieldTouched('stateName');
+                        }}
                         placeholder="Estado / Província / Região"
                         className={
                           getFieldError('stateName')
@@ -2979,7 +3002,10 @@ export default function FichaOnline() {
                       data-field-invalid={Boolean(getFieldError('city'))}
                       value={city}
                       onChange={(e) => setCity(stripEmojis(e.target.value))}
-                      onBlur={() => markFieldTouched('city')}
+                      onBlur={() => {
+                        setCity((prev) => toBrazilianTitleCase(prev));
+                        markFieldTouched('city');
+                      }}
                       placeholder="Ex: São Paulo"
                       className={
                         getFieldError('city') ? INPUT_ERROR_CLASS : INPUT_CLASS
@@ -3005,7 +3031,10 @@ export default function FichaOnline() {
                       data-field-invalid={Boolean(getFieldError('street'))}
                       value={street}
                       onChange={(e) => setStreet(stripEmojis(e.target.value))}
-                      onBlur={() => markFieldTouched('street')}
+                      onBlur={() => {
+                        setStreet((prev) => toBrazilianTitleCase(prev));
+                        markFieldTouched('street');
+                      }}
                       placeholder="Rua, Avenida, Praça..."
                       className={
                         getFieldError('street') ? INPUT_ERROR_CLASS : INPUT_CLASS
@@ -3061,7 +3090,10 @@ export default function FichaOnline() {
                       onChange={(e) =>
                         setNeighborhood(stripEmojis(e.target.value))
                       }
-                      onBlur={() => markFieldTouched('neighborhood')}
+                      onBlur={() => {
+                        setNeighborhood((prev) => toBrazilianTitleCase(prev));
+                        markFieldTouched('neighborhood');
+                      }}
                       placeholder="Ex: Jardins"
                       className={
                         getFieldError('neighborhood')
@@ -3085,6 +3117,9 @@ export default function FichaOnline() {
                       type="text"
                       value={complement}
                       onChange={(e) => setComplement(stripEmojis(e.target.value))}
+                      onBlur={() =>
+                        setComplement((prev) => toBrazilianTitleCase(prev))
+                      }
                       placeholder="Apto, bloco, ponto de referência..."
                       className={INPUT_CLASS}
                     />
@@ -3391,7 +3426,14 @@ export default function FichaOnline() {
                                 e.target.value
                               )
                             }
-                            onBlur={() => markFieldTouched(nameKey)}
+                            onBlur={() => {
+                              handleUpdateEmergencyContact(
+                                contact.id,
+                                'name',
+                                toBrazilianTitleCase(contact.name)
+                              );
+                              markFieldTouched(nameKey);
+                            }}
                             placeholder="Nome completo do contato"
                             className={nameErr ? INPUT_ERROR_CLASS : INPUT_CLASS}
                           />
@@ -4381,7 +4423,13 @@ export default function FichaOnline() {
                     onChange={(e) =>
                       updatePaymentField('pixHolderName', e.target.value)
                     }
-                    onBlur={() => markFieldTouched('pixHolderName')}
+                    onBlur={() => {
+                      updatePaymentField(
+                        'pixHolderName',
+                        toBrazilianTitleCase(paymentInfo.pixHolderName)
+                      );
+                      markFieldTouched('pixHolderName');
+                    }}
                     placeholder="Nome completo do titular que receberá o PIX"
                     className={
                       getFieldError('pixHolderName')
@@ -4533,7 +4581,13 @@ export default function FichaOnline() {
                       onChange={(e) =>
                         updatePaymentField('holderName', e.target.value)
                       }
-                      onBlur={() => markFieldTouched('holderName')}
+                      onBlur={() => {
+                        updatePaymentField(
+                          'holderName',
+                          toBrazilianTitleCase(paymentInfo.holderName)
+                        );
+                        markFieldTouched('holderName');
+                      }}
                       placeholder="Nome completo do titular da conta"
                       className={
                         getFieldError('holderName')

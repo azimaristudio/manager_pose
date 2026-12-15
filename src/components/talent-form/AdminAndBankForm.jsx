@@ -15,6 +15,7 @@ import {
   BANK_PERSON_TYPE_OPTIONS,
   BANK_ACCOUNT_TYPE_OPTIONS,
 } from '../../data/talentFormOptions';
+import { toBrazilianTitleCase } from '../../utils/textFormatters';
 
 const INPUT_CLASS =
   'w-full px-3 py-2 text-base sm:text-xs bg-[#09090B] text-[#F4F4F5] placeholder:text-[#A1A1AA] border border-[#27272A] rounded-lg focus:border-[#FAFAFA]/45 outline-none transition-colors';
@@ -186,6 +187,13 @@ export default function AdminAndBankForm({
                             acc.id,
                             'beneficiary',
                             e.target.value
+                          )
+                        }
+                        onBlur={() =>
+                          updateBankAccount(
+                            acc.id,
+                            'beneficiary',
+                            toBrazilianTitleCase(acc.beneficiary)
                           )
                         }
                         placeholder="Beneficiário"

@@ -44,6 +44,7 @@ import {
   normalizeStateName,
 } from '../../constants/locations';
 import { stripEmojis } from '../../utils/fichaValidation';
+import { normalizeStateUF, toBrazilianTitleCase } from '../../utils/textFormatters';
 
 const INPUT_CLASS =
   'w-full px-3 py-1.5 text-base sm:text-xs bg-[#09090B] text-[#F4F4F5] placeholder:text-[#A1A1AA] border border-[#27272A] rounded-lg focus:border-[#FAFAFA]/45 outline-none transition-colors';
@@ -536,6 +537,9 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
                 type="text"
                 value={personal.stageName}
                 onChange={(e) => handleField('stageName', e.target.value)}
+                onBlur={() =>
+                  handleField('stageName', toBrazilianTitleCase(personal.stageName))
+                }
                 placeholder="Nome Artístico (ex: Sophia Évora)"
                 className={INPUT_CLASS}
               />
@@ -549,6 +553,9 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
                 type="text"
                 value={personal.fullName}
                 onChange={(e) => handleField('fullName', e.target.value)}
+                onBlur={() =>
+                  handleField('fullName', toBrazilianTitleCase(personal.fullName))
+                }
                 placeholder="Nome Completo Civil"
                 className={INPUT_CLASS}
               />
@@ -672,6 +679,9 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
                 type="text"
                 value={personal.birthCity}
                 onChange={(e) => handleField('birthCity', e.target.value)}
+                onBlur={() =>
+                  handleField('birthCity', toBrazilianTitleCase(personal.birthCity))
+                }
                 placeholder="Ex: São Paulo - SP"
                 className={INPUT_CLASS}
               />
@@ -821,6 +831,9 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
                 type="text"
                 value={personal.state}
                 onChange={(e) => handleField('state', e.target.value)}
+                onBlur={() =>
+                  handleField('state', normalizeStateUF(personal.state))
+                }
                 placeholder="Estado / Província / Região"
                 className={INPUT_CLASS}
               />
@@ -835,6 +848,9 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
               type="text"
               value={personal.city}
               onChange={(e) => handleField('city', e.target.value)}
+              onBlur={() =>
+                handleField('city', toBrazilianTitleCase(personal.city))
+              }
               placeholder="Cidade"
               className={INPUT_CLASS}
             />
@@ -851,6 +867,9 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
               type="text"
               value={personal.street}
               onChange={(e) => handleField('street', e.target.value)}
+              onBlur={() =>
+                handleField('street', toBrazilianTitleCase(personal.street))
+              }
               placeholder="Rua, Avenida, Praça..."
               className={INPUT_CLASS}
             />
@@ -876,6 +895,12 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
               type="text"
               value={personal.neighborhood}
               onChange={(e) => handleField('neighborhood', e.target.value)}
+              onBlur={() =>
+                handleField(
+                  'neighborhood',
+                  toBrazilianTitleCase(personal.neighborhood)
+                )
+              }
               placeholder="Bairro"
               className={INPUT_CLASS}
             />
@@ -891,6 +916,12 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
             type="text"
             value={personal.currentAddress}
             onChange={(e) => handleField('currentAddress', e.target.value)}
+            onBlur={() =>
+              handleField(
+                'currentAddress',
+                toBrazilianTitleCase(personal.currentAddress)
+              )
+            }
             placeholder="Apartamento, bloco, ponto de referência..."
             className={INPUT_CLASS}
           />
@@ -1203,6 +1234,13 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
                   value={contact.name}
                   onChange={(e) =>
                     updateEmergencyContact(contact.id, 'name', e.target.value)
+                  }
+                  onBlur={() =>
+                    updateEmergencyContact(
+                      contact.id,
+                      'name',
+                      toBrazilianTitleCase(contact.name)
+                    )
                   }
                   placeholder="Nome"
                   className={INPUT_CLASS}

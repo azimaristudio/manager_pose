@@ -26,6 +26,11 @@ import {
   hasInviteNameMismatch,
 } from '../src/utils/fichaValidation.js';
 import {
+  toBrazilianTitleCase,
+  normalizeStateUF,
+  normalizeTalentFormProperNouns,
+} from '../src/utils/textFormatters.js';
+import {
   MAX_IMAGE_UPLOAD_BYTES,
   diagnoseImageLoadError,
   validateImageFile,
@@ -351,5 +356,57 @@ assert.ok(
 assert.ok(
   diagnoseImageLoadError({ url: 'https://cdn.example.com/foto.jpg' }).includes('CORS')
 );
+
+// PT-BR Title Case & State UF normalization
+assert.equal(toBrazilianTitleCase('barbara cataldo'), 'Barbara Cataldo');
+assert.equal(toBrazilianTitleCase('maria da silva dos santos'), 'Maria da Silva dos Santos');
+assert.equal(toBrazilianTitleCase('rio de janeiro'), 'Rio de Janeiro');
+assert.equal(toBrazilianTitleCase('ana-clara'), 'Ana-Clara');
+assert.equal(toBrazilianTitleCase('  sao   paulo  ✨ '), 'São Paulo');
+assert.equal(toBrazilianTitleCase('florianopolis'), 'Florianópolis');
+assert.equal(toBrazilianTitleCase('joao pessoa'), 'João Pessoa');
+assert.equal(toBrazilianTitleCase('belem'), 'Belém');
+assert.equal(toBrazilianTitleCase('brasilia'), 'Brasília');
+assert.equal(toBrazilianTitleCase('goiania'), 'Goiânia');
+assert.equal(toBrazilianTitleCase('maceio'), 'Maceió');
+assert.equal(toBrazilianTitleCase('niteroi'), 'Niterói');
+assert.equal(toBrazilianTitleCase('sao luis'), 'São Luís');
+assert.equal(toBrazilianTitleCase('vitoria'), 'Vitória');
+assert.equal(normalizeStateUF('sp'), 'SP');
+assert.equal(normalizeStateUF(' pe '), 'PE');
+assert.equal(normalizeStateUF('minas gerais'), 'Minas Gerais');
+
+const normalizedPayload = normalizeTalentFormProperNouns({
+  personal: {
+    stageName: 'barbara cataldo',
+    fullName: 'barbara cataldo dos santos',
+    birthCity: 'sao paulo',
+    city: 'rio de janeiro',
+    neighborhood: 'jardim paulista',
+    street: 'rua augusta',
+    currentAddress: 'apto 12 bloco b',
+    state: 'sp',
+    nationality: 'BR',
+    email: 'BARBARA@EXAMPLE.COM',
+    socials: { instagram: '@barbaracataldo' },
+    relatedContacts: [{ id: 1, name: 'maria da silva', phone: '11999999999' }],
+  },
+  paymentInfo: {
+    pixKey: 'barbara@example.com',
+    pixHolderName: 'barbara cataldo',
+    holderName: 'barbara cataldo',
+  },
+});
+assert.equal(normalizedPayload.personal.stageName, 'Barbara Cataldo');
+assert.equal(normalizedPayload.personal.fullName, 'Barbara Cataldo dos Santos');
+assert.equal(normalizedPayload.personal.birthCity, 'São Paulo');
+assert.equal(normalizedPayload.personal.city, 'Rio de Janeiro');
+assert.equal(normalizedPayload.personal.state, 'SP');
+assert.equal(normalizedPayload.personal.nationality, 'BR');
+assert.equal(normalizedPayload.personal.email, 'BARBARA@EXAMPLE.COM');
+assert.equal(normalizedPayload.personal.socials.instagram, '@barbaracataldo');
+assert.equal(normalizedPayload.personal.relatedContacts[0].name, 'Maria da Silva');
+assert.equal(normalizedPayload.paymentInfo.pixKey, 'barbara@example.com');
+assert.equal(normalizedPayload.paymentInfo.pixHolderName, 'Barbara Cataldo');
 
 console.log('fichaValidation checks passed');
