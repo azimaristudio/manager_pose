@@ -584,12 +584,15 @@ function drawTwoColumnStatsFooter(
   const labelFont = `500 ${fontSize}px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
   const valueFont = `600 ${fontSize}px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
 
+  const labelGap = Math.round(fontSize * 0.45);
+
   const drawRow = (item, x, y) => {
     if (!item) return;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
 
-    const labelText = `${item.label} `;
+    const cleanLabel = String(item.label || '').trim().replace(/:+$/, '');
+    const labelText = `${cleanLabel}:`;
     ctx.font = labelFont;
     ctx.fillStyle = '#52525B';
     const labelWidth = ctx.measureText(labelText).width;
@@ -597,8 +600,9 @@ function drawTwoColumnStatsFooter(
 
     ctx.font = valueFont;
     ctx.fillStyle = '#111111';
-    const remainingW = Math.max(60, maxItemW - labelWidth);
-    ctx.fillText(fitTextToMaxWidth(ctx, item.value, remainingW), x + labelWidth, y);
+    const valueX = x + labelWidth + labelGap;
+    const remainingW = Math.max(60, maxItemW - labelWidth - labelGap);
+    ctx.fillText(fitTextToMaxWidth(ctx, item.value, remainingW), valueX, y);
   };
 
   for (let r = 0; r < rowCount; r += 1) {
@@ -626,19 +630,60 @@ function drawInlineCenteredStatsFooter(
   ctx.textBaseline = 'middle';
   const fontSize = chunks.length > 2 ? 19 : 21;
   const rowGap = 38;
+  const labelFont = `500 ${fontSize}px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  const valueFont = `600 ${fontSize}px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  const labelGap = Math.round(fontSize * 0.4);
+  const separator = '   •   ';
 
   chunks.forEach((rowItems, rowIdx) => {
-    const lineText = rowItems
-      .map((item) => `${item.label} ${item.value}`)
-      .join('   •   ');
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#111111';
-    ctx.font = `500 ${fontSize}px "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-    ctx.fillText(
-      fitTextToMaxWidth(ctx, lineText, maxWidth),
-      width / 2,
-      startY + rowIdx * rowGap
-    );
+    const y = startY + rowIdx * rowGap;
+    const segments = rowItems.map((item) => {
+      const cleanLabel = String(item.label || '').trim().replace(/:+$/, '');
+      const labelText = `${cleanLabel}:`;
+      const valueText = String(item.value || '');
+      ctx.font = labelFont;
+      const labelWidth = ctx.measureText(labelText).width;
+      ctx.font = valueFont;
+      const valueWidth = ctx.measureText(valueText).width;
+      return { cleanLabel, labelText, valueText, labelWidth, valueWidth };
+    });
+
+    ctx.font = labelFont;
+    const sepWidth = ctx.measureText(separator).width;
+    const totalWidth =
+      segments.reduce((sum, seg) => sum + seg.labelWidth + labelGap + seg.valueWidth, 0) +
+      sepWidth * Math.max(0, segments.length - 1);
+
+    if (totalWidth <= maxWidth) {
+      let cursorX = width / 2 - totalWidth / 2;
+      ctx.textAlign = 'left';
+      segments.forEach((seg, idx) => {
+        ctx.font = labelFont;
+        ctx.fillStyle = '#52525B';
+        ctx.fillText(seg.labelText, cursorX, y);
+        cursorX += seg.labelWidth + labelGap;
+
+        ctx.font = valueFont;
+        ctx.fillStyle = '#111111';
+        ctx.fillText(seg.valueText, cursorX, y);
+        cursorX += seg.valueWidth;
+
+        if (idx < segments.length - 1) {
+          ctx.font = labelFont;
+          ctx.fillStyle = '#71717A';
+          ctx.fillText(separator, cursorX, y);
+          cursorX += sepWidth;
+        }
+      });
+    } else {
+      const lineText = segments
+        .map((seg) => `${seg.cleanLabel}: ${seg.valueText}`)
+        .join(separator);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#111111';
+      ctx.font = labelFont;
+      ctx.fillText(fitTextToMaxWidth(ctx, lineText, maxWidth), width / 2, y);
+    }
   });
 }
 

@@ -2059,7 +2059,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                         <div className="space-y-0.5 min-w-0">
                           {backColumns.left.map((a) => (
                             <p key={a.id} className="truncate text-zinc-600">
-                              {a.label}{' '}
+                              <span className="mr-1">{a.label}:</span>
                               <span className="font-semibold text-[#111111]">
                                 {a.value}
                               </span>
@@ -2069,7 +2069,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                         <div className="space-y-0.5 min-w-0">
                           {backColumns.right.map((a) => (
                             <p key={a.id} className="truncate text-zinc-600">
-                              {a.label}{' '}
+                              <span className="mr-1">{a.label}:</span>
                               <span className="font-semibold text-[#111111]">
                                 {a.value}
                               </span>
@@ -2523,8 +2523,8 @@ export default function CompoMakeEditor({ talents = [] }) {
                     activeLayout.id === 'high_fashion_minimal' ? (
                       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[#111111]">
                         {selectedAttrs.map((a) => (
-                          <span key={a.id} className="whitespace-nowrap">
-                            <span className="text-[#52525B]">{a.label}</span>{' '}
+                          <span key={a.id} className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                            <span className="text-[#52525B]">{a.label}:</span>
                             <strong className="font-semibold">{a.value}</strong>
                           </span>
                         ))}
@@ -2534,7 +2534,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                         <div className="space-y-1 min-w-0">
                           {backColumns.left.map((a) => (
                             <p key={a.id} className="text-[#52525B] truncate">
-                              {a.label}{' '}
+                              <span className="mr-1.5">{a.label}:</span>
                               <strong className="font-semibold text-[#111111]">
                                 {a.value}
                               </strong>
@@ -2544,7 +2544,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                         <div className="space-y-1 min-w-0">
                           {backColumns.right.map((a) => (
                             <p key={a.id} className="text-[#52525B] truncate">
-                              {a.label}{' '}
+                              <span className="mr-1.5">{a.label}:</span>
                               <strong className="font-semibold text-[#111111]">
                                 {a.value}
                               </strong>
