@@ -13,8 +13,13 @@ import {
   RotateCw,
   X,
 } from 'lucide-react';
+import {
+  MAX_IMAGE_UPLOAD_BYTES,
+  diagnoseImageLoadError,
+  validateImageFile,
+} from '../utils/imageFileDiagnostics';
 
-function createImage(url) {
+function createImage(url, meta = {}) {
   return new Promise((resolve, reject) => {
     const image = new Image();
     const isRemoteHttp = /^https?:\/\//i.test(String(url || '').trim());
@@ -25,9 +30,12 @@ function createImage(url) {
     image.addEventListener('error', () => {
       reject(
         new Error(
-          isRemoteHttp
-            ? 'Esta foto externa bloqueia edição direta por CORS. Selecione o arquivo novamente no seu dispositivo para recortar ou girar.'
-            : 'Não foi possível carregar a imagem selecionada.'
+          diagnoseImageLoadError({
+            url,
+            fileName: meta.fileName,
+            fileType: meta.fileType,
+            fileSize: meta.fileSize,
+          })
         )
       );
     });
@@ -58,13 +66,37 @@ function normalizeFileName(rawName) {
 }
 
 const MAX_PREVIEW_DIMENSION = 2000;
-const PREVIEW_DECODE_ERROR_MSG =
-  'Não foi possível carregar a prévia desta imagem. Tente enviar em formato JPG, PNG ou WebP.';
 
-async function preparePreviewImage(rawSrc) {
+async function preparePreviewImage(rawSrc, meta = {}) {
   const srcStr = String(rawSrc || '').trim();
   if (!srcStr) {
-    throw new Error(PREVIEW_DECODE_ERROR_MSG);
+    throw new Error(diagnoseImageLoadError(meta));
+  }
+
+  if (meta.fileSize !== null && meta.fileSize !== undefined) {
+    const precheck = validateImageFile(
+      {
+        name: meta.fileName || '',
+        type: meta.fileType || '',
+        size: meta.fileSize,
+      },
+      { maxBytes: MAX_IMAGE_UPLOAD_BYTES }
+    );
+    if (!precheck.ok) {
+      throw new Error(precheck.message);
+    }
+  } else if (meta.fileType || meta.fileName) {
+    const precheck = validateImageFile(
+      {
+        name: meta.fileName || '',
+        type: meta.fileType || '',
+        size: 1,
+      },
+      { maxBytes: MAX_IMAGE_UPLOAD_BYTES }
+    );
+    if (!precheck.ok) {
+      throw new Error(precheck.message);
+    }
   }
 
   // Remote HTTP(S) URLs are passed directly (CORS rules apply at export time)
@@ -76,11 +108,28 @@ async function preparePreviewImage(rawSrc) {
   let fallbackImg = null;
   let width = 0;
   let height = 0;
+  let inspectedBlobType = meta.fileType || '';
+  let inspectedBlobSize = meta.fileSize ?? null;
 
   try {
+    const response = await fetch(srcStr);
+    const blob = await response.blob();
+    inspectedBlobType = blob.type || inspectedBlobType;
+    inspectedBlobSize = typeof blob.size === 'number' ? blob.size : inspectedBlobSize;
+
+    const blobValidation = validateImageFile(
+      {
+        name: meta.fileName || '',
+        type: inspectedBlobType,
+        size: inspectedBlobSize ?? 1,
+      },
+      { maxBytes: MAX_IMAGE_UPLOAD_BYTES }
+    );
+    if (!blobValidation.ok) {
+      throw new Error(blobValidation.message);
+    }
+
     if (typeof createImageBitmap === 'function') {
-      const response = await fetch(srcStr);
-      const blob = await response.blob();
       try {
         bitmap = await createImageBitmap(blob, {
           imageOrientation: 'from-image',
@@ -91,19 +140,39 @@ async function preparePreviewImage(rawSrc) {
       width = bitmap.width;
       height = bitmap.height;
     }
-  } catch {
+  } catch (err) {
+    if (
+      err?.message &&
+      (err.message.includes('HEIC') ||
+        err.message.includes('limite') ||
+        err.message.includes('Formato') ||
+        err.message.includes('vazio'))
+    ) {
+      throw err;
+    }
     bitmap = null;
   }
 
   if (!bitmap) {
-    fallbackImg = await createImage(srcStr);
+    fallbackImg = await createImage(srcStr, {
+      fileName: meta.fileName,
+      fileType: inspectedBlobType,
+      fileSize: inspectedBlobSize,
+    });
     width = fallbackImg.naturalWidth || fallbackImg.width || 0;
     height = fallbackImg.naturalHeight || fallbackImg.height || 0;
   }
 
   if (!width || !height) {
     if (bitmap && typeof bitmap.close === 'function') bitmap.close();
-    throw new Error(PREVIEW_DECODE_ERROR_MSG);
+    throw new Error(
+      diagnoseImageLoadError({
+        url: srcStr,
+        fileName: meta.fileName,
+        fileType: inspectedBlobType,
+        fileSize: inspectedBlobSize,
+      })
+    );
   }
 
   const maxSide = Math.max(width, height);
@@ -260,6 +329,8 @@ export default function ProfilePhotoEditorModal({
   isOpen,
   imageSrc,
   fileName = 'foto-perfil.jpg',
+  fileType = '',
+  fileSize = null,
   onCancel,
   onApply,
   onError,
@@ -313,7 +384,7 @@ export default function ProfilePhotoEditorModal({
     setPreviewStatus('loading');
     setResolvedImageSrc('');
 
-    preparePreviewImage(imageSrc)
+    preparePreviewImage(imageSrc, { fileName, fileType, fileSize })
       .then(({ url, isManaged }) => {
         if (cancelled) {
           if (isManaged && url) {
@@ -334,13 +405,21 @@ export default function ProfilePhotoEditorModal({
       .catch((err) => {
         if (cancelled) return;
         setPreviewStatus('error');
-        setErrorMsg(err?.message || PREVIEW_DECODE_ERROR_MSG);
+        setErrorMsg(
+          diagnoseImageLoadError({
+            url: imageSrc,
+            fileName,
+            fileType,
+            fileSize,
+            error: err,
+          })
+        );
       });
 
     return () => {
       cancelled = true;
     };
-  }, [isOpen, imageSrc, revokeManagedPreviewUrl]);
+  }, [isOpen, imageSrc, fileName, fileType, fileSize, revokeManagedPreviewUrl]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -416,8 +495,15 @@ export default function ProfilePhotoEditorModal({
 
   const handleMediaError = useCallback(() => {
     setPreviewStatus('error');
-    setErrorMsg(PREVIEW_DECODE_ERROR_MSG);
-  }, []);
+    setErrorMsg(
+      diagnoseImageLoadError({
+        url: resolvedImageSrc || imageSrc,
+        fileName,
+        fileType,
+        fileSize,
+      })
+    );
+  }, [resolvedImageSrc, imageSrc, fileName, fileType, fileSize]);
 
   const handleApplyCrop = async () => {
     const activeSrc = resolvedImageSrc || imageSrc;
@@ -526,13 +612,18 @@ export default function ProfilePhotoEditorModal({
           )}
 
           {previewStatus === 'error' && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 px-6 text-center bg-[#09090B]">
-              <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/25 flex items-center justify-center text-red-400">
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 px-5 sm:px-6 text-center bg-[#09090B]">
+              <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/25 flex items-center justify-center text-red-400 shrink-0">
                 <AlertCircle className="w-5 h-5" />
               </div>
-              <p className="text-xs text-[#F4F4F5] font-medium leading-relaxed max-w-xs">
-                {errorMsg || PREVIEW_DECODE_ERROR_MSG}
-              </p>
+              <div className="space-y-1 max-w-sm">
+                <p className="text-xs font-semibold text-red-300">
+                  Não foi possível carregar a imagem
+                </p>
+                <p className="text-xs text-[#F4F4F5] font-normal leading-relaxed break-words">
+                  {errorMsg || diagnoseImageLoadError({ url: imageSrc, fileName, fileType, fileSize })}
+                </p>
+              </div>
             </div>
           )}
         </div>

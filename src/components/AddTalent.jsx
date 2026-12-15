@@ -434,6 +434,8 @@ export default function AddTalent({
     isOpen: false,
     imageSrc: '',
     fileName: 'foto-perfil.jpg',
+    fileType: '',
+    fileSize: null,
   });
   const [toastMessage, setToastMessage] = useState(null);
 
@@ -567,6 +569,8 @@ export default function AddTalent({
       isOpen: true,
       imageSrc: objectUrl,
       fileName: file.name || 'foto-perfil.jpg',
+      fileType: file.type || '',
+      fileSize: typeof file.size === 'number' ? file.size : null,
     });
   };
 
@@ -576,6 +580,11 @@ export default function AddTalent({
       isOpen: true,
       imageSrc: profilePhotoUrl,
       fileName: profilePhotoFile?.name || 'foto-perfil.jpg',
+      fileType: profilePhotoFile?.type || '',
+      fileSize:
+        typeof profilePhotoFile?.size === 'number'
+          ? profilePhotoFile.size
+          : null,
     });
   };
 
@@ -589,6 +598,8 @@ export default function AddTalent({
       isOpen: false,
       imageSrc: '',
       fileName: 'foto-perfil.jpg',
+      fileType: '',
+      fileSize: null,
     });
   };
 
@@ -1454,11 +1465,15 @@ export default function AddTalent({
         isOpen={profileEditorState.isOpen}
         imageSrc={profileEditorState.imageSrc}
         fileName={profileEditorState.fileName}
+        fileType={profileEditorState.fileType}
+        fileSize={profileEditorState.fileSize}
         onCancel={() =>
           setProfileEditorState({
             isOpen: false,
             imageSrc: '',
             fileName: 'foto-perfil.jpg',
+            fileType: '',
+            fileSize: null,
           })
         }
         onApply={handleApplyProfileCrop}

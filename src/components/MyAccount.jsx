@@ -16,6 +16,7 @@ import { auth, db } from '../firebase';
 import { uploadMediaToR2 } from '../services/storageService';
 import { useAuth } from '../context/AuthContext';
 import { sanitizeSocialHandle, stripEmojis } from '../utils/fichaValidation';
+import { validateImageFile } from '../utils/imageFileDiagnostics';
 
 const INPUT_CLASS =
   'w-full min-w-0 px-3 py-2 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors';
@@ -161,12 +162,21 @@ export default function MyAccount() {
 
   const handleAvatarChange = (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    const check = validateImageFile(file);
+    if (!check.ok) {
+      showToast({
+        type: 'error',
+        title: 'Não foi possível carregar a foto',
+        subtitle: check.message,
+      });
+      return;
+    }
     const preview = URL.createObjectURL(file);
     createdObjectUrlsRef.current.push(preview);
     setAvatarFile(file);
     setAvatarPreviewUrl(preview);
-    e.target.value = '';
   };
 
   const handlePasswordReset = async () => {

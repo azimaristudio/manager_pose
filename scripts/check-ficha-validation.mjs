@@ -26,6 +26,11 @@ import {
   hasInviteNameMismatch,
 } from '../src/utils/fichaValidation.js';
 import {
+  MAX_IMAGE_UPLOAD_BYTES,
+  diagnoseImageLoadError,
+  validateImageFile,
+} from '../src/utils/imageFileDiagnostics.js';
+import {
   COMPOSITE_LAYOUTS,
   resolveCompositeLayout,
 } from '../src/constants/compositeLayouts.js';
@@ -274,5 +279,37 @@ assert.equal(chestSpec?.label, 'CHEST');
 assert.equal(chestSpec?.value, '39.5"');
 assert.equal(maleSpecs.allSpecs.find((s) => s.id === 'eyes')?.value, 'Green');
 assert.equal(maleSpecs.allSpecs.find((s) => s.id === 'hair')?.value, 'Black');
+
+// Image file diagnostics
+const heicCheck = validateImageFile({ name: 'IMG_1234.HEIC', type: 'image/heic', size: 1024 });
+assert.equal(heicCheck.ok, false);
+assert.equal(heicCheck.code, 'UNSUPPORTED_HEIC');
+assert.ok(heicCheck.message.includes('HEIC'));
+
+const emptyCheck = validateImageFile({ name: 'vazia.jpg', type: 'image/jpeg', size: 0 });
+assert.equal(emptyCheck.ok, false);
+assert.equal(emptyCheck.code, 'EMPTY_FILE');
+
+const largeBytes = Math.round(14.2 * 1024 * 1024);
+const largeCheck = validateImageFile({ name: 'grande.jpg', type: 'image/jpeg', size: largeBytes });
+assert.equal(largeCheck.ok, false);
+assert.equal(largeCheck.code, 'FILE_TOO_LARGE');
+assert.ok(largeCheck.message.includes('14,2 MB'));
+assert.ok(largeCheck.message.includes('10 MB'));
+
+const pdfCheck = validateImageFile({ name: 'doc.pdf', type: 'application/pdf', size: 2048 });
+assert.equal(pdfCheck.ok, false);
+assert.equal(pdfCheck.code, 'UNSUPPORTED_FORMAT');
+
+assert.equal(
+  validateImageFile({ name: 'foto.jpg', type: 'image/jpeg', size: MAX_IMAGE_UPLOAD_BYTES }).ok,
+  true
+);
+assert.ok(
+  diagnoseImageLoadError({ url: 'blob:http://localhost/abc', fileName: 'foto.jpg', fileType: 'image/jpeg', fileSize: 1024 }).includes('decodificar')
+);
+assert.ok(
+  diagnoseImageLoadError({ url: 'https://cdn.example.com/foto.jpg' }).includes('CORS')
+);
 
 console.log('fichaValidation checks passed');

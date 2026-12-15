@@ -26,6 +26,7 @@ import {
   POLA_SLOT_DEFS,
   submitTalentPolasUpdate,
 } from '../services/talentUpdatesService';
+import { validateImageFile } from '../utils/imageFileDiagnostics';
 import {
   deepStripEmojis,
   sanitizeSocialHandle,
@@ -262,6 +263,13 @@ export default function AtualizarPolas() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+
+    const check = validateImageFile(file);
+    if (!check.ok) {
+      setSubmitError(check.message);
+      return;
+    }
+    setSubmitError('');
 
     const previewUrl = URL.createObjectURL(file);
     createdObjectUrlsRef.current.push(previewUrl);

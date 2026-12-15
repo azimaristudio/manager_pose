@@ -354,6 +354,8 @@ export default function FichaOnline() {
     isOpen: false,
     imageSrc: '',
     fileName: 'foto-perfil.jpg',
+    fileType: '',
+    fileSize: null,
   });
 
   // Validação em tempo real & Modais
@@ -908,6 +910,8 @@ export default function FichaOnline() {
       isOpen: true,
       imageSrc: objectUrl,
       fileName: file.name || 'foto-perfil.jpg',
+      fileType: file.type || '',
+      fileSize: typeof file.size === 'number' ? file.size : null,
     });
     e.target.value = '';
   };
@@ -918,6 +922,11 @@ export default function FichaOnline() {
       isOpen: true,
       imageSrc: profilePhotoPreview,
       fileName: profilePhotoFile?.name || 'foto-perfil.jpg',
+      fileType: profilePhotoFile?.type || '',
+      fileSize:
+        typeof profilePhotoFile?.size === 'number'
+          ? profilePhotoFile.size
+          : null,
     });
   };
 
@@ -932,6 +941,8 @@ export default function FichaOnline() {
       isOpen: false,
       imageSrc: '',
       fileName: 'foto-perfil.jpg',
+      fileType: '',
+      fileSize: null,
     });
   };
 
@@ -4838,15 +4849,22 @@ export default function FichaOnline() {
         isOpen={profileEditorState.isOpen}
         imageSrc={profileEditorState.imageSrc}
         fileName={profileEditorState.fileName}
+        fileType={profileEditorState.fileType}
+        fileSize={profileEditorState.fileSize}
         onCancel={() =>
           setProfileEditorState({
             isOpen: false,
             imageSrc: '',
             fileName: 'foto-perfil.jpg',
+            fileType: '',
+            fileSize: null,
           })
         }
         onApply={handleApplyProfileCrop}
-        onError={(msg) => setSubmitError(msg)}
+        onError={(msg) => {
+          setSubmitError(msg);
+          showValidationToast(msg);
+        }}
       />
 
       {validationToast && (
