@@ -525,6 +525,17 @@ export default function TalentOverviewModal({
     OVERVIEW_SECTIONS.find((sec) => sec.id === activeTab) ||
     OVERVIEW_SECTIONS[0];
 
+  const resolvedMannequin =
+    talent.measurements?.mannequin ||
+    talent.measurements?.manequim ||
+    talent.measurements?.clothingSize ||
+    talent.manequim ||
+    talent.attributes?.manequim ||
+    (overview.info?.manequim && overview.info.manequim !== '—'
+      ? overview.info.manequim
+      : '') ||
+    '—';
+
   const mergedInfo = {
     codigo: talent.code || '—',
     nomeArtistico: displayName,
@@ -539,7 +550,6 @@ export default function TalentOverviewModal({
     altura: talent.attributes?.height ? `${talent.attributes.height} cm` : '—',
     olhos: talent.attributes?.eyesLabel || '—',
     cabelo: talent.attributes?.hairLabel || '—',
-    manequim: talent.attributes?.manequim || '—',
     sapato: talent.attributes?.sapato || '—',
     drt: talent.attributes?.drt || '—',
     idiomas: Array.isArray(talent.attributes?.languagesLabel)
@@ -548,6 +558,7 @@ export default function TalentOverviewModal({
     email: talent.attributes?.email || '—',
     telefone: talent.attributes?.phone || '—',
     ...(overview.info || {}),
+    manequim: resolvedMannequin,
   };
 
   const sectionItems =

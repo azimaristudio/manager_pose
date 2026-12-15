@@ -235,6 +235,8 @@ export function getTalentMannequinScore(talent) {
     talent?.attributes?.manequim ||
     talent?.measurements?.mannequin ||
     talent?.measurements?.manequim ||
+    talent?.measurements?.clothingSize ||
+    talent?.manequim ||
     talent?.overview?.info?.manequim ||
     '';
   const str = String(raw).trim().toUpperCase();

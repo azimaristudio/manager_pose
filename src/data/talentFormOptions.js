@@ -130,6 +130,7 @@ export const SHIRT_SIZE_OPTIONS = [
 ];
 
 export const MANNEQUIN_OPTIONS = [
+  'PP', 'P', 'M', 'G', 'GG', 'XG',
   '32', '34', '36', '38', '40', '42', '44', '46', '48', '50', '52',
 ].map((size) => ({ value: size, label: size }));
 

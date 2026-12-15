@@ -314,9 +314,18 @@ function buildTalentDocumentFields({
       normalizedBodyDetails[row.notesField] = '';
     }
   });
+  const resolvedMannequin = String(
+    rawMeasurements?.mannequin ||
+      rawMeasurements?.manequim ||
+      rawMeasurements?.clothingSize ||
+      ''
+  ).trim();
   const measurements = {
     ...(rawMeasurements || {}),
     ...normalizedBodyDetails,
+    mannequin: resolvedMannequin,
+    manequim: resolvedMannequin,
+    clothingSize: resolvedMannequin,
   };
   const stageNameRaw =
     personal.stageName?.trim() || personal.fullName?.trim() || 'Novo Talento';
@@ -561,6 +570,7 @@ function buildTalentDocumentFields({
     updatedAtLabel: formatDateLabel(nowIso),
     personal: normalizedPersonal,
     measurements,
+    manequim: resolvedMannequin,
     skills,
     career,
     admin,
@@ -582,10 +592,13 @@ function buildTalentDocumentFields({
       hairKind: measurements.hairType || '',
       hairTypeLabel: hairTypeLabel || '',
       shirt: measurements.shirt || '',
-      manequim: measurements.manequim || measurements.mannequin || '',
+      manequim: resolvedMannequin,
       sapato: measurements.shoes || '',
       height: measurements.height ? Number(measurements.height) : null,
       weight: measurements.weight ? Number(measurements.weight) : null,
+      bust: measurements.bust ? Number(measurements.bust) : null,
+      waist: measurements.waist ? Number(measurements.waist) : null,
+      hips: measurements.hips ? Number(measurements.hips) : null,
       age,
       city: cityLocation || '—',
       state: personal.state || '',
@@ -620,7 +633,8 @@ function buildTalentDocumentFields({
         quadril: measurements.hips ? `${measurements.hips} cm` : '—',
         olhos: eyesLabel || '—',
         cabelo: hairLabel || '—',
-        manequim: measurements.mannequin || '—',
+        camisa: measurements.shirt || '—',
+        manequim: resolvedMannequin || '—',
         sapato: measurements.shoes || '—',
         drt: hasDrt ? drtParts.join(' • ') : 'Não informado',
         idiomas: languageLabels.join(', ') || '—',

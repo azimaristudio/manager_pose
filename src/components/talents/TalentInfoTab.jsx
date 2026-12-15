@@ -346,11 +346,19 @@ export default function TalentInfoTab({
     },
     {
       label: 'Camisa',
-      value: cleanDisplay(m.shirt || attrs.shirt),
+      value: cleanDisplay(m.shirt || attrs.shirt || info.camisa),
     },
     {
       label: 'Manequim',
-      value: cleanDisplay(m.mannequin || attrs.manequim || info.manequim),
+      value: cleanDisplay(
+        m.mannequin ||
+          m.manequim ||
+          m.clothingSize ||
+          talent.manequim ||
+          attrs.manequim ||
+          info.manequim ||
+          mergedInfo?.manequim
+      ),
     },
     {
       label: 'Sapato',

@@ -487,7 +487,9 @@ export function buildCompositeSpecs(talent, unitConfig = DEFAULT_UNIT_CONFIG) {
   const rawDress =
     cleanRawValue(info.manequim) ||
     cleanRawValue(meas.mannequin) ||
+    cleanRawValue(meas.manequim) ||
     cleanRawValue(meas.clothingSize) ||
+    cleanRawValue(talent.manequim) ||
     cleanRawValue(attrs.manequim);
   const rawEyes =
     cleanRawValue(info.olhos) ||

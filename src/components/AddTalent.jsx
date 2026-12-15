@@ -272,6 +272,16 @@ function hydrateFormFromTalent(talent) {
       ...INITIAL_FORM_STATE.measurements,
       ...m,
       ...normalizeMeasurementsBodyDetails(m),
+      mannequin:
+        m.mannequin ||
+        m.manequim ||
+        m.clothingSize ||
+        talent.manequim ||
+        talent.attributes?.manequim ||
+        (talent.overview?.info?.manequim && talent.overview.info.manequim !== '—'
+          ? talent.overview.info.manequim
+          : '') ||
+        '',
     },
     skills: {
       sport: Array.isArray(s.sport) ? s.sport : [],

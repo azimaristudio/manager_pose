@@ -383,7 +383,12 @@ export async function applyTalentUpdate({ updateItem, targetTalent }) {
     hairKind: incomingMeas.hairType || existingAttrs.hairKind || '',
     hairTypeLabel: nextHairTypeLabel,
     shirt: incomingMeas.shirt || existingAttrs.shirt || '',
-    manequim: incomingMeas.mannequin || existingAttrs.manequim || '',
+    manequim:
+      incomingMeas.mannequin ||
+      incomingMeas.manequim ||
+      existingAttrs.manequim ||
+      targetTalent.manequim ||
+      '',
     sapato: incomingMeas.shoes || existingAttrs.sapato || '',
     height: incomingMeas.height
       ? Number(incomingMeas.height)
@@ -415,7 +420,12 @@ export async function applyTalentUpdate({ updateItem, targetTalent }) {
       : existingInfo.quadril || '—',
     olhos: nextEyesLabel,
     cabelo: nextHairLabel,
-    manequim: mergedMeasurements.mannequin || existingInfo.manequim || '—',
+    manequim:
+      mergedMeasurements.mannequin ||
+      mergedMeasurements.manequim ||
+      targetTalent.manequim ||
+      existingInfo.manequim ||
+      '—',
     sapato: mergedMeasurements.shoes || existingInfo.sapato || '—',
   };
 

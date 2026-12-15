@@ -265,6 +265,7 @@ export default function FichaOnline() {
   const nameHintTimersRef = useRef({});
   const pillRefs = useRef([]);
   const wizardCardTopRef = useRef(null);
+  const mannequinByModeRef = useRef({ letters: '', numbers: '' });
 
   const [currentStep, setCurrentStep] = useState(0);
   const [maxVisitedStep, setMaxVisitedStep] = useState(0);
@@ -560,8 +561,20 @@ export default function FichaOnline() {
     setBust(restored.bust ?? '');
     setWaist(restored.waist ?? '');
     setHips(restored.hips ?? '');
-    setMannequinMode(restored.mannequinMode ?? 'letters');
-    setMannequin(restored.mannequin ?? '');
+    const restoredMannequin = String(restored.mannequin ?? '').trim();
+    const restoredMode = MANNEQUIN_NUMBER_OPTIONS.includes(restoredMannequin)
+      ? 'numbers'
+      : MANNEQUIN_LETTER_OPTIONS.includes(restoredMannequin)
+      ? 'letters'
+      : restored.mannequinMode === 'numbers' || restored.mannequinMode === 'letters'
+      ? restored.mannequinMode
+      : 'letters';
+    mannequinByModeRef.current = {
+      letters: restoredMode === 'letters' ? restoredMannequin : '',
+      numbers: restoredMode === 'numbers' ? restoredMannequin : '',
+    };
+    setMannequinMode(restoredMode);
+    setMannequin(restoredMannequin);
     setShirt(restored.shirt ?? '');
     setShoes(restored.shoes ?? '');
     setEyes(restored.eyes ?? '');
@@ -776,8 +789,17 @@ export default function FichaOnline() {
 
   const handleChangeMannequinMode = (nextMode) => {
     if (nextMode === mannequinMode) return;
+    const currentTrimmed = String(mannequin || '').trim();
+    if (currentTrimmed) {
+      mannequinByModeRef.current[mannequinMode] = currentTrimmed;
+    }
     setMannequinMode(nextMode);
-    setMannequin('');
+    const savedForNextMode = String(
+      mannequinByModeRef.current[nextMode] || ''
+    ).trim();
+    if (savedForNextMode) {
+      setMannequin(savedForNextMode);
+    }
   };
 
   const handleAddEmergencyContact = () => {
@@ -984,6 +1006,7 @@ export default function FichaOnline() {
     setBust('');
     setWaist('');
     setHips('');
+    mannequinByModeRef.current = { letters: '', numbers: '' };
     setMannequinMode('letters');
     setMannequin('');
     setShirt('');
@@ -1996,8 +2019,9 @@ export default function FichaOnline() {
         hairLength,
         hairType,
         shirt,
-        mannequin,
-        clothingSize: mannequin,
+        mannequin: String(mannequin || '').trim(),
+        manequim: String(mannequin || '').trim(),
+        clothingSize: String(mannequin || '').trim(),
         shoes,
         skinTone,
         ...(() => {
@@ -3601,6 +3625,10 @@ export default function FichaOnline() {
                       value={mannequin}
                       invalid={Boolean(getFieldError('mannequin'))}
                       onChange={(val) => {
+                        const cleanVal = String(val || '').trim();
+                        if (cleanVal) {
+                          mannequinByModeRef.current.numbers = cleanVal;
+                        }
                         setMannequin(val);
                         markFieldTouched('mannequin');
                       }}
@@ -3613,7 +3641,12 @@ export default function FichaOnline() {
                         data-field-invalid={Boolean(getFieldError('mannequin'))}
                         value={mannequin}
                         onChange={(e) => {
-                          setMannequin(e.target.value);
+                          const nextVal = e.target.value;
+                          const cleanVal = String(nextVal || '').trim();
+                          if (cleanVal) {
+                            mannequinByModeRef.current.letters = cleanVal;
+                          }
+                          setMannequin(nextVal);
                           markFieldTouched('mannequin');
                         }}
                         onBlur={() => markFieldTouched('mannequin')}
