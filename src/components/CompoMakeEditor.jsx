@@ -2405,6 +2405,7 @@ export default function CompoMakeEditor({ talents = [] }) {
                     <option value="BR">BR</option>
                     <option value="EU">EU</option>
                     <option value="US">US</option>
+                    <option value="US_BR">US / BR</option>
                     <option value="US_EU">US / EU</option>
                   </select>
                 </label>

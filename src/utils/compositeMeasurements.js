@@ -10,7 +10,7 @@ export const DEFAULT_UNIT_CONFIG = {
 export const UNIT_PRESETS = {
   metric: { preset: 'metric', length: 'cm', weight: 'kg', shoes: 'BR' },
   imperial: { preset: 'imperial', length: 'imperial', weight: 'lbs', shoes: 'US' },
-  dual: { preset: 'dual', length: 'both', weight: 'both', shoes: 'US_EU' },
+  dual: { preset: 'dual', length: 'both', weight: 'both', shoes: 'US_BR' },
 };
 
 export const DEFAULT_SELECTED_SPEC_IDS = [
@@ -519,6 +519,7 @@ export function formatShoeSize(raw, shoesMode = 'BR', isMale = false) {
 
   if (shoesMode === 'BR') return `BR ${br}`;
   if (shoesMode === 'US') return us > 0 ? `US ${us}` : `EU ${eu}`;
+  if (shoesMode === 'US_BR') return us > 0 ? `US ${us} / BR ${br}` : `BR ${br}`;
   if (shoesMode === 'US_EU') return us > 0 ? `US ${us} / EU ${eu}` : `EU ${eu}`;
   return `EU ${eu}`;
 }
