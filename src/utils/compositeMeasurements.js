@@ -4,11 +4,11 @@ export const DEFAULT_UNIT_CONFIG = {
   preset: 'metric',
   length: 'cm',
   weight: 'kg',
-  shoes: 'EU',
+  shoes: 'BR',
 };
 
 export const UNIT_PRESETS = {
-  metric: { preset: 'metric', length: 'cm', weight: 'kg', shoes: 'EU' },
+  metric: { preset: 'metric', length: 'cm', weight: 'kg', shoes: 'BR' },
   imperial: { preset: 'imperial', length: 'imperial', weight: 'lbs', shoes: 'US' },
   dual: { preset: 'dual', length: 'both', weight: 'both', shoes: 'US_EU' },
 };
@@ -488,7 +488,7 @@ export function formatWeightFromKg(kg, weightMode = 'kg') {
   return `${lbs} lbs (${roundedKg} kg)`;
 }
 
-export function formatShoeSize(raw, shoesMode = 'EU', isMale = false) {
+export function formatShoeSize(raw, shoesMode = 'BR', isMale = false) {
   const clean = cleanRawValue(raw);
   if (!clean) return '';
 

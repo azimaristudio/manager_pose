@@ -277,6 +277,7 @@ export default function CompoMakeEditor({ talents = [] }) {
   const canvasFrameRef = useRef(null);
   const createdObjectUrlsRef = useRef([]);
   const hydratedTalentKeyRef = useRef(null);
+  const lastMetricShoeUnitRef = useRef('BR');
 
   const [switchedContext, setSwitchedContext] = useState(null);
   const [isSwitchModalOpen, setIsSwitchModalOpen] = useState(false);
@@ -454,6 +455,8 @@ export default function CompoMakeEditor({ talents = [] }) {
       saved?.unitConfig && typeof saved.unitConfig === 'object'
         ? { ...DEFAULT_UNIT_CONFIG, ...saved.unitConfig }
         : DEFAULT_UNIT_CONFIG;
+    lastMetricShoeUnitRef.current =
+      resolvedUnitConfig.shoes === 'EU' ? 'EU' : 'BR';
     setUnitConfig(resolvedUnitConfig);
 
     const { allSpecs: initialAllSpecs, defaultSelectedIds: baseDefaults } =
@@ -691,11 +694,21 @@ export default function CompoMakeEditor({ talents = [] }) {
   const applyUnitPreset = (presetKey) => {
     const presetObj = UNIT_PRESETS[presetKey];
     if (!presetObj) return;
-    setUnitConfig({ ...presetObj });
+    if (presetKey === 'metric') {
+      setUnitConfig({
+        ...presetObj,
+        shoes: lastMetricShoeUnitRef.current === 'EU' ? 'EU' : 'BR',
+      });
+    } else {
+      setUnitConfig({ ...presetObj });
+    }
     setIsCompositeDirty(true);
   };
 
   const updateUnitOverride = (field, value) => {
+    if (field === 'shoes' && (value === 'BR' || value === 'EU')) {
+      lastMetricShoeUnitRef.current = value;
+    }
     setUnitConfig((prev) => ({
       ...prev,
       preset: 'custom',
@@ -1043,7 +1056,11 @@ export default function CompoMakeEditor({ talents = [] }) {
         );
       }
       if (parsed.unitConfig && typeof parsed.unitConfig === 'object') {
-        setUnitConfig({ ...DEFAULT_UNIT_CONFIG, ...parsed.unitConfig });
+        const importedUnitConfig = { ...DEFAULT_UNIT_CONFIG, ...parsed.unitConfig };
+        if (importedUnitConfig.shoes === 'BR' || importedUnitConfig.shoes === 'EU') {
+          lastMetricShoeUnitRef.current = importedUnitConfig.shoes;
+        }
+        setUnitConfig(importedUnitConfig);
       }
       if (
         Array.isArray(parsed.selectedSpecIds) &&
@@ -2385,9 +2402,9 @@ export default function CompoMakeEditor({ talents = [] }) {
                     }
                     className="w-full px-2 py-1 text-base sm:text-[11px] font-medium text-[#F4F4F5] bg-[#141417] border border-[#27272A] rounded-md outline-none cursor-pointer"
                   >
+                    <option value="BR">BR</option>
                     <option value="EU">EU</option>
                     <option value="US">US</option>
-                    <option value="BR">BR</option>
                     <option value="US_EU">US / EU</option>
                   </select>
                 </label>
