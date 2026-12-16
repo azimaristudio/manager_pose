@@ -20,11 +20,16 @@ import { useAuth } from '../../context/AuthContext';
 import {
   PACKAGE_TYPES,
   addTalentsToPackage,
+  arePackageTypesEqual,
   buildPackagePublicUrl,
   buildPackageWhatsappUrl,
   createPackage,
   extractTalentMediaForPackage,
   formatPackageDateTime,
+  formatPackageTypesLabel,
+  getPackageTypes,
+  getTalentMediaByType,
+  normalizePackageTypes,
   refreshPackageMedia,
   updatePackage,
 } from '../../services/packagesService';
@@ -84,7 +89,7 @@ export default function CreateOrAddPackageModal({
   const [talentSearch, setTalentSearch] = useState('');
   const [title, setTitle] = useState('');
   const [clientName, setClientName] = useState('');
-  const [packageType, setPackageType] = useState('COMPO');
+  const [selectedTypes, setSelectedTypes] = useState(['COMPO']);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRefreshingMedia, setIsRefreshingMedia] = useState(false);
   const [mediaSynced, setMediaSynced] = useState(false);
@@ -153,9 +158,7 @@ export default function CreateOrAddPackageModal({
       setTalentSearch('');
       setTitle(editingPackage.title || '');
       setClientName(editingPackage.clientName || '');
-      setPackageType(
-        PACKAGE_TYPES[editingPackage.type] ? editingPackage.type : 'MODELS'
-      );
+      setSelectedTypes(getPackageTypes(editingPackage));
       setErrorMsg('');
       setCreatedResult(null);
       setCopiedLink(false);
@@ -179,7 +182,7 @@ export default function CreateOrAddPackageModal({
     setTalentSearch('');
     setTitle('');
     setClientName('');
-    setPackageType('COMPO');
+    setSelectedTypes(['COMPO']);
     setErrorMsg('');
     setCreatedResult(null);
     setCopiedLink(false);
@@ -210,31 +213,53 @@ export default function CreateOrAddPackageModal({
   }, [activeTalentPool, selectedIdSet, talentSearch]);
 
   const perTalentMediaInfo = useMemo(() => {
-    const typeMeta = PACKAGE_TYPES[packageType] || PACKAGE_TYPES.MODELS;
+    const activeTypes = normalizePackageTypes(selectedTypes, []);
     return selectedTalents.map((t) => {
-      const items = t._snapshotFallback
-        ? Array.isArray(t._snapshotFallback.mediaItems) &&
-          (!editingPackage || packageType === editingPackage.type)
-          ? t._snapshotFallback.mediaItems
-          : []
-        : extractTalentMediaForPackage(t, packageType);
+      const fallbackMap = t._snapshotFallback
+        ? getTalentMediaByType(t._snapshotFallback, activeTypes)
+        : null;
+      const byTypeCounts = activeTypes.map((typeId) => {
+        const typeMeta = PACKAGE_TYPES[typeId] || PACKAGE_TYPES.MODELS;
+        const items = fallbackMap
+          ? fallbackMap[typeId] || []
+          : extractTalentMediaForPackage(t, typeId);
+        const count = items.length;
+        return {
+          typeId,
+          label: typeMeta.label,
+          count,
+          noun:
+            count === 1
+              ? typeMeta.mediaNounSingular
+              : typeMeta.mediaNounPlural,
+        };
+      });
+      const totalCount = byTypeCounts.reduce((acc, c) => acc + c.count, 0);
       return {
         talent: t,
-        count: items.length,
-        noun:
-          items.length === 1
-            ? typeMeta.mediaNounSingular
-            : typeMeta.mediaNounPlural,
+        byTypeCounts,
+        totalCount,
       };
     });
-  }, [selectedTalents, packageType, editingPackage]);
+  }, [selectedTalents, selectedTypes]);
 
   const emptyMediaCount = useMemo(
-    () => perTalentMediaInfo.filter((entry) => entry.count === 0).length,
+    () => perTalentMediaInfo.filter((entry) => entry.totalCount === 0).length,
     [perTalentMediaInfo]
   );
 
   if (!isOpen) return null;
+
+  const handleTogglePackageType = (typeId) => {
+    setSelectedTypes((prev) => {
+      const exists = prev.includes(typeId);
+      const nextRaw = exists
+        ? prev.filter((id) => id !== typeId)
+        : [...prev, typeId];
+      return normalizePackageTypes(nextRaw, []);
+    });
+    if (errorMsg) setErrorMsg('');
+  };
 
   const handleAddTalentToSelection = (talent) => {
     if (!talent?.id || selectedIdSet.has(String(talent.id))) return;
@@ -277,6 +302,11 @@ export default function CreateOrAddPackageModal({
     if (isSubmitting) return;
     setErrorMsg('');
 
+    if (selectedTypes.length === 0) {
+      setErrorMsg('Selecione pelo menos um tipo de pacote.');
+      return;
+    }
+
     if (selectedTalents.length === 0) {
       setErrorMsg(
         isEditMode
@@ -306,7 +336,8 @@ export default function CreateOrAddPackageModal({
           {
             title: cleanTitle,
             clientName: cleanClient,
-            type: packageType,
+            packageTypes: selectedTypes,
+            type: selectedTypes[0],
             talents: selectedTalents,
             liveTalents: activeTalentPool,
             refreshMedia: shouldRefreshMedia,
@@ -319,7 +350,8 @@ export default function CreateOrAddPackageModal({
         const res = await createPackage({
           title: cleanTitle,
           clientName: cleanClient,
-          type: packageType,
+          packageTypes: selectedTypes,
+          type: selectedTypes[0],
           talents: selectedTalents,
           agencyUnit,
           user,
@@ -379,7 +411,9 @@ export default function CreateOrAddPackageModal({
 
   const showModeTabs =
     !isEditMode && !createdResult && activeExistingPackages.length > 0;
-  const activeTypeMeta = PACKAGE_TYPES[packageType] || PACKAGE_TYPES.MODELS;
+  const typesChangedInEdit =
+    isEditMode &&
+    !arePackageTypesEqual(selectedTypes, getPackageTypes(editingPackage));
 
   return (
     <div
@@ -489,9 +523,16 @@ export default function CreateOrAddPackageModal({
                       {createdResult.pkg.title} • {createdResult.pkg.clientName}
                     </span>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-semibold uppercase tracking-wider text-[#F4F4F5]">
-                    PACOTE {createdResult.pkg.type}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {getPackageTypes(createdResult.pkg).map((t) => (
+                      <span
+                        key={t}
+                        className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-semibold uppercase tracking-wider text-[#F4F4F5]"
+                      >
+                        {PACKAGE_TYPES[t]?.label || t}
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="bg-[#09090B] border border-[#27272A] rounded-lg px-3 py-2.5 flex items-center gap-2 min-w-0 overflow-hidden">
@@ -602,8 +643,7 @@ export default function CreateOrAddPackageModal({
                   ).length;
                   const allAlreadyIncluded =
                     selectedTalents.length > 0 && newOnesCount === 0;
-                  const typeMeta =
-                    PACKAGE_TYPES[pkg.type] || PACKAGE_TYPES.MODELS;
+                  const pkgTypes = getPackageTypes(pkg);
 
                   return (
                     <div
@@ -611,13 +651,18 @@ export default function CreateOrAddPackageModal({
                       className="bg-[#09090B] border border-[#27272A] rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="text-xs font-semibold text-[#F4F4F5] truncate">
                             {pkg.title}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[10px] font-semibold text-[#A1A1AA]">
-                            {typeMeta.label}
-                          </span>
+                          {pkgTypes.map((t) => (
+                            <span
+                              key={t}
+                              className="px-2 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[10px] font-semibold text-[#A1A1AA]"
+                            >
+                              {PACKAGE_TYPES[t]?.label || t}
+                            </span>
+                          ))}
                         </div>
                         <p className="text-[11px] text-[#71717A] truncate">
                           Cliente: {pkg.clientName} • {pkgTalents.length}{' '}
@@ -691,20 +736,34 @@ export default function CreateOrAddPackageModal({
                 </div>
               </div>
 
-              {/* Tipo de Pacote (3 Cards) */}
+              {/* Tipo de Pacote (Multi-Select Cards) */}
               <div className="space-y-2">
-                <label className="block text-xs font-medium text-zinc-300">
-                  Tipo de pacote <span className="text-red-400">*</span>
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-zinc-300">
+                    Tipo de pacote <span className="text-red-400">*</span>
+                  </label>
+                  <span
+                    className={`text-[11px] ${
+                      selectedTypes.length === 0
+                        ? 'text-amber-400 font-medium'
+                        : 'text-[#A1A1AA]'
+                    }`}
+                  >
+                    {selectedTypes.length === 0
+                      ? 'Selecione pelo menos 1 formato'
+                      : 'Selecione 1 ou mais formatos para incluir no pacote'}
+                  </span>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {Object.values(PACKAGE_TYPES).map((typeOpt) => {
                     const Icon = TYPE_ICONS[typeOpt.id] || Package;
-                    const isSelected = packageType === typeOpt.id;
+                    const isSelected = selectedTypes.includes(typeOpt.id);
                     return (
                       <button
                         key={typeOpt.id}
                         type="button"
-                        onClick={() => setPackageType(typeOpt.id)}
+                        aria-pressed={isSelected}
+                        onClick={() => handleTogglePackageType(typeOpt.id)}
                         className={`p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1.5 ${
                           isSelected
                             ? 'bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA]'
@@ -712,11 +771,22 @@ export default function CreateOrAddPackageModal({
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold tracking-wider uppercase">
-                            {typeOpt.label}
-                          </span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                                isSelected
+                                  ? 'bg-[#09090B] border-[#09090B] text-[#FAFAFA]'
+                                  : 'border-zinc-600 text-transparent'
+                              }`}
+                            >
+                              <Check className="w-2.5 h-2.5 stroke-[3]" />
+                            </span>
+                            <span className="text-xs font-bold tracking-wider uppercase">
+                              {typeOpt.label}
+                            </span>
+                          </div>
                           <Icon
-                            className={`w-4 h-4 ${
+                            className={`w-4 h-4 shrink-0 ${
                               isSelected ? 'text-[#09090B]' : 'text-[#A1A1AA]'
                             }`}
                           />
@@ -732,9 +802,9 @@ export default function CreateOrAddPackageModal({
                     );
                   })}
                 </div>
-                {isEditMode && packageType !== editingPackage?.type && (
+                {typesChangedInEdit && (
                   <p className="text-[11px] text-[#A1A1AA] bg-[#09090B] border border-[#27272A] rounded-lg px-3 py-2">
-                    Ao alterar o tipo do pacote, as mídias de todos os talentos serão reconstruídas automaticamente com base nos dados atuais do elenco.
+                    Ao alterar os formatos do pacote, as mídias de todos os talentos serão reconstruídas automaticamente com base nos dados atuais do elenco.
                   </p>
                 )}
               </div>
@@ -776,7 +846,7 @@ export default function CreateOrAddPackageModal({
 
                 {perTalentMediaInfo.length > 0 && (
                   <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
-                    {perTalentMediaInfo.map(({ talent, count, noun }) => {
+                    {perTalentMediaInfo.map(({ talent, byTypeCounts }) => {
                       const avatar = talent.photoUrl || talent.coverUrl;
                       return (
                         <div
@@ -802,16 +872,21 @@ export default function CreateOrAddPackageModal({
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-medium tabular-nums ${
-                                count === 0
-                                  ? 'bg-amber-500/10 text-amber-400 border border-amber-500/35'
-                                  : 'bg-[#141417] text-[#A1A1AA] border border-[#27272A]'
-                              }`}
-                            >
-                              {count} {noun}
-                            </span>
+                          <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                            {byTypeCounts.map((entry) => (
+                              <span
+                                key={entry.typeId}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-medium tabular-nums ${
+                                  entry.count === 0
+                                    ? 'bg-amber-500/10 text-amber-400 border border-amber-500/35'
+                                    : 'bg-[#141417] text-[#A1A1AA] border border-[#27272A]'
+                                }`}
+                              >
+                                {byTypeCounts.length > 1
+                                  ? `${entry.label}: ${entry.count}`
+                                  : `${entry.count} ${entry.noun}`}
+                              </span>
+                            ))}
 
                             <button
                               type="button"
@@ -830,14 +905,14 @@ export default function CreateOrAddPackageModal({
                   </div>
                 )}
 
-                {emptyMediaCount > 0 && (
+                {emptyMediaCount > 0 && selectedTypes.length > 0 && (
                   <div className="bg-amber-500/10 border border-amber-500/35 rounded-xl px-3 py-2 flex items-center gap-2 text-[11px] text-amber-300">
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                     <span>
                       {emptyMediaCount}{' '}
                       {emptyMediaCount === 1
-                        ? `talento ${activeTypeMeta.emptyWarning}`
-                        : `talentos não possuem mídias de ${activeTypeMeta.label}`}
+                        ? `talento não possui mídias de ${formatPackageTypesLabel(selectedTypes)}`
+                        : `talentos não possuem mídias de ${formatPackageTypesLabel(selectedTypes)}`}
                       . A pasta ainda será incluída no pacote.
                     </span>
                   </div>
@@ -893,7 +968,11 @@ export default function CreateOrAddPackageModal({
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting || selectedTalents.length === 0}
+                  disabled={
+                    isSubmitting ||
+                    selectedTalents.length === 0 ||
+                    selectedTypes.length === 0
+                  }
                   className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-[#FAFAFA] hover:bg-zinc-200 disabled:opacity-40 disabled:cursor-not-allowed text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
                 >
                   {isSubmitting ? (

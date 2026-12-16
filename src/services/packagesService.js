@@ -25,6 +25,8 @@ export const PACKAGE_TRASH_RETENTION_MS =
   PACKAGE_TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 const purgingPackageTokens = new Set();
 
+export const PACKAGE_TYPE_ORDER = ['COMPO', 'MODELS', 'POLA'];
+
 export const PACKAGE_TYPES = {
   COMPO: {
     id: 'COMPO',
@@ -54,6 +56,105 @@ export const PACKAGE_TYPES = {
     mediaNounPlural: 'polas',
   },
 };
+
+export function normalizePackageTypes(input, fallback = ['MODELS']) {
+  let raw = [];
+  if (Array.isArray(input)) {
+    raw = input;
+  } else if (typeof input === 'string') {
+    raw = [input];
+  } else if (input && typeof input === 'object') {
+    if (Array.isArray(input.packageTypes) && input.packageTypes.length > 0) {
+      raw = input.packageTypes;
+    } else if (Array.isArray(input.types) && input.types.length > 0) {
+      raw = input.types;
+    } else if (typeof input.packageType === 'string' && input.packageType) {
+      raw = [input.packageType];
+    } else if (typeof input.type === 'string' && input.type) {
+      raw = [input.type];
+    }
+  }
+
+  const validSet = new Set();
+  raw.forEach((item) => {
+    const key = String(item || '').trim().toUpperCase();
+    if (PACKAGE_TYPES[key]) {
+      validSet.add(key);
+    }
+  });
+
+  if (validSet.size === 0) {
+    return Array.isArray(fallback) ? [...fallback] : [];
+  }
+
+  return PACKAGE_TYPE_ORDER.filter((t) => validSet.has(t));
+}
+
+export function getPackageTypes(pkg) {
+  return normalizePackageTypes(pkg, ['MODELS']);
+}
+
+export function formatPackageTypesLabel(pkgOrTypes, separator = ' + ') {
+  return normalizePackageTypes(pkgOrTypes, ['MODELS'])
+    .map((t) => PACKAGE_TYPES[t]?.label || t)
+    .join(separator);
+}
+
+export function arePackageTypesEqual(a, b) {
+  const normA = normalizePackageTypes(a, []);
+  const normB = normalizePackageTypes(b, []);
+  if (normA.length !== normB.length) return false;
+  return normA.every((val, idx) => val === normB[idx]);
+}
+
+export function getTalentMediaByType(talentSnapshot, packageTypesOrPkg) {
+  const types = Array.isArray(packageTypesOrPkg)
+    ? normalizePackageTypes(packageTypesOrPkg, ['MODELS'])
+    : getPackageTypes(packageTypesOrPkg);
+
+  const result = {};
+  types.forEach((t) => {
+    result[t] = [];
+  });
+
+  if (!talentSnapshot || typeof talentSnapshot !== 'object') {
+    return result;
+  }
+
+  const storedMap =
+    talentSnapshot.mediaByType && typeof talentSnapshot.mediaByType === 'object'
+      ? talentSnapshot.mediaByType
+      : null;
+
+  if (storedMap) {
+    let hasAnyFromMap = false;
+    types.forEach((t) => {
+      if (Array.isArray(storedMap[t])) {
+        result[t] = storedMap[t];
+        hasAnyFromMap = true;
+      }
+    });
+    if (hasAnyFromMap) {
+      return result;
+    }
+  }
+
+  const flatItems = Array.isArray(talentSnapshot.mediaItems)
+    ? talentSnapshot.mediaItems
+    : [];
+
+  flatItems.forEach((item) => {
+    if (!item || typeof item !== 'object') return;
+    const itemType = String(item.type || '').trim().toUpperCase();
+    if (result[itemType]) {
+      result[itemType].push(item);
+    } else if (types.length === 1) {
+      result[types[0]].push(item);
+    }
+  });
+
+  return result;
+}
 
 export const PACKAGE_STATUS_META = {
   awaiting_client: {
@@ -114,10 +215,10 @@ export function buildPackagePublicUrl(token, origin) {
 export function buildPackageWhatsappUrl(pkg) {
   if (!pkg?.token) return 'https://wa.me/';
   const url = buildPackagePublicUrl(pkg.token);
-  const typeMeta = PACKAGE_TYPES[pkg.type] || PACKAGE_TYPES.MODELS;
+  const typeLabel = formatPackageTypesLabel(pkg);
   const count = Array.isArray(pkg.talents) ? pkg.talents.length : 0;
   const greeting = pkg.clientName ? `Olá, ${pkg.clientName}!` : 'Olá!';
-  const text = `${greeting} Preparamos o pacote de casting "${pkg.title || 'Casting'}" (${typeMeta.label} • ${count} ${count === 1 ? 'talento' : 'talentos'}) para sua avaliação.\n\nAcesse o link exclusivo abaixo para visualizar o material e selecionar os talentos:\n${url}`;
+  const text = `${greeting} Preparamos o pacote de casting "${pkg.title || 'Casting'}" (${typeLabel} • ${count} ${count === 1 ? 'talento' : 'talentos'}) para sua avaliação.\n\nAcesse o link exclusivo abaixo para visualizar o material e selecionar os talentos:\n${url}`;
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
@@ -281,12 +382,24 @@ export function extractTalentMediaForPackage(talent, packageType = 'MODELS') {
  * Builds a ZERO-PII public talent snapshot for packages/{token}.
  * Never includes CPF, RG, phone, email, address, PIX, bank details, or private notes.
  */
-export function buildTalentPackageSnapshot(talent, packageType = 'MODELS') {
+export function buildTalentPackageSnapshot(
+  talent,
+  packageTypesOrType = ['MODELS']
+) {
   const info = talent?.overview?.info || {};
   const attrs = talent?.attributes || {};
   const meas = talent?.measurements || {};
 
-  const mediaItems = extractTalentMediaForPackage(talent, packageType);
+  const types = normalizePackageTypes(packageTypesOrType, ['MODELS']);
+  const mediaByType = {};
+  const mediaItems = [];
+
+  types.forEach((pkgType) => {
+    const items = extractTalentMediaForPackage(talent, pkgType);
+    mediaByType[pkgType] = items;
+    mediaItems.push(...items);
+  });
+
   const coverPhoto =
     cleanPublicField(talent?.photoUrl) ||
     cleanPublicField(talent?.coverUrl) ||
@@ -343,12 +456,14 @@ export function buildTalentPackageSnapshot(talent, packageType = 'MODELS') {
         cleanPublicField(talent?.category) || cleanPublicField(info.categorias),
     },
     mediaItems,
+    mediaByType,
   };
 }
 
 export async function createPackage({
   title,
   clientName,
+  packageTypes,
   type = 'MODELS',
   talents = [],
   agencyUnit = 'ÉVORA MODELS',
@@ -356,8 +471,14 @@ export async function createPackage({
 }) {
   const cleanTitle = stripEmojis(title).trim();
   const cleanClient = stripEmojis(clientName).trim();
-  const validType = PACKAGE_TYPES[type] ? type : 'MODELS';
+  const validTypes = normalizePackageTypes(
+    Array.isArray(packageTypes) ? packageTypes : [type],
+    []
+  );
 
+  if (validTypes.length === 0) {
+    throw new Error('Selecione pelo menos um tipo de pacote.');
+  }
   if (!Array.isArray(talents) || talents.length === 0) {
     throw new Error('Selecione pelo menos um talento para criar o pacote.');
   }
@@ -374,13 +495,17 @@ export async function createPackage({
   const createdBy = actor?.displayName || actor?.email || 'Booker';
   const createdByUid = actor?.uid || '';
 
-  const snapshots = talents.map((t) => buildTalentPackageSnapshot(t, validType));
+  const snapshots = talents.map((t) =>
+    buildTalentPackageSnapshot(t, validTypes)
+  );
+  const typesLabel = formatPackageTypesLabel(validTypes);
 
   const pkgDoc = {
     token,
     title: cleanTitle,
     clientName: cleanClient,
-    type: validType,
+    type: validTypes[0],
+    packageTypes: validTypes,
     agencyUnit: stripEmojis(agencyUnit).trim() || 'ÉVORA MODELS',
     talents: snapshots,
     status: 'awaiting_client',
@@ -402,9 +527,9 @@ export async function createPackage({
       action: 'package_created',
       talentId: null,
       talentName: `${cleanClient} — ${cleanTitle}`,
-      talentCode: validType,
+      talentCode: typesLabel,
       talentPhoto: snapshots[0]?.coverPhoto || null,
-      details: `Criou pacote ${validType} para ${cleanClient} (${snapshots.length} ${snapshots.length === 1 ? 'talento' : 'talentos'})`,
+      details: `Criou pacote ${typesLabel} para ${cleanClient} (${snapshots.length} ${snapshots.length === 1 ? 'talento' : 'talentos'})`,
       packageToken: token,
     });
   } catch {
@@ -439,7 +564,7 @@ export async function addTalentsToPackage(token, newTalents = []) {
     ? existing.talents
     : [];
   const existingIds = new Set(existingTalents.map((t) => String(t.talentId)));
-  const pkgType = PACKAGE_TYPES[existing.type] ? existing.type : 'MODELS';
+  const pkgTypes = getPackageTypes(existing);
 
   const additions = [];
   let skippedCount = 0;
@@ -451,7 +576,7 @@ export async function addTalentsToPackage(token, newTalents = []) {
       return;
     }
     existingIds.add(tid);
-    additions.push(buildTalentPackageSnapshot(talent, pkgType));
+    additions.push(buildTalentPackageSnapshot(talent, pkgTypes));
   });
 
   if (additions.length === 0) {
@@ -511,7 +636,7 @@ export async function refreshPackageMedia(token, latestTalents = []) {
 
   const existing = snap.data() || {};
   if (existing.isDeleted === true) return;
-  const pkgType = PACKAGE_TYPES[existing.type] ? existing.type : 'MODELS';
+  const pkgTypes = getPackageTypes(existing);
   const byId = new Map(
     (Array.isArray(latestTalents) ? latestTalents : []).map((t) => [
       String(t.id),
@@ -523,7 +648,7 @@ export async function refreshPackageMedia(token, latestTalents = []) {
     Array.isArray(existing.talents) ? existing.talents : []
   ).map((item) => {
     const fresh = byId.get(String(item.talentId));
-    return fresh ? buildTalentPackageSnapshot(fresh, pkgType) : item;
+    return fresh ? buildTalentPackageSnapshot(fresh, pkgTypes) : item;
   });
 
   await updateDoc(ref, {
@@ -556,9 +681,21 @@ export async function updatePackage(token, updates = {}, user = null) {
     throw new Error('Informe o nome do cliente / marca.');
   }
 
-  const fallbackType = PACKAGE_TYPES[existing.type] ? existing.type : 'MODELS';
-  const nextType = PACKAGE_TYPES[updates.type] ? updates.type : fallbackType;
-  const typeChanged = nextType !== existing.type;
+  const existingTypes = getPackageTypes(existing);
+  const hasExplicitTypes =
+    Array.isArray(updates.packageTypes) || typeof updates.type === 'string';
+  const nextTypes = hasExplicitTypes
+    ? normalizePackageTypes(
+        Array.isArray(updates.packageTypes)
+          ? updates.packageTypes
+          : [updates.type],
+        []
+      )
+    : existingTypes;
+  if (nextTypes.length === 0) {
+    throw new Error('Selecione pelo menos um tipo de pacote.');
+  }
+  const typesChanged = !arePackageTypesEqual(existingTypes, nextTypes);
 
   const liveById = new Map(
     (Array.isArray(updates.liveTalents) ? updates.liveTalents : [])
@@ -584,24 +721,25 @@ export async function updatePackage(token, updates = {}, user = null) {
       item?.talentId && Array.isArray(item?.mediaItems) && !item?.overview
     );
 
-    if (typeChanged || updates.refreshMedia || !isSnapshot) {
+    if (typesChanged || updates.refreshMedia || !isSnapshot) {
       const liveTalent =
         liveById.get(tid) || (!isSnapshot && item?.id ? item : null);
       if (liveTalent && !liveTalent._snapshotFallback) {
-        nextTalents.push(buildTalentPackageSnapshot(liveTalent, nextType));
+        nextTalents.push(buildTalentPackageSnapshot(liveTalent, nextTypes));
         return;
       }
 
       const fallbackSnap = item?._snapshotFallback || item;
       if (fallbackSnap && typeof fallbackSnap === 'object') {
+        const preservedByType = getTalentMediaByType(fallbackSnap, nextTypes);
+        const preservedFlat = nextTypes.flatMap(
+          (t) => preservedByType[t] || []
+        );
         nextTalents.push({
           ...fallbackSnap,
           talentId: String(fallbackSnap.talentId || tid),
-          mediaItems: typeChanged
-            ? []
-            : Array.isArray(fallbackSnap.mediaItems)
-            ? fallbackSnap.mediaItems
-            : [],
+          mediaByType: preservedByType,
+          mediaItems: preservedFlat,
         });
       }
       return;
@@ -614,10 +752,13 @@ export async function updatePackage(token, updates = {}, user = null) {
     throw new Error('Selecione pelo menos um talento para o pacote.');
   }
 
+  const nextTypesLabel = formatPackageTypesLabel(nextTypes);
+
   await updateDoc(ref, {
     title: cleanTitle,
     clientName: cleanClient,
-    type: nextType,
+    type: nextTypes[0],
+    packageTypes: nextTypes,
     talents: nextTalents,
     updatedAt: serverTimestamp(),
   });
@@ -630,9 +771,9 @@ export async function updatePackage(token, updates = {}, user = null) {
       action: 'package_updated',
       talentId: '',
       talentName: `${cleanClient} — ${cleanTitle}`,
-      talentCode: nextType,
+      talentCode: nextTypesLabel,
       talentPhoto: nextTalents[0]?.coverPhoto || null,
-      details: `Editou o pacote "${cleanTitle}" (${cleanClient} • ${nextType} • ${nextTalents.length} ${nextTalents.length === 1 ? 'talento' : 'talentos'})`,
+      details: `Editou o pacote "${cleanTitle}" (${cleanClient} • ${nextTypesLabel} • ${nextTalents.length} ${nextTalents.length === 1 ? 'talento' : 'talentos'})`,
       actorOverride,
       packageToken: cleanToken,
     });
@@ -644,7 +785,8 @@ export async function updatePackage(token, updates = {}, user = null) {
     token: cleanToken,
     title: cleanTitle,
     clientName: cleanClient,
-    type: nextType,
+    type: nextTypes[0],
+    packageTypes: nextTypes,
     talents: nextTalents,
   };
 }
@@ -698,7 +840,7 @@ export async function setPackagesClosedStatus(
         action,
         talentId: '',
         talentName: `${clientName} — ${title}`,
-        talentCode: single.type || '',
+        talentCode: formatPackageTypesLabel(single),
         talentPhoto: single.talents?.[0]?.coverPhoto || null,
         details: nextClosed
           ? `Marcou o pacote "${title}" (${clientName}) como Fechado`
@@ -762,7 +904,7 @@ export async function movePackageToTrash(pkg, user = null) {
       action: 'package_trashed',
       talentId: '',
       talentName: `${clientName} — ${title}`,
-      talentCode: pkg?.type || '',
+      talentCode: formatPackageTypesLabel(pkg),
       talentPhoto: pkg?.talents?.[0]?.coverPhoto || null,
       details: `Moveu o pacote "${title}" (${clientName}) para a lixeira (15 dias)`,
       actorOverride: deletedBy,
@@ -801,7 +943,7 @@ export async function restorePackageFromTrash(pkg, user = null) {
       action: 'package_restored',
       talentId: '',
       talentName: `${clientName} — ${title}`,
-      talentCode: pkg?.type || '',
+      talentCode: formatPackageTypesLabel(pkg),
       talentPhoto: pkg?.talents?.[0]?.coverPhoto || null,
       details: `Restaurou o pacote "${title}" (${clientName}) da lixeira`,
       actorOverride,
@@ -838,7 +980,7 @@ export async function permanentlyDeletePackage(pkg, user = null) {
       action: 'package_purged',
       talentId: '',
       talentName: `${clientName} — ${title}`,
-      talentCode: pkg?.type || '',
+      talentCode: formatPackageTypesLabel(pkg),
       talentPhoto: null,
       details: `${actorName} realizou a exclusão definitiva do pacote "${title}" (${clientName})`,
       actorOverride: actorName,
@@ -877,7 +1019,7 @@ export async function purgeExpiredPackages(
             action: 'package_expired',
             talentId: '',
             talentName: `${clientName} — ${title}`,
-            talentCode: pkg?.type || '',
+            talentCode: formatPackageTypesLabel(pkg),
             talentPhoto: null,
             details: `Pacote "${title}" (${clientName}) expirou após 15 dias na lixeira e foi excluído definitivamente`,
             packageToken: token,
@@ -986,7 +1128,7 @@ export async function markPackageReviewed(pkgOrToken) {
       action: 'package_reviewed',
       talentId: null,
       talentName: labelName,
-      talentCode: isObj ? pkgOrToken.type || '' : '',
+      talentCode: isObj ? formatPackageTypesLabel(pkgOrToken) : '',
       talentPhoto: null,
       details: `Marcou avaliação de pacote como revisada (${labelName})`,
       packageToken: cleanToken,

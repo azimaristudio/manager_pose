@@ -39,7 +39,10 @@ import ActivityLogModal from '../components/dashboard/ActivityLogModal';
 import ActivityActionBadge from '../components/dashboard/ActivityActionBadge';
 import TalentOverviewModal from '../components/talents/TalentOverviewModal';
 import PackageEvaluationModal from '../components/packages/PackageEvaluationModal';
-import { subscribePackages } from '../services/packagesService';
+import {
+  formatPackageTypesLabel,
+  subscribePackages,
+} from '../services/packagesService';
 import {
   formatActivityDateTime,
   getActivityActionMeta,
@@ -985,7 +988,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                                     <span>Avaliação de Pacotes</span>
                                   </span>
                                   <span className="px-2 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[10px] font-semibold text-[#A1A1AA]">
-                                    {pkg.type}
+                                    {formatPackageTypesLabel(pkg)}
                                   </span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#71717A]">

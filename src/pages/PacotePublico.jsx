@@ -21,6 +21,8 @@ import ThemeToggle from '../components/ThemeToggle';
 import SmartImage from '../components/ui/SmartImage';
 import {
   getPackageByToken,
+  getPackageTypes,
+  getTalentMediaByType,
   isPackageTrashExpired,
   submitClientPackageSelection,
 } from '../services/packagesService';
@@ -34,6 +36,8 @@ import {
 const PACKAGE_TYPE_META = {
   COMPO: {
     badge: 'COMPO PACKAGE',
+    tabLabel: 'Composites',
+    shortLabel: 'Compo',
     subtitle: 'Composite Cards',
     singular: 'composite',
     plural: 'composites',
@@ -41,6 +45,8 @@ const PACKAGE_TYPE_META = {
   },
   MODELS: {
     badge: 'MODELS PACKAGE',
+    tabLabel: 'Portfolio',
+    shortLabel: 'Portfolio',
     subtitle: 'Full Portfolios',
     singular: 'photo',
     plural: 'photos',
@@ -48,6 +54,8 @@ const PACKAGE_TYPE_META = {
   },
   POLA: {
     badge: 'POLA PACKAGE',
+    tabLabel: 'Polas',
+    shortLabel: 'Polas',
     subtitle: 'Studio Digitals / Polaroids',
     singular: 'digital',
     plural: 'digitals',
@@ -151,7 +159,8 @@ export default function PacotePublico() {
   const [toast, setToast] = useState(null);
 
   const [activeFolderTalent, setActiveFolderTalent] = useState(null);
-  const [lightboxState, setLightboxState] = useState(null); // { items, index, talentName, side: 'spread' | 'front' | 'back' }
+  const [activeFolderType, setActiveFolderType] = useState('MODELS');
+  const [lightboxState, setLightboxState] = useState(null); // { items, index, talentName, mediaType, side: 'spread' | 'front' | 'back' }
 
   const showToast = (message, type = 'info') => {
     setToast({ message, type });
@@ -217,10 +226,17 @@ export default function PacotePublico() {
     }
   }, [pkg?.title, agencyUnit]);
 
-  const typeMeta = useMemo(
-    () => PACKAGE_TYPE_META[pkg?.type] || PACKAGE_TYPE_META.MODELS,
-    [pkg?.type]
+  const packageTypes = useMemo(() => getPackageTypes(pkg), [pkg]);
+  const isMultiType = packageTypes.length > 1;
+  const primaryTypeMeta = useMemo(
+    () => PACKAGE_TYPE_META[packageTypes[0]] || PACKAGE_TYPE_META.MODELS,
+    [packageTypes]
   );
+
+  const handleOpenTalentFolder = (talent) => {
+    setActiveFolderTalent(talent);
+    setActiveFolderType(packageTypes[0] || 'MODELS');
+  };
 
   const talents = useMemo(() => (Array.isArray(pkg?.talents) ? pkg.talents : []), [pkg?.talents]);
 
@@ -290,8 +306,17 @@ export default function PacotePublico() {
     }
   };
 
-  const openMediaLightbox = (talent, startIndex = 0) => {
-    const items = Array.isArray(talent.mediaItems) ? talent.mediaItems : [];
+  const openMediaLightbox = (
+    talent,
+    startIndex = 0,
+    mediaType = packageTypes[0] || 'MODELS',
+    explicitItems = null
+  ) => {
+    const items = Array.isArray(explicitItems)
+      ? explicitItems
+      : Array.isArray(talent.mediaItems)
+      ? talent.mediaItems
+      : [];
     if (items.length === 0) return;
     const first = items[startIndex] || items[0];
     const defaultSide = first?.frontUrl ? 'front' : 'spread';
@@ -299,6 +324,7 @@ export default function PacotePublico() {
       items,
       index: startIndex,
       talentName: talent.nomeArtistico || 'Talent',
+      mediaType,
       side: defaultSide,
     });
   };
@@ -377,17 +403,33 @@ export default function PacotePublico() {
                 }`}
               />
             </div>
-            {pkg && (
-              <span
-                className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${
-                  isLight
-                    ? 'bg-zinc-100 border-zinc-200 text-zinc-700'
-                    : 'bg-[#141417] border-[#27272A] text-zinc-300'
-                }`}
-              >
-                {typeMeta.badge}
-              </span>
-            )}
+            {pkg &&
+              (isMultiType ? (
+                <div className="hidden sm:flex items-center gap-1.5">
+                  {packageTypes.map((t) => (
+                    <span
+                      key={t}
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${
+                        isLight
+                          ? 'bg-zinc-100 border-zinc-200 text-zinc-700'
+                          : 'bg-[#141417] border-[#27272A] text-zinc-300'
+                      }`}
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span
+                  className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${
+                    isLight
+                      ? 'bg-zinc-100 border-zinc-200 text-zinc-700'
+                      : 'bg-[#141417] border-[#27272A] text-zinc-300'
+                  }`}
+                >
+                  {primaryTypeMeta.badge}
+                </span>
+              ))}
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -518,18 +560,41 @@ export default function PacotePublico() {
             <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
               <div>
                 <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider border ${
-                      isLight
-                        ? 'bg-white border-zinc-200 text-zinc-800'
-                        : 'bg-[#141417] border-[#27272A] text-zinc-200'
-                    }`}
-                  >
-                    <typeMeta.icon size={12} />
-                    {typeMeta.badge}
-                  </span>
-                  <span className="text-xs text-zinc-400" title={typeMeta.subtitle}>
-                    {typeMeta.subtitle} • {getEnglishTalentCountLabel(talents.length)}
+                  {isMultiType ? (
+                    packageTypes.map((t) => {
+                      const meta = PACKAGE_TYPE_META[t] || PACKAGE_TYPE_META.MODELS;
+                      const TypeIcon = meta.icon;
+                      return (
+                        <span
+                          key={t}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider border ${
+                            isLight
+                              ? 'bg-white border-zinc-200 text-zinc-800'
+                              : 'bg-[#141417] border-[#27272A] text-zinc-200'
+                          }`}
+                        >
+                          <TypeIcon size={12} />
+                          {t}
+                        </span>
+                      );
+                    })
+                  ) : (
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider border ${
+                        isLight
+                          ? 'bg-white border-zinc-200 text-zinc-800'
+                          : 'bg-[#141417] border-[#27272A] text-zinc-200'
+                      }`}
+                    >
+                      <primaryTypeMeta.icon size={12} />
+                      {primaryTypeMeta.badge}
+                    </span>
+                  )}
+                  <span className="text-xs text-zinc-400">
+                    {packageTypes
+                      .map((t) => PACKAGE_TYPE_META[t]?.subtitle || t)
+                      .join(' + ')}{' '}
+                    • {getEnglishTalentCountLabel(talents.length)}
                   </span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">{pkg.title}</h1>
@@ -563,7 +628,20 @@ export default function PacotePublico() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
               {talents.map((talent) => {
                 const isSelected = selectedIds.includes(talent.talentId);
-                const mediaCount = talent.mediaItems?.length || 0;
+                const mediaByType = getTalentMediaByType(talent, packageTypes);
+                const mediaCount = packageTypes.reduce(
+                  (acc, t) => acc + (mediaByType[t]?.length || 0),
+                  0
+                );
+                const folderSummaryLabel = isMultiType
+                  ? packageTypes
+                      .map((t) => {
+                        const count = mediaByType[t]?.length || 0;
+                        const shortLabel = PACKAGE_TYPE_META[t]?.shortLabel || t;
+                        return `${count} ${shortLabel}`;
+                      })
+                      .join(' • ')
+                  : getEnglishMediaCountLabel(mediaCount, primaryTypeMeta);
                 const specs = buildPublicCastingSpecs(talent);
                 const categoryEnglish = translateCategoryToEnglish(talent.measurements?.categoria);
 
@@ -583,7 +661,7 @@ export default function PacotePublico() {
                     {/* Cover Photo */}
                     <button
                       type="button"
-                      onClick={() => setActiveFolderTalent(talent)}
+                      onClick={() => handleOpenTalentFolder(talent)}
                       className="relative aspect-[3/4] w-full overflow-hidden text-left focus:outline-none"
                     >
                       <SmartImage
@@ -594,9 +672,12 @@ export default function PacotePublico() {
                       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
 
                       {/* Media count badge */}
-                      <span className="photo-overlay-badge absolute top-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium backdrop-blur-md">
-                        <FolderOpen size={12} />
-                        {getEnglishMediaCountLabel(mediaCount, typeMeta)}
+                      <span
+                        title={folderSummaryLabel}
+                        className="photo-overlay-badge absolute top-3 left-3 max-w-[calc(100%-6.25rem)] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium backdrop-blur-md"
+                      >
+                        <FolderOpen size={12} className="shrink-0" />
+                        <span className="truncate">{folderSummaryLabel}</span>
                       </span>
 
                       {isSelected && (
@@ -638,7 +719,7 @@ export default function PacotePublico() {
                       <div className="flex items-center gap-2 pt-2 border-t border-zinc-800/30">
                         <button
                           type="button"
-                          onClick={() => setActiveFolderTalent(talent)}
+                          onClick={() => handleOpenTalentFolder(talent)}
                           className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition ${
                             isLight
                               ? 'bg-zinc-100 border-zinc-200 text-zinc-800 hover:bg-zinc-200'
@@ -923,128 +1004,227 @@ export default function PacotePublico() {
       )}
 
       {/* Talent Folder Modal */}
-      {activeFolderTalent && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-6"
-          onClick={() => setActiveFolderTalent(null)}
-        >
+      {activeFolderTalent && (() => {
+        const folderMediaByType = getTalentMediaByType(
+          activeFolderTalent,
+          packageTypes
+        );
+        const currentFolderType = packageTypes.includes(activeFolderType)
+          ? activeFolderType
+          : packageTypes[0] || 'MODELS';
+        const currentFolderItems = folderMediaByType[currentFolderType] || [];
+        const currentTypeMeta =
+          PACKAGE_TYPE_META[currentFolderType] || PACKAGE_TYPE_META.MODELS;
+
+        return (
           <div
-            onClick={(e) => e.stopPropagation()}
-            className={`w-[calc(100vw-1.5rem)] sm:w-full max-w-5xl max-h-[90vh] rounded-2xl border overflow-hidden flex flex-col shadow-2xl ${
-              isLight ? 'bg-white border-zinc-200 text-zinc-900' : 'bg-[#141417] border-[#27272A] text-zinc-100'
-            }`}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-6"
+            onClick={() => setActiveFolderTalent(null)}
           >
-            {/* Folder Header */}
             <div
-              className={`px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3 ${
-                isLight ? 'border-zinc-200' : 'border-[#27272A]'
+              onClick={(e) => e.stopPropagation()}
+              className={`w-[calc(100vw-1.5rem)] sm:w-full max-w-5xl max-h-[90vh] rounded-2xl border overflow-hidden flex flex-col shadow-2xl ${
+                isLight ? 'bg-white border-zinc-200 text-zinc-900' : 'bg-[#141417] border-[#27272A] text-zinc-100'
               }`}
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-lg sm:text-xl font-semibold truncate">
-                    {activeFolderTalent.nomeArtistico}
-                  </h2>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${
-                      isLight
-                        ? 'bg-zinc-100 border-zinc-200 text-zinc-700'
-                        : 'bg-zinc-900 border-[#27272A] text-zinc-300'
-                    }`}
-                  >
-                    {typeMeta.badge}
-                  </span>
+              {/* Folder Header */}
+              <div
+                className={`px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3 ${
+                  isLight ? 'border-zinc-200' : 'border-[#27272A]'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-lg sm:text-xl font-semibold truncate">
+                      {activeFolderTalent.nomeArtistico}
+                    </h2>
+                    {isMultiType ? (
+                      packageTypes.map((t) => (
+                        <span
+                          key={t}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${
+                            isLight
+                              ? 'bg-zinc-100 border-zinc-200 text-zinc-700'
+                              : 'bg-zinc-900 border-[#27272A] text-zinc-300'
+                          }`}
+                        >
+                          {t}
+                        </span>
+                      ))
+                    ) : (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${
+                          isLight
+                            ? 'bg-zinc-100 border-zinc-200 text-zinc-700'
+                            : 'bg-zinc-900 border-[#27272A] text-zinc-300'
+                        }`}
+                      >
+                        {currentTypeMeta.badge}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    {buildPublicCastingSpecs(activeFolderTalent)
+                      .map((spec) => `${spec.label} ${spec.value}`)
+                      .join(' • ')}
+                  </p>
                 </div>
-                <p className="text-xs text-zinc-400 mt-1">
-                  {buildPublicCastingSpecs(activeFolderTalent)
-                    .map((spec) => `${spec.label} ${spec.value}`)
-                    .join(' • ')}
-                </p>
-              </div>
 
-              <div className="flex items-center gap-2">
-                {!submittedState && (
+                <div className="flex items-center gap-2">
+                  {!submittedState && (
+                    <button
+                      type="button"
+                      onClick={() => toggleTalentSelection(activeFolderTalent.talentId)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        selectedIds.includes(activeFolderTalent.talentId)
+                          ? 'bg-emerald-500 border-emerald-500 text-zinc-950'
+                          : isLight
+                          ? 'theme-dark-preserve bg-zinc-900 border-zinc-900 text-white'
+                          : 'bg-zinc-100 border-zinc-100 text-zinc-950'
+                      }`}
+                    >
+                      {selectedIds.includes(activeFolderTalent.talentId) ? <Check size={13} /> : <User size={13} />}
+                      {selectedIds.includes(activeFolderTalent.talentId) ? 'Selected' : 'Select'}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => toggleTalentSelection(activeFolderTalent.talentId)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition ${
-                      selectedIds.includes(activeFolderTalent.talentId)
-                        ? 'bg-emerald-500 border-emerald-500 text-zinc-950'
-                        : isLight
-                        ? 'theme-dark-preserve bg-zinc-900 border-zinc-900 text-white'
-                        : 'bg-zinc-100 border-zinc-100 text-zinc-950'
+                    onClick={() => setActiveFolderTalent(null)}
+                    aria-label="Close"
+                    className={`p-2 rounded-xl border cursor-pointer ${
+                      isLight
+                        ? 'border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                        : 'border-[#27272A] text-zinc-400 hover:bg-zinc-800'
                     }`}
                   >
-                    {selectedIds.includes(activeFolderTalent.talentId) ? <Check size={13} /> : <User size={13} />}
-                    {selectedIds.includes(activeFolderTalent.talentId) ? 'Selected' : 'Select'}
+                    <X size={16} />
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setActiveFolderTalent(null)}
-                  aria-label="Close"
-                  className={`p-2 rounded-xl border ${
-                    isLight
-                      ? 'border-zinc-200 text-zinc-600 hover:bg-zinc-100'
-                      : 'border-[#27272A] text-zinc-400 hover:bg-zinc-800'
-                  }`}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            </div>
-
-            {/* Folder Media Grid */}
-            <div className="p-5 overflow-y-auto flex-1">
-              {!activeFolderTalent.mediaItems || activeFolderTalent.mediaItems.length === 0 ? (
-                <div className="py-16 text-center text-sm text-zinc-400">
-                  No media available in this folder yet.
                 </div>
-              ) : (
+              </div>
+
+              {/* Segregated Type Tabs (shown only for multi-type packages) */}
+              {isMultiType && (
                 <div
-                  className={`grid gap-4 ${
-                    pkg.type === 'COMPO'
-                      ? 'grid-cols-1 md:grid-cols-2'
-                      : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
+                  role="tablist"
+                  aria-label="Media format tabs"
+                  className={`px-5 py-2.5 border-b flex items-center gap-2 overflow-x-auto no-scrollbar ${
+                    isLight
+                      ? 'bg-zinc-50 border-zinc-200'
+                      : 'bg-[#09090B]/60 border-[#27272A]'
                   }`}
                 >
-                  {activeFolderTalent.mediaItems.map((media, idx) => {
-                    const mediaLabel = getEnglishMediaLabel(media, idx, pkg.type);
+                  {packageTypes.map((t) => {
+                    const meta = PACKAGE_TYPE_META[t] || PACKAGE_TYPE_META.MODELS;
+                    const TabIcon = meta.icon;
+                    const count = folderMediaByType[t]?.length || 0;
+                    const isActiveTab = currentFolderType === t;
                     return (
                       <button
-                        key={`${media.url}-${idx}`}
+                        key={t}
                         type="button"
-                        onClick={() => openMediaLightbox(activeFolderTalent, idx)}
-                        className={`group relative rounded-xl border overflow-hidden text-left focus:outline-none ${
-                          pkg.type === 'COMPO' ? 'aspect-[4/3] bg-white' : 'aspect-[3/4]'
-                        } ${isLight ? 'border-zinc-200' : 'border-[#27272A]'}`}
+                        role="tab"
+                        aria-selected={isActiveTab}
+                        onClick={() => setActiveFolderType(t)}
+                        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer shrink-0 ${
+                          isActiveTab
+                            ? isLight
+                              ? 'theme-dark-preserve bg-zinc-900 border-zinc-900 text-white shadow-sm'
+                              : 'bg-[#FAFAFA] border-[#FAFAFA] text-[#09090B] shadow-sm'
+                            : isLight
+                            ? 'bg-white border-zinc-200 text-zinc-600 hover:text-zinc-900 hover:border-zinc-300'
+                            : 'bg-[#141417] border-[#27272A] text-zinc-400 hover:text-zinc-100 hover:border-zinc-600'
+                        }`}
                       >
-                        <SmartImage
-                          src={media.frontUrl || media.url}
-                          alt={mediaLabel}
-                          fallbackAriaLabel="Image unavailable"
-                          className={`w-full h-full ${
-                            pkg.type === 'COMPO' ? 'object-contain' : 'object-cover'
-                          } transition-transform duration-300 group-hover:scale-[1.02]`}
-                        />
-                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
-                          <span className="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/75 text-white text-xs font-medium">
-                            <ZoomIn size={13} />
-                            View gallery
-                          </span>
-                        </div>
-                        <span className="photo-overlay-badge absolute bottom-2 left-2 px-2 py-0.5 rounded text-[10px] font-medium">
-                          {mediaLabel}
+                        <TabIcon size={13} />
+                        <span>{meta.tabLabel}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                            isActiveTab
+                              ? isLight
+                                ? 'bg-white/15 text-white'
+                                : 'bg-[#09090B]/15 text-[#09090B]'
+                              : isLight
+                              ? 'bg-zinc-100 text-zinc-600'
+                              : 'bg-[#09090B] text-zinc-400'
+                          }`}
+                        >
+                          {count}
                         </span>
                       </button>
                     );
                   })}
                 </div>
               )}
+
+              {/* Folder Media Grid */}
+              <div className="p-5 overflow-y-auto flex-1">
+                {currentFolderItems.length === 0 ? (
+                  <div className="py-16 text-center text-sm text-zinc-400">
+                    {isMultiType
+                      ? `No ${currentTypeMeta.plural} available in this folder yet.`
+                      : 'No media available in this folder yet.'}
+                  </div>
+                ) : (
+                  <div
+                    className={`grid gap-4 ${
+                      currentFolderType === 'COMPO'
+                        ? 'grid-cols-1 md:grid-cols-2'
+                        : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
+                    }`}
+                  >
+                    {currentFolderItems.map((media, idx) => {
+                      const mediaLabel = getEnglishMediaLabel(
+                        media,
+                        idx,
+                        currentFolderType
+                      );
+                      return (
+                        <button
+                          key={`${media.url}-${idx}`}
+                          type="button"
+                          onClick={() =>
+                            openMediaLightbox(
+                              activeFolderTalent,
+                              idx,
+                              currentFolderType,
+                              currentFolderItems
+                            )
+                          }
+                          className={`group relative rounded-xl border overflow-hidden text-left focus:outline-none cursor-pointer ${
+                            currentFolderType === 'COMPO'
+                              ? 'aspect-[4/3] bg-white'
+                              : 'aspect-[3/4]'
+                          } ${isLight ? 'border-zinc-200' : 'border-[#27272A]'}`}
+                        >
+                          <SmartImage
+                            src={media.frontUrl || media.url}
+                            alt={mediaLabel}
+                            fallbackAriaLabel="Image unavailable"
+                            className={`w-full h-full ${
+                              currentFolderType === 'COMPO'
+                                ? 'object-contain'
+                                : 'object-cover'
+                            } transition-transform duration-300 group-hover:scale-[1.02]`}
+                          />
+                          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
+                            <span className="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/75 text-white text-xs font-medium">
+                              <ZoomIn size={13} />
+                              View gallery
+                            </span>
+                          </div>
+                          <span className="photo-overlay-badge absolute bottom-2 left-2 px-2 py-0.5 rounded text-[10px] font-medium">
+                            {mediaLabel}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Fullscreen Lightbox */}
       {lightboxState && activeLightboxItem && (
@@ -1061,7 +1241,10 @@ export default function PacotePublico() {
             </div>
 
             <div className="flex items-center gap-2">
-              {pkg?.type === 'COMPO' && (activeLightboxItem.frontUrl || activeLightboxItem.backUrl) && (
+              {(lightboxState.mediaType === 'COMPO' ||
+                activeLightboxItem.frontUrl ||
+                activeLightboxItem.backUrl) &&
+                (activeLightboxItem.frontUrl || activeLightboxItem.backUrl) && (
                 <div className="flex items-center rounded-lg bg-zinc-900 border border-zinc-800 p-0.5 text-xs">
                   {activeLightboxItem.frontUrl && (
                     <button

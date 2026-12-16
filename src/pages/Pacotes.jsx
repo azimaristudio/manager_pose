@@ -29,6 +29,7 @@ import {
   buildPackageWhatsappUrl,
   formatPackageDateTime,
   getPackageTrashRemainingDays,
+  getPackageTypes,
   movePackageToTrash,
   permanentlyDeletePackage,
   purgeExpiredPackages,
@@ -182,7 +183,9 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
     const q = stripEmojis(searchQuery).trim().toLowerCase();
     const sourceList = viewMode === 'trash' ? trashedPackages : activePackages;
     return sourceList.filter((pkg) => {
-      if (typeFilter !== 'ALL' && pkg.type !== typeFilter) return false;
+      if (typeFilter !== 'ALL' && !getPackageTypes(pkg).includes(typeFilter)) {
+        return false;
+      }
       if (
         viewMode === 'active' &&
         statusFilter !== 'ALL' &&
@@ -739,7 +742,7 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
             {filteredPackages.map((pkg) => {
               const token = pkg.token || pkg.id;
               const pkgTalents = Array.isArray(pkg.talents) ? pkg.talents : [];
-              const typeMeta = PACKAGE_TYPES[pkg.type] || PACKAGE_TYPES.MODELS;
+              const pkgTypes = getPackageTypes(pkg);
               const remainingDays = getPackageTrashRemainingDays(pkg);
               const remainingLabel =
                 remainingDays === null
@@ -759,9 +762,14 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-bold tracking-wider text-[#F4F4F5]">
-                            {typeMeta.label}
-                          </span>
+                          {pkgTypes.map((t) => (
+                            <span
+                              key={t}
+                              className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-bold tracking-wider text-[#F4F4F5]"
+                            >
+                              {PACKAGE_TYPES[t]?.label || t}
+                            </span>
+                          ))}
                           <span className="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-300 border border-dashed border-rose-500/45 text-[10px] font-medium tabular-nums">
                             {remainingLabel}
                           </span>
@@ -898,7 +906,7 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
               const token = pkg.token || pkg.id;
               const publicUrl = buildPackagePublicUrl(token);
               const pkgTalents = Array.isArray(pkg.talents) ? pkg.talents : [];
-              const typeMeta = PACKAGE_TYPES[pkg.type] || PACKAGE_TYPES.MODELS;
+              const pkgTypes = getPackageTypes(pkg);
               const statusMeta =
                 PACKAGE_STATUS_META[pkg.status] ||
                 PACKAGE_STATUS_META.awaiting_client;
@@ -942,9 +950,14 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
 
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-bold tracking-wider text-[#F4F4F5]">
-                              {typeMeta.label}
-                            </span>
+                            {pkgTypes.map((t) => (
+                              <span
+                                key={t}
+                                className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-bold tracking-wider text-[#F4F4F5]"
+                              >
+                                {PACKAGE_TYPES[t]?.label || t}
+                              </span>
+                            ))}
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${statusMeta.badgeClass}`}
                             >
