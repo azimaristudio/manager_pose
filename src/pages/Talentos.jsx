@@ -9,6 +9,8 @@ import {
   Search,
   Plus,
   LayoutGrid,
+  Grid3X3,
+  Square,
   List,
   ChevronDown,
   ChevronLeft,
@@ -62,6 +64,31 @@ import { purgeExpiredTrashMedia } from '../services/mediaTrashService';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const PAGE_SIZE = 12;
+const CARD_DENSITY_STORAGE_KEY = 'pose_talentos_card_density';
+const VALID_CARD_DENSITIES = new Set(['large', 'medium', 'compact']);
+
+const CARD_GRID_CLASS_MAP = {
+  large: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
+  medium:
+    'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3',
+  compact:
+    'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8 gap-2.5',
+};
+
+const CARD_DENSITY_OPTIONS = [
+  { id: 'large', label: 'Grande', title: 'Cartões grandes', icon: Square },
+  { id: 'medium', label: 'Médio', title: 'Cartões médios', icon: LayoutGrid },
+  { id: 'compact', label: 'Compacto', title: 'Cartões compactos', icon: Grid3X3 },
+];
+
+function readStoredCardDensity() {
+  try {
+    const saved = window.localStorage.getItem(CARD_DENSITY_STORAGE_KEY);
+    return VALID_CARD_DENSITIES.has(saved) ? saved : 'large';
+  } catch {
+    return 'large';
+  }
+}
 
 function createDefaultTalentosFilters() {
   return cloneFilters(INITIAL_NORMALIZED_FILTERS, true);
@@ -121,6 +148,7 @@ export default function Talentos({
   const [pendingFilter, setPendingFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('CARDS');
+  const [cardDensity, setCardDensity] = useState(readStoredCardDensity);
   const [activeLetter, setActiveLetter] = useState('ALL');
   const [sortBy, setSortBy] = useState('pending_first');
   const [selectedIds, setSelectedIds] = useState([]);
@@ -240,6 +268,16 @@ export default function Talentos({
       window.removeEventListener('resize', handleClose);
     };
   }, [contextMenu]);
+
+  const handleChangeCardDensity = (nextDensity) => {
+    if (!VALID_CARD_DENSITIES.has(nextDensity)) return;
+    setCardDensity(nextDensity);
+    try {
+      window.localStorage.setItem(CARD_DENSITY_STORAGE_KEY, nextDensity);
+    } catch {
+      // ignore storage errors in private mode
+    }
+  };
 
   const handleOpenTalentContextMenu = (e, talent) => {
     if (!talent) return;
@@ -1470,26 +1508,59 @@ export default function Talentos({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 min-w-0 max-w-full">
-            <label
-              htmlFor="talentos-sort"
-              className="text-xs text-[#A1A1AA] whitespace-nowrap shrink-0"
-            >
-              Ordenar por:
-            </label>
-            <select
-              id="talentos-sort"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="min-w-0 max-w-full bg-[#141417] border border-[#27272A] rounded-lg px-3 py-1.5 text-base sm:text-xs text-[#F4F4F5] focus:border-[#FAFAFA]/45 outline-none cursor-pointer"
-            >
-              <option value="pending_first">Pendências primeiro</option>
-              <option value="updated_desc">Última atualização</option>
-              <option value="name_asc">Nome (A–Z)</option>
-              <option value="name_desc">Nome (Z–A)</option>
-              <option value="status">Status</option>
-              <option value="newest">Mais recentes</option>
-            </select>
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
+            {viewMode === 'CARDS' && (
+              <div
+                role="group"
+                aria-label="Densidade dos cartões"
+                className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#09090B] border border-[#27272A] shrink-0"
+              >
+                {CARD_DENSITY_OPTIONS.map((opt) => {
+                  const Icon = opt.icon;
+                  const isActive = cardDensity === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-filter-preset={isActive ? 'active' : 'inactive'}
+                      onClick={() => handleChangeCardDensity(opt.id)}
+                      title={opt.title}
+                      aria-label={opt.title}
+                      aria-pressed={isActive}
+                      className={`p-1.5 rounded-md border border-transparent transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-[#FAFAFA] text-[#09090B]'
+                          : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C21]'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 min-w-0 max-w-full">
+              <label
+                htmlFor="talentos-sort"
+                className="text-xs text-[#A1A1AA] whitespace-nowrap shrink-0"
+              >
+                Ordenar por:
+              </label>
+              <select
+                id="talentos-sort"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="min-w-0 max-w-full bg-[#141417] border border-[#27272A] rounded-lg px-3 py-1.5 text-base sm:text-xs text-[#F4F4F5] focus:border-[#FAFAFA]/45 outline-none cursor-pointer"
+              >
+                <option value="pending_first">Pendências primeiro</option>
+                <option value="updated_desc">Última atualização</option>
+                <option value="name_asc">Nome (A–Z)</option>
+                <option value="name_desc">Nome (Z–A)</option>
+                <option value="status">Status</option>
+                <option value="newest">Mais recentes</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -1540,9 +1611,14 @@ export default function Talentos({
 
             {isLoading ? (
               viewMode === 'CARDS' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                <div
+                  className={`grid ${
+                    CARD_GRID_CLASS_MAP[cardDensity] ||
+                    CARD_GRID_CLASS_MAP.large
+                  }`}
+                >
                   {Array.from({ length: 8 }).map((_, idx) => (
-                    <TalentCardSkeleton key={idx} />
+                    <TalentCardSkeleton key={idx} density={cardDensity} />
                   ))}
                 </div>
               ) : (
@@ -1598,11 +1674,16 @@ export default function Talentos({
                 </button>
               </div>
             ) : viewMode === 'CARDS' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 animate-content-fade">
+              <div
+                className={`grid ${
+                  CARD_GRID_CLASS_MAP[cardDensity] || CARD_GRID_CLASS_MAP.large
+                } animate-content-fade`}
+              >
                 {paginatedTalents.map((talent) => (
                   <TalentCard
                     key={talent.id}
                     talent={talent}
+                    density={cardDensity}
                     isSelected={selectedIds.includes(talent.id)}
                     pendingUpdatesCount={pendingUpdatesByTalentId[talent.id] || 0}
                     onToggleSelect={toggleSelectTalent}

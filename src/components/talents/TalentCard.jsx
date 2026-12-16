@@ -135,6 +135,7 @@ export function TalentActionMenuItems({
 
 export default function TalentCard({
   talent,
+  density = 'large',
   isSelected = false,
   pendingUpdatesCount = 0,
   onToggleSelect,
@@ -146,19 +147,59 @@ export default function TalentCard({
   onRequestDelete,
   onContextMenu,
 }) {
+  const isMedium = density === 'medium';
+  const isCompact = density === 'compact';
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const menuRef = useRef(null);
+  const buttonRef = useRef(null);
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen) return undefined;
     const handleOutside = (event) => {
       if (menuRef.current && !menuRef.current.contains(event.target)) {
         setMenuOpen(false);
       }
     };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    const handleClose = () => setMenuOpen(false);
+
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleClose, true);
+    window.addEventListener('resize', handleClose);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleClose, true);
+      window.removeEventListener('resize', handleClose);
+    };
   }, [menuOpen]);
+
+  const handleToggleMenu = () => {
+    if (menuOpen) {
+      setMenuOpen(false);
+      return;
+    }
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (rect) {
+      const margin = 12;
+      const menuWidth = 192;
+      const menuHeight = 196;
+      const left = Math.min(
+        Math.max(margin, rect.right - menuWidth),
+        window.innerWidth - menuWidth - margin
+      );
+      const top = Math.min(
+        Math.max(margin, rect.bottom + 6),
+        window.innerHeight - menuHeight - margin
+      );
+      setMenuPos({ top, left });
+    }
+    setMenuOpen(true);
+  };
 
   const photoSrc = talent.photoUrl || talent.coverUrl || null;
   const displayName = formatTitleCase(talent.stageName || talent.fullName);
@@ -188,7 +229,9 @@ export default function TalentCard({
         onContextMenu(e, talent);
       }}
       data-pending-card={isPending && !isSelected ? 'true' : undefined}
-      className={`bg-[#141417] rounded-xl border transition-all duration-200 overflow-hidden flex flex-col cursor-pointer group relative ${
+      className={`bg-[#141417] ${
+        isCompact ? 'rounded-lg' : 'rounded-xl'
+      } border transition-all duration-200 overflow-hidden flex flex-col cursor-pointer group relative ${
         isSelected
           ? 'border-[#FAFAFA] ring-1 ring-[#FAFAFA]/30 shadow-lg'
           : isPending
@@ -208,34 +251,62 @@ export default function TalentCard({
           aria-label={
             isSelected ? `Desmarcar ${displayName}` : `Selecionar ${displayName}`
           }
-          className={`absolute top-2.5 left-2.5 z-10 w-5 h-5 rounded-md border flex items-center justify-center transition-colors cursor-pointer ${
+          className={`absolute z-10 border flex items-center justify-center transition-colors cursor-pointer ${
+            isCompact
+              ? 'top-1.5 left-1.5 w-4 h-4 rounded'
+              : isMedium
+              ? 'top-2 left-2 w-5 h-5 rounded-md'
+              : 'top-2.5 left-2.5 w-5 h-5 rounded-md'
+          } ${
             isSelected
               ? 'bg-[#FAFAFA] border-[#FAFAFA] text-[#09090B]'
               : 'bg-[#09090B]/75 border-white/25 text-transparent hover:border-[#FAFAFA]'
           }`}
         >
-          <Check className="w-3.5 h-3.5 stroke-[2.75]" />
+          <Check
+            className={
+              isCompact
+                ? 'w-3 h-3 stroke-[2.75]'
+                : 'w-3.5 h-3.5 stroke-[2.75]'
+            }
+          />
         </button>
 
         <div
           ref={menuRef}
-          className="absolute top-2.5 right-2.5 z-20"
+          className={`absolute z-20 ${
+            isCompact
+              ? 'top-1.5 right-1.5'
+              : isMedium
+              ? 'top-2 right-2'
+              : 'top-2.5 right-2.5'
+          }`}
           onClick={(e) => e.stopPropagation()}
         >
           <button
+            ref={buttonRef}
             type="button"
             data-card-menu-btn="true"
-            onClick={() => setMenuOpen((prev) => !prev)}
+            onClick={handleToggleMenu}
             aria-label={`Ações para ${displayName}`}
-            className="p-1.5 rounded-lg bg-[#09090B]/75 hover:bg-[#141417] border border-white/15 text-[#F4F4F5] transition-colors cursor-pointer"
+            className={`bg-[#09090B]/75 hover:bg-[#141417] border border-white/15 text-[#F4F4F5] transition-colors cursor-pointer ${
+              isCompact
+                ? 'p-1 rounded-md'
+                : isMedium
+                ? 'p-1 rounded-lg'
+                : 'p-1.5 rounded-lg'
+            }`}
           >
-            <MoreHorizontal className="w-4 h-4" />
+            <MoreHorizontal
+              className={isCompact || isMedium ? 'w-3.5 h-3.5' : 'w-4 h-4'}
+            />
           </button>
 
           {menuOpen && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute right-0 top-9 z-30 w-48 bg-[#141417] border border-[#27272A] rounded-lg shadow-xl py-1.5 text-xs"
+              style={{ top: `${menuPos.top}px`, left: `${menuPos.left}px` }}
+              className="fixed z-50 w-48 bg-[#141417] border border-[#27272A] rounded-lg shadow-xl py-1.5 text-xs"
             >
               <TalentActionMenuItems
                 talent={talent}
@@ -258,13 +329,27 @@ export default function TalentCard({
             fallback={
               <div
                 data-card-placeholder="true"
-                className="w-full h-full bg-gradient-to-b from-[#18181B] via-[#121215] to-[#09090B] flex flex-col items-center justify-center p-4 text-center"
+                className="w-full h-full bg-gradient-to-b from-[#18181B] via-[#121215] to-[#09090B] flex flex-col items-center justify-center p-3 text-center"
               >
                 <div
                   data-card-initials="true"
-                  className="w-16 h-16 rounded-full border border-[#27272A] bg-[#09090B]/90 flex items-center justify-center shadow-inner"
+                  className={`rounded-full border border-[#27272A] bg-[#09090B]/90 flex items-center justify-center shadow-inner ${
+                    isCompact
+                      ? 'w-10 h-10'
+                      : isMedium
+                      ? 'w-12 h-12'
+                      : 'w-16 h-16'
+                  }`}
                 >
-                  <span className="font-serif text-xl font-semibold tracking-wider text-[#F4F4F5]">
+                  <span
+                    className={`font-serif font-semibold tracking-wider text-[#F4F4F5] ${
+                      isCompact
+                        ? 'text-sm'
+                        : isMedium
+                        ? 'text-base'
+                        : 'text-xl'
+                    }`}
+                  >
                     {initials}
                   </span>
                 </div>
@@ -274,34 +359,80 @@ export default function TalentCard({
         ) : (
           <div
             data-card-placeholder="true"
-            className="w-full h-full bg-gradient-to-b from-[#18181B] via-[#121215] to-[#09090B] flex flex-col items-center justify-center p-4 text-center"
+            className="w-full h-full bg-gradient-to-b from-[#18181B] via-[#121215] to-[#09090B] flex flex-col items-center justify-center p-3 text-center"
           >
             <div
               data-card-initials="true"
-              className="w-16 h-16 rounded-full border border-[#27272A] bg-[#09090B]/90 flex items-center justify-center shadow-inner"
+              className={`rounded-full border border-[#27272A] bg-[#09090B]/90 flex items-center justify-center shadow-inner ${
+                isCompact
+                  ? 'w-10 h-10'
+                  : isMedium
+                  ? 'w-12 h-12'
+                  : 'w-16 h-16'
+              }`}
             >
-              <span className="font-serif text-xl font-semibold tracking-wider text-[#F4F4F5]">
+              <span
+                className={`font-serif font-semibold tracking-wider text-[#F4F4F5] ${
+                  isCompact ? 'text-sm' : isMedium ? 'text-base' : 'text-xl'
+                }`}
+              >
                 {initials}
               </span>
             </div>
-            <span className="mt-3 text-[10px] font-medium tracking-[0.24em] text-[#A1A1AA] uppercase">
-              {talent.officeName || 'ÉVORA'}
-            </span>
+            {!isCompact && (
+              <span
+                className={`font-medium tracking-[0.24em] text-[#A1A1AA] uppercase ${
+                  isMedium ? 'mt-2 text-[9px]' : 'mt-3 text-[10px]'
+                }`}
+              >
+                {talent.officeName || 'ÉVORA'}
+              </span>
+            )}
           </div>
         )}
 
         {isPending && (
-          <div className="absolute bottom-2.5 left-2.5 right-2.5 z-10 flex flex-col items-start gap-1.5 pointer-events-none">
+          <div
+            className={`absolute z-10 flex flex-col items-start pointer-events-none ${
+              isCompact
+                ? 'bottom-1.5 left-1.5 right-1.5 gap-1'
+                : isMedium
+                ? 'bottom-2 left-2 right-2 gap-1'
+                : 'bottom-2.5 left-2.5 right-2.5 gap-1.5'
+            }`}
+          >
             {isStandBy && (
-              <span className="pending-photo-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider shadow-lg">
-                <Clock className="w-3 h-3 shrink-0" />
-                <span>AGUARDANDO APROVAÇÃO</span>
+              <span
+                title="AGUARDANDO APROVAÇÃO"
+                className={`pending-photo-badge inline-flex items-center rounded-md font-bold uppercase tracking-wider shadow-lg max-w-full truncate ${
+                  isCompact
+                    ? 'gap-1 px-1.5 py-0.5 text-[8px]'
+                    : isMedium
+                    ? 'gap-1 px-2 py-0.5 text-[9px]'
+                    : 'gap-1.5 px-2.5 py-1 text-[10px]'
+                }`}
+              >
+                <Clock className={isCompact ? 'w-2.5 h-2.5 shrink-0' : 'w-3 h-3 shrink-0'} />
+                <span className="truncate">
+                  {isCompact ? 'STAND BY' : 'AGUARDANDO APROVAÇÃO'}
+                </span>
               </span>
             )}
             {hasPendingPolas && (
-              <span className="pending-photo-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider shadow-lg">
-                <Camera className="w-3 h-3 shrink-0" />
-                <span>POLAS PENDENTES</span>
+              <span
+                title="POLAS PENDENTES"
+                className={`pending-photo-badge inline-flex items-center rounded-md font-bold uppercase tracking-wider shadow-lg max-w-full truncate ${
+                  isCompact
+                    ? 'gap-1 px-1.5 py-0.5 text-[8px]'
+                    : isMedium
+                    ? 'gap-1 px-2 py-0.5 text-[9px]'
+                    : 'gap-1.5 px-2.5 py-1 text-[10px]'
+                }`}
+              >
+                <Camera className={isCompact ? 'w-2.5 h-2.5 shrink-0' : 'w-3 h-3 shrink-0'} />
+                <span className="truncate">
+                  {isCompact ? 'POLAS PEND.' : 'POLAS PENDENTES'}
+                </span>
               </span>
             )}
           </div>
@@ -309,72 +440,134 @@ export default function TalentCard({
       </div>
 
       {/* Base: Metadados do Comp Card */}
-      <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
-        <div className="space-y-2">
-          <div>
-            <h3 className="text-sm font-semibold text-[#F4F4F5] line-clamp-2 leading-snug">
+      <div
+        className={`flex-1 flex flex-col justify-between min-w-0 ${
+          isCompact
+            ? 'p-2 gap-1.5'
+            : isMedium
+            ? 'p-2.5 gap-2'
+            : 'p-3.5 gap-3'
+        }`}
+      >
+        <div className={isCompact ? 'space-y-1 min-w-0' : isMedium ? 'space-y-1.5 min-w-0' : 'space-y-2 min-w-0'}>
+          <div className="min-w-0">
+            <h3
+              title={displayName}
+              className={`font-semibold text-[#F4F4F5] ${
+                isCompact
+                  ? 'text-[11px] truncate leading-tight'
+                  : isMedium
+                  ? 'text-xs line-clamp-1 leading-snug'
+                  : 'text-sm line-clamp-2 leading-snug'
+              }`}
+            >
               {displayName}
             </h3>
-            <p className="text-[10px] font-medium tracking-[0.14em] uppercase text-[#A1A1AA] mt-0.5 truncate">
-              {agencyLabel}
-            </p>
+            {!isCompact && (
+              <p
+                className={`font-medium tracking-[0.14em] uppercase text-[#A1A1AA] mt-0.5 truncate ${
+                  isMedium ? 'text-[9px]' : 'text-[10px]'
+                }`}
+              >
+                {agencyLabel}
+              </p>
+            )}
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-hidden">
+          <div className="flex items-center gap-1.5 overflow-hidden min-w-0">
             <span
-              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-semibold shrink-0 whitespace-nowrap ${statusStyle.wrapper}`}
+              className={`inline-flex items-center rounded-full border font-semibold whitespace-nowrap ${
+                isCompact
+                  ? 'gap-1 px-1.5 py-0.5 text-[9px] leading-none max-w-full truncate'
+                  : isMedium
+                  ? 'gap-1 px-1.5 py-0.5 text-[9px] shrink-0'
+                  : 'gap-1.5 px-2 py-0.5 text-[10px] shrink-0'
+              } ${statusStyle.wrapper}`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot}`} />
-              {talent.status || 'Ativo'}
+              <span
+                className={`rounded-full shrink-0 ${
+                  isCompact ? 'w-1 h-1' : 'w-1.5 h-1.5'
+                } ${statusStyle.dot}`}
+              />
+              <span className="truncate">{talent.status || 'Ativo'}</span>
             </span>
 
-            {categories.slice(0, 2).map((cat) => (
-              <span
-                key={cat}
-                className="px-2 py-0.5 rounded-md bg-[#27272A]/60 border border-[#27272A] text-[10px] text-[#F4F4F5] truncate whitespace-nowrap"
-              >
-                {cat}
-              </span>
-            ))}
+            {!isCompact &&
+              categories.slice(0, isMedium ? 1 : 2).map((cat) => (
+                <span
+                  key={cat}
+                  className={`rounded-md bg-[#27272A]/60 border border-[#27272A] text-[#F4F4F5] truncate whitespace-nowrap ${
+                    isMedium
+                      ? 'px-1.5 py-0.5 text-[9px]'
+                      : 'px-2 py-0.5 text-[10px]'
+                  }`}
+                >
+                  {cat}
+                </span>
+              ))}
           </div>
         </div>
 
         {/* Links Rápidos Inferiores */}
-        <div className="pt-2.5 border-t border-[#27272A] flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenOverview?.(talent, 'Agenda');
-            }}
-            className="text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors inline-flex items-center gap-1 cursor-pointer"
+        {!isCompact && (
+          <div
+            className={`border-t border-[#27272A] flex items-center justify-between min-w-0 ${
+              isMedium ? 'pt-2 gap-1' : 'pt-2.5 flex-wrap gap-2'
+            }`}
           >
-            <Calendar className="w-3 h-3 shrink-0" />
-            <span>Agenda</span>
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenOverview?.(talent, 'Book');
-            }}
-            className="text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors inline-flex items-center gap-1 cursor-pointer"
-          >
-            <BookOpen className="w-3 h-3 shrink-0" />
-            <span>Book</span>
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenOverview?.(talent, 'Video');
-            }}
-            className="text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors inline-flex items-center gap-1 cursor-pointer"
-          >
-            <Video className="w-3 h-3 shrink-0" />
-            <span>Video</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenOverview?.(talent, 'Agenda');
+              }}
+              className={`font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors inline-flex items-center cursor-pointer min-w-0 truncate ${
+                isMedium ? 'text-[10px] gap-0.5' : 'text-[11px] gap-1'
+              }`}
+            >
+              <Calendar
+                className={
+                  isMedium ? 'w-2.5 h-2.5 shrink-0' : 'w-3 h-3 shrink-0'
+                }
+              />
+              <span className="truncate">Agenda</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenOverview?.(talent, 'Book');
+              }}
+              className={`font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors inline-flex items-center cursor-pointer min-w-0 truncate ${
+                isMedium ? 'text-[10px] gap-0.5' : 'text-[11px] gap-1'
+              }`}
+            >
+              <BookOpen
+                className={
+                  isMedium ? 'w-2.5 h-2.5 shrink-0' : 'w-3 h-3 shrink-0'
+                }
+              />
+              <span className="truncate">Book</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenOverview?.(talent, 'Video');
+              }}
+              className={`font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors inline-flex items-center cursor-pointer min-w-0 truncate ${
+                isMedium ? 'text-[10px] gap-0.5' : 'text-[11px] gap-1'
+              }`}
+            >
+              <Video
+                className={
+                  isMedium ? 'w-2.5 h-2.5 shrink-0' : 'w-3 h-3 shrink-0'
+                }
+              />
+              <span className="truncate">Video</span>
+            </button>
+          </div>
+        )}
       </div>
     </article>
   );

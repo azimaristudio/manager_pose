@@ -30,34 +30,53 @@ export function KpiCardSkeleton() {
   );
 }
 
-export function TalentCardSkeleton() {
+export function TalentCardSkeleton({ density = 'large' }) {
+  const isMedium = density === 'medium';
+  const isCompact = density === 'compact';
+
   return (
     <div
       aria-hidden="true"
-      className="bg-[#141417] border border-[#27272A] rounded-xl overflow-hidden flex flex-col"
+      className={`bg-[#141417] border border-[#27272A] ${
+        isCompact ? 'rounded-lg' : 'rounded-xl'
+      } overflow-hidden flex flex-col`}
     >
       <div className="w-full aspect-[3/4] bg-[#09090B] border-b border-[#27272A]">
         <Skeleton className="w-full h-full rounded-none" />
       </div>
 
-      <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
-        <div className="space-y-2">
+      <div
+        className={`flex-1 flex flex-col justify-between ${
+          isCompact
+            ? 'p-2 gap-1.5'
+            : isMedium
+            ? 'p-2.5 gap-2'
+            : 'p-3.5 gap-3'
+        }`}
+      >
+        <div className={isCompact ? 'space-y-1.5' : 'space-y-2'}>
           <div className="space-y-1.5">
-            <Skeleton className="h-4 w-3/4" />
-            <Skeleton className="h-2.5 w-24" />
+            <Skeleton className={isCompact ? 'h-3 w-4/5' : 'h-4 w-3/4'} />
+            {!isCompact && <Skeleton className="h-2.5 w-24" />}
           </div>
 
           <div className="flex items-center gap-1.5 pt-0.5">
             <Skeleton className="h-4 w-16 rounded-full" />
-            <Skeleton className="h-4 w-14 rounded-md" />
+            {!isCompact && <Skeleton className="h-4 w-14 rounded-md" />}
           </div>
         </div>
 
-        <div className="pt-2.5 border-t border-[#27272A] flex items-center justify-between gap-2">
-          <Skeleton className="h-3 w-12" />
-          <Skeleton className="h-3 w-10" />
-          <Skeleton className="h-3 w-11" />
-        </div>
+        {!isCompact && (
+          <div
+            className={`${
+              isMedium ? 'pt-2' : 'pt-2.5'
+            } border-t border-[#27272A] flex items-center justify-between gap-2`}
+          >
+            <Skeleton className="h-3 w-12" />
+            <Skeleton className="h-3 w-10" />
+            <Skeleton className="h-3 w-11" />
+          </div>
+        )}
       </div>
     </div>
   );
