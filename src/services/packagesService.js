@@ -17,6 +17,7 @@ import { auth, db } from '../firebase';
 import { logActivity, resolveActorName } from './auditLogService';
 import { stripEmojis } from '../utils/fichaValidation';
 import { verifyCurrentUserIsAdmin } from '../utils/roleUtils';
+import { resolveCompositeName } from '../utils/compositeNaming';
 import { collectTalentPhotos } from '../components/talents/TalentPhotosManager';
 import { extractCuratedPolas } from '../components/talents/TalentCuratedPolasTab';
 
@@ -301,15 +302,24 @@ function extractCompositesForPackage(talent) {
     if (!url || seen.has(url)) return;
     seen.add(url);
 
+    const resolvedLabel = resolveCompositeName(entry, fallbackLabel);
     const item = {
       url,
-      label:
-        (isObj &&
-          typeof (entry.title || entry.name || entry.label) === 'string' &&
-          (entry.title || entry.name || entry.label).trim()) ||
-        fallbackLabel,
+      label: resolvedLabel,
+      name: resolvedLabel,
+      title: resolvedLabel,
+      compositeName: resolvedLabel,
       type: 'COMPO',
     };
+    if (isObj && typeof entry.id === 'string' && entry.id.trim()) {
+      item.id = entry.id.trim();
+    }
+    if (
+      isObj &&
+      (entry.cardLanguage === 'en' || entry.cardLanguage === 'pt')
+    ) {
+      item.cardLanguage = entry.cardLanguage;
+    }
     if (isObj && typeof entry.frontUrl === 'string' && entry.frontUrl.trim()) {
       item.frontUrl = entry.frontUrl.trim();
     }
@@ -384,7 +394,8 @@ export function extractTalentMediaForPackage(talent, packageType = 'MODELS') {
  */
 export function buildTalentPackageSnapshot(
   talent,
-  packageTypesOrType = ['MODELS']
+  packageTypesOrType = ['MODELS'],
+  options = {}
 ) {
   const info = talent?.overview?.info || {};
   const attrs = talent?.attributes || {};
@@ -393,9 +404,30 @@ export function buildTalentPackageSnapshot(
   const types = normalizePackageTypes(packageTypesOrType, ['MODELS']);
   const mediaByType = {};
   const mediaItems = [];
+  const talentIdKey = String(talent?.id || talent?.talentId || '');
+  const selectedCompoMap =
+    options?.selectedCompositeUrlsByTalent &&
+    typeof options.selectedCompositeUrlsByTalent === 'object'
+      ? options.selectedCompositeUrlsByTalent
+      : null;
+  const hasExplicitCompoSelection = Boolean(
+    selectedCompoMap &&
+      talentIdKey &&
+      Object.prototype.hasOwnProperty.call(selectedCompoMap, talentIdKey)
+  );
+  const allowedCompoUrlSet = hasExplicitCompoSelection
+    ? new Set(
+        Array.isArray(selectedCompoMap[talentIdKey])
+          ? selectedCompoMap[talentIdKey].map((u) => String(u || '').trim())
+          : []
+      )
+    : null;
 
   types.forEach((pkgType) => {
-    const items = extractTalentMediaForPackage(talent, pkgType);
+    let items = extractTalentMediaForPackage(talent, pkgType);
+    if (pkgType === 'COMPO' && allowedCompoUrlSet !== null) {
+      items = items.filter((item) => allowedCompoUrlSet.has(item.url));
+    }
     mediaByType[pkgType] = items;
     mediaItems.push(...items);
   });
@@ -468,6 +500,7 @@ export async function createPackage({
   talents = [],
   agencyUnit = 'ÉVORA MODELS',
   user = null,
+  selectedCompositeUrlsByTalent = null,
 }) {
   const cleanTitle = stripEmojis(title).trim();
   const cleanClient = stripEmojis(clientName).trim();
@@ -496,7 +529,7 @@ export async function createPackage({
   const createdByUid = actor?.uid || '';
 
   const snapshots = talents.map((t) =>
-    buildTalentPackageSnapshot(t, validTypes)
+    buildTalentPackageSnapshot(t, validTypes, { selectedCompositeUrlsByTalent })
   );
   const typesLabel = formatPackageTypesLabel(validTypes);
 
@@ -543,7 +576,11 @@ export async function createPackage({
   };
 }
 
-export async function addTalentsToPackage(token, newTalents = []) {
+export async function addTalentsToPackage(
+  token,
+  newTalents = [],
+  userOrOptions = null
+) {
   const cleanToken = String(token || '').trim();
   if (!cleanToken) throw new Error('Token do pacote inválido.');
   if (!Array.isArray(newTalents) || newTalents.length === 0) {
@@ -569,6 +606,13 @@ export async function addTalentsToPackage(token, newTalents = []) {
   const additions = [];
   let skippedCount = 0;
 
+  const selectedCompositeUrlsByTalent =
+    userOrOptions &&
+    typeof userOrOptions === 'object' &&
+    userOrOptions.selectedCompositeUrlsByTalent
+      ? userOrOptions.selectedCompositeUrlsByTalent
+      : null;
+
   newTalents.forEach((talent) => {
     const tid = String(talent?.id || '');
     if (!tid || existingIds.has(tid)) {
@@ -576,7 +620,11 @@ export async function addTalentsToPackage(token, newTalents = []) {
       return;
     }
     existingIds.add(tid);
-    additions.push(buildTalentPackageSnapshot(talent, pkgTypes));
+    additions.push(
+      buildTalentPackageSnapshot(talent, pkgTypes, {
+        selectedCompositeUrlsByTalent,
+      })
+    );
   });
 
   if (additions.length === 0) {
@@ -648,7 +696,24 @@ export async function refreshPackageMedia(token, latestTalents = []) {
     Array.isArray(existing.talents) ? existing.talents : []
   ).map((item) => {
     const fresh = byId.get(String(item.talentId));
-    return fresh ? buildTalentPackageSnapshot(fresh, pkgTypes) : item;
+    if (!fresh) return item;
+    const prevCompoUrls = (getTalentMediaByType(item, ['COMPO']).COMPO || [])
+      .map((c) => c?.url)
+      .filter(Boolean);
+    const freshCompoUrls = new Set(
+      extractTalentMediaForPackage(fresh, 'COMPO').map((c) => c.url)
+    );
+    const preservedCompoUrls = prevCompoUrls.filter((u) =>
+      freshCompoUrls.has(u)
+    );
+    const selectedCompositeUrlsByTalent =
+      preservedCompoUrls.length > 0 &&
+      preservedCompoUrls.length < freshCompoUrls.size
+        ? { [String(item.talentId)]: preservedCompoUrls }
+        : null;
+    return buildTalentPackageSnapshot(fresh, pkgTypes, {
+      selectedCompositeUrlsByTalent,
+    });
   });
 
   await updateDoc(ref, {
@@ -721,17 +786,43 @@ export async function updatePackage(token, updates = {}, user = null) {
       item?.talentId && Array.isArray(item?.mediaItems) && !item?.overview
     );
 
-    if (typesChanged || updates.refreshMedia || !isSnapshot) {
+    const selectedCompositeUrlsByTalent =
+      updates.selectedCompositeUrlsByTalent &&
+      typeof updates.selectedCompositeUrlsByTalent === 'object'
+        ? updates.selectedCompositeUrlsByTalent
+        : null;
+
+    if (
+      typesChanged ||
+      updates.refreshMedia ||
+      !isSnapshot ||
+      (selectedCompositeUrlsByTalent &&
+        Object.prototype.hasOwnProperty.call(selectedCompositeUrlsByTalent, tid))
+    ) {
       const liveTalent =
         liveById.get(tid) || (!isSnapshot && item?.id ? item : null);
       if (liveTalent && !liveTalent._snapshotFallback) {
-        nextTalents.push(buildTalentPackageSnapshot(liveTalent, nextTypes));
+        nextTalents.push(
+          buildTalentPackageSnapshot(liveTalent, nextTypes, {
+            selectedCompositeUrlsByTalent,
+          })
+        );
         return;
       }
 
       const fallbackSnap = item?._snapshotFallback || item;
       if (fallbackSnap && typeof fallbackSnap === 'object') {
         const preservedByType = getTalentMediaByType(fallbackSnap, nextTypes);
+        if (
+          selectedCompositeUrlsByTalent &&
+          Object.prototype.hasOwnProperty.call(selectedCompositeUrlsByTalent, tid) &&
+          Array.isArray(preservedByType.COMPO)
+        ) {
+          const allowed = new Set(selectedCompositeUrlsByTalent[tid] || []);
+          preservedByType.COMPO = preservedByType.COMPO.filter((c) =>
+            allowed.has(c.url)
+          );
+        }
         const preservedFlat = nextTypes.flatMap(
           (t) => preservedByType[t] || []
         );

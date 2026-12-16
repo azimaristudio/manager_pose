@@ -65,6 +65,12 @@ import {
   exportLayoutPresetJson,
   sanitizeFileName,
 } from '../utils/compositeExporter';
+import { stripEmojis } from '../utils/fichaValidation';
+import {
+  buildDefaultCompositeName,
+  normalizeCompositeName,
+  resolveCompositeName,
+} from '../utils/compositeNaming';
 
 function getTalentDisplayName(talent) {
   const raw =
@@ -344,6 +350,7 @@ export default function CompoMakeEditor({ talents = [] }) {
   );
   const [showAgencyContact, setShowAgencyContact] = useState(true);
   const [showDigitalCaptions, setShowDigitalCaptions] = useState(true);
+  const [compositeName, setCompositeName] = useState('');
 
   const [toast, setToast] = useState(null);
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
@@ -433,6 +440,15 @@ export default function CompoMakeEditor({ talents = [] }) {
     const initialLang =
       saved?.cardLanguage === 'pt' ? 'pt' : DEFAULT_CARD_LANGUAGE;
     setCardLanguage(initialLang);
+
+    const requestedCompositeName = normalizeCompositeName(
+      switchedContext?.compositeName ||
+        location.state?.compositeName ||
+        (saved?.compositeName || saved?.name
+          ? resolveCompositeName(saved, '')
+          : '')
+    );
+    setCompositeName(requestedCompositeName);
 
     const resolvedUnitConfig =
       saved?.unitConfig && typeof saved.unitConfig === 'object'
@@ -792,9 +808,24 @@ export default function CompoMakeEditor({ talents = [] }) {
 
     const nowIso = new Date().toISOString();
     const filledCount = persistedSlots.filter((s) => Boolean(s.imageUrl)).length;
+    const existingCompo = Array.isArray(activeTalent.overview?.compo)
+      ? activeTalent.overview.compo
+      : Array.isArray(activeTalent.composites)
+      ? activeTalent.composites
+      : [];
+    const cleanedName = normalizeCompositeName(compositeName);
+    const finalCompositeName =
+      cleanedName ||
+      buildDefaultCompositeName({
+        cardLanguage,
+        existingComposites: existingCompo,
+      });
 
     const compositeData = {
       version: 2,
+      name: finalCompositeName,
+      title: finalCompositeName,
+      compositeName: finalCompositeName,
       layoutId: activeLayout.id,
       designTemplate: activeLayout.label,
       cardLanguage,
@@ -811,15 +842,14 @@ export default function CompoMakeEditor({ talents = [] }) {
     };
 
     if (activeTalent?.id) {
-      const existingCompo = Array.isArray(activeTalent.overview?.compo)
-        ? activeTalent.overview.compo
-        : Array.isArray(activeTalent.composites)
-        ? activeTalent.composites
-        : [];
       const newCompoEntry = {
         id: `compo-${Date.now()}`,
-        title: `${talentDisplayName} — ${activeLayout.shortLabel}`,
-        subtitle: `${activeLayout.shortLabel} • ${filledCount}/${activeLayout.totalSlots} fotos`,
+        name: finalCompositeName,
+        title: finalCompositeName,
+        compositeName: finalCompositeName,
+        subtitle: `${activeLayout.shortLabel} • ${
+          cardLanguage === 'pt' ? 'PT' : 'EN'
+        } • ${filledCount}/${activeLayout.totalSlots} fotos`,
         url: compositeImageUrl,
         frontUrl,
         backUrl,
@@ -855,7 +885,7 @@ export default function CompoMakeEditor({ talents = [] }) {
           talentName: talentDisplayName,
           talentCode: activeTalent.code || '',
           talentPhoto: activeTalent.photoUrl || activeTalent.coverUrl || null,
-          details: `Salvou novo Composite (${activeLayout.shortLabel} • ${filledCount}/${activeLayout.totalSlots} fotos)`,
+          details: `Salvou Composite "${finalCompositeName}" (${activeLayout.shortLabel} • ${filledCount}/${activeLayout.totalSlots} fotos)`,
         });
       } catch {
         // Audit log failure must never block saving composite
@@ -864,7 +894,14 @@ export default function CompoMakeEditor({ talents = [] }) {
 
     setSavedCompositeUrl(compositeImageUrl);
     setIsCompositeDirty(false);
-    return { compositeImageUrl, frontUrl, backUrl, compositeData, filledCount };
+    return {
+      compositeImageUrl,
+      frontUrl,
+      backUrl,
+      compositeData,
+      filledCount,
+      compositeName: finalCompositeName,
+    };
   };
 
   const handleSaveComposite = async () => {
@@ -881,12 +918,13 @@ export default function CompoMakeEditor({ talents = [] }) {
     setIsSaving(true);
 
     try {
-      const { filledCount } = await persistAndUploadComposite();
+      const { filledCount, compositeName: savedName } =
+        await persistAndUploadComposite();
 
       if (activeTalent?.id) {
         showToast(
           'Composite salvo no perfil!',
-          `Card de ${talentDisplayName} exportado e salvo (${filledCount}/${activeLayout.totalSlots} fotos).`
+          `"${savedName}" de ${talentDisplayName} salvo (${filledCount}/${activeLayout.totalSlots} fotos).`
         );
       } else {
         showToast(
@@ -954,10 +992,12 @@ export default function CompoMakeEditor({ talents = [] }) {
   };
 
   const handleExportPresetJson = () => {
+    const cleanedName = normalizeCompositeName(compositeName);
     const filename = exportLayoutPresetJson(
       {
         version: 2,
         talentName: talentDisplayName,
+        ...(cleanedName ? { compositeName: cleanedName } : {}),
         layoutId: activeLayout.id,
         designTemplate: activeLayout.label,
         cardLanguage,
@@ -996,6 +1036,11 @@ export default function CompoMakeEditor({ talents = [] }) {
       }
       if (parsed.cardLanguage === 'pt' || parsed.cardLanguage === 'en') {
         setCardLanguage(parsed.cardLanguage);
+      }
+      if (typeof parsed.compositeName === 'string' || typeof parsed.name === 'string') {
+        setCompositeName(
+          normalizeCompositeName(parsed.compositeName || parsed.name || '')
+        );
       }
       if (parsed.unitConfig && typeof parsed.unitConfig === 'object') {
         setUnitConfig({ ...DEFAULT_UNIT_CONFIG, ...parsed.unitConfig });
@@ -1191,6 +1236,18 @@ export default function CompoMakeEditor({ talents = [] }) {
     () => buildBackMeasurementColumns(selectedAttrs),
     [selectedAttrs]
   );
+
+  const defaultCompositeNamePreview = useMemo(() => {
+    const existingCompo = Array.isArray(activeTalent?.overview?.compo)
+      ? activeTalent.overview.compo
+      : Array.isArray(activeTalent?.composites)
+      ? activeTalent.composites
+      : [];
+    return buildDefaultCompositeName({
+      cardLanguage,
+      existingComposites: existingCompo,
+    });
+  }, [activeTalent, cardLanguage]);
 
   // Helper para renderizar o bloco de Verso no Preview Modal (100% fiel ao layout selecionado)
   const renderPreviewBackSlots = () => {
@@ -1863,6 +1920,36 @@ export default function CompoMakeEditor({ talents = [] }) {
               <span className="px-2.5 py-1 rounded-full bg-[#09090B] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5] tabular-nums">
                 {filledCount}/{activeLayout.totalSlots} fotos
               </span>
+            </div>
+
+            {/* Nome do Composite (Identificação interna no perfil e pacotes) */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="editor-composite-name-input"
+                  className="text-[11px] font-medium text-[#A1A1AA]"
+                >
+                  Nome do composite
+                </label>
+                <span className="text-[10px] text-zinc-500 truncate">
+                  Se vazio: {defaultCompositeNamePreview}
+                </span>
+              </div>
+              <input
+                id="editor-composite-name-input"
+                type="text"
+                maxLength={80}
+                value={compositeName}
+                onChange={(e) => {
+                  setCompositeName(stripEmojis(e.target.value));
+                  setIsCompositeDirty(true);
+                }}
+                onBlur={() =>
+                  setCompositeName((prev) => normalizeCompositeName(prev))
+                }
+                placeholder="Ex.: Versão Inglês, Campanha Verão, Cliente X..."
+                className="w-full min-w-0 px-2.5 py-1.5 text-base sm:text-xs font-medium text-[#F4F4F5] placeholder:text-zinc-500 bg-[#09090B] border border-[#27272A] focus:border-zinc-500 rounded-lg outline-none transition-colors"
+              />
             </div>
 
             {/* Seletor de Layout ao vivo dentro do editor */}

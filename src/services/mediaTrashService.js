@@ -581,13 +581,17 @@ export async function restoreMediaFromTrash(
 
         restoredForThisTalent.push(trashItem);
       } else if (trashItem.originalSection === 'composites') {
+        const restoredName =
+          orig.compositeName || orig.name || orig.title || 'Composite';
         const compoObj = {
           id:
             orig.id ||
             `compo-restored-${Date.now()}-${Math.random()
               .toString(36)
               .slice(2, 6)}`,
-          title: orig.title || orig.name || 'Composite',
+          name: restoredName,
+          title: restoredName,
+          compositeName: restoredName,
           subtitle: orig.subtitle || 'Composite',
           url: cleanUrl,
           status: orig.status || 'Salvo',
@@ -599,6 +603,7 @@ export async function restoreMediaFromTrash(
             : {}),
           ...(orig.layoutId ? { layoutId: orig.layoutId } : {}),
           ...(orig.layoutLabel ? { layoutLabel: orig.layoutLabel } : {}),
+          ...(orig.cardLanguage ? { cardLanguage: orig.cardLanguage } : {}),
           ...(orig.unitConfig ? { unitConfig: orig.unitConfig } : {}),
           ...(orig.createdAt ? { createdAt: orig.createdAt } : {}),
         };

@@ -58,6 +58,7 @@ import {
   exportSavedCompositePdf,
   exportSavedCompositePng,
 } from '../../utils/compositeExporter';
+import { resolveCompositeName } from '../../utils/compositeNaming';
 import { Skeleton } from '../ui/Skeleton';
 
 export const OVERVIEW_SECTIONS = [
@@ -257,6 +258,7 @@ export default function TalentOverviewModal({
   const [locallyDeletedCompoUrls, setLocallyDeletedCompoUrls] = useState(
     () => new Set()
   );
+  const [locallyRenamedCompos, setLocallyRenamedCompos] = useState({});
   const [talentLogs, setTalentLogs] = useState([]);
   const [talentLogsLoading, setTalentLogsLoading] = useState(false);
 
@@ -271,12 +273,14 @@ export default function TalentOverviewModal({
     setLocallyAddedCuratedPolas([]);
     setLocallyDeletedCuratedPolaUrls(new Set());
     setLocallyDeletedCompoUrls(new Set());
+    setLocallyRenamedCompos({});
   }, [talent?.id, initialTab]);
 
   useEffect(() => {
     setLocallyDeletedPolaUrls(new Set());
     setLocallyDeletedCuratedPolaUrls(new Set());
     setLocallyDeletedCompoUrls(new Set());
+    setLocallyRenamedCompos({});
   }, [talent?.updatedAtIso]);
 
   useEffect(() => {
@@ -397,15 +401,15 @@ export default function TalentOverviewModal({
       if (!url || seen.has(url)) return;
       seen.add(url);
       const isObj = entry && typeof entry === 'object';
+      const baseName = resolveCompositeName(entry, fallbackTitle);
+      const resolvedName = locallyRenamedCompos[url] || baseName;
       list.push({
         id:
           (isObj && typeof entry.id === 'string' && entry.id) ||
           `compo-${list.length}-${url.slice(-10)}`,
-        title:
-          (isObj &&
-            typeof (entry.title || entry.name) === 'string' &&
-            (entry.title || entry.name)) ||
-          fallbackTitle,
+        name: resolvedName,
+        title: resolvedName,
+        compositeName: resolvedName,
         subtitle:
           (isObj && typeof entry.subtitle === 'string' && entry.subtitle) ||
           'Composite',
@@ -421,6 +425,7 @@ export default function TalentOverviewModal({
           null,
         layoutId: (isObj && entry.layoutId) || null,
         layoutLabel: (isObj && entry.layoutLabel) || null,
+        cardLanguage: (isObj && entry.cardLanguage) || null,
         unitConfig: (isObj && entry.unitConfig) || null,
         createdAt: (isObj && (entry.createdAt || entry.updatedAtIso)) || null,
       });
@@ -455,7 +460,7 @@ export default function TalentOverviewModal({
     }
 
     return list.filter((item) => !locallyDeletedCompoUrls.has(item.url));
-  }, [talent, locallyDeletedCompoUrls]);
+  }, [talent, locallyDeletedCompoUrls, locallyRenamedCompos]);
 
   if (!talent) return null;
 
@@ -1017,6 +1022,21 @@ export default function TalentOverviewModal({
                 setLocallyDeletedCompoUrls((prev) => {
                   const next = new Set(prev);
                   urls.forEach((u) => next.delete(u));
+                  return next;
+                });
+              }}
+              onCompoRenamed={(url, nextName) => {
+                if (!url) return;
+                setLocallyRenamedCompos((prev) => ({
+                  ...prev,
+                  [url]: nextName,
+                }));
+              }}
+              onCompoRenameRevert={(url) => {
+                if (!url) return;
+                setLocallyRenamedCompos((prev) => {
+                  const next = { ...prev };
+                  delete next[url];
                   return next;
                 });
               }}

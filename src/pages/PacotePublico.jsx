@@ -100,7 +100,9 @@ function getEnglishTalentCountLabel(count) {
 }
 
 function getEnglishMediaLabel(media, index, packageType) {
-  const rawLabel = String(media?.label || '').trim();
+  const rawLabel = String(
+    media?.compositeName || media?.name || media?.title || media?.label || ''
+  ).trim();
   if (!rawLabel) {
     if (packageType === 'COMPO') return `Composite #${index + 1}`;
     if (packageType === 'POLA') return `Studio Digital #${index + 1}`;

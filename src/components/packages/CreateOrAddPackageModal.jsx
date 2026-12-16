@@ -34,6 +34,7 @@ import {
   updatePackage,
 } from '../../services/packagesService';
 import { stripEmojis } from '../../utils/fichaValidation';
+import { resolveCompositeName } from '../../utils/compositeNaming';
 import SmartImage from '../ui/SmartImage';
 
 function getTalentName(t) {
@@ -90,6 +91,7 @@ export default function CreateOrAddPackageModal({
   const [title, setTitle] = useState('');
   const [clientName, setClientName] = useState('');
   const [selectedTypes, setSelectedTypes] = useState(['COMPO']);
+  const [selectedCompoUrlsByTalent, setSelectedCompoUrlsByTalent] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRefreshingMedia, setIsRefreshingMedia] = useState(false);
   const [mediaSynced, setMediaSynced] = useState(false);
@@ -159,6 +161,25 @@ export default function CreateOrAddPackageModal({
       setTitle(editingPackage.title || '');
       setClientName(editingPackage.clientName || '');
       setSelectedTypes(getPackageTypes(editingPackage));
+      const initialCompoMap = {};
+      (Array.isArray(editingPackage.talents) ? editingPackage.talents : []).forEach(
+        (snap) => {
+          const tid = String(snap?.talentId || '').trim();
+          if (!tid) return;
+          const snapCompos = getTalentMediaByType(snap, ['COMPO']).COMPO || [];
+          const live = liveById.get(tid);
+          const liveCompos = live
+            ? extractTalentMediaForPackage(live, 'COMPO')
+            : [];
+          if (
+            snapCompos.length > 0 &&
+            (liveCompos.length === 0 || snapCompos.length < liveCompos.length)
+          ) {
+            initialCompoMap[tid] = snapCompos.map((c) => c.url).filter(Boolean);
+          }
+        }
+      );
+      setSelectedCompoUrlsByTalent(initialCompoMap);
       setErrorMsg('');
       setCreatedResult(null);
       setCopiedLink(false);
@@ -183,6 +204,7 @@ export default function CreateOrAddPackageModal({
     setTitle('');
     setClientName('');
     setSelectedTypes(['COMPO']);
+    setSelectedCompoUrlsByTalent({});
     setErrorMsg('');
     setCreatedResult(null);
     setCopiedLink(false);
@@ -215,11 +237,38 @@ export default function CreateOrAddPackageModal({
   const perTalentMediaInfo = useMemo(() => {
     const activeTypes = normalizePackageTypes(selectedTypes, []);
     return selectedTalents.map((t) => {
+      const tid = String(t?.id || '');
       const fallbackMap = t._snapshotFallback
         ? getTalentMediaByType(t._snapshotFallback, activeTypes)
         : null;
+      const compoItems = fallbackMap
+        ? fallbackMap.COMPO || []
+        : extractTalentMediaForPackage(t, 'COMPO');
+      const hasExplicitCompo = Boolean(
+        tid &&
+          Object.prototype.hasOwnProperty.call(selectedCompoUrlsByTalent, tid)
+      );
+      const selectedCompoUrlSet = hasExplicitCompo
+        ? new Set(selectedCompoUrlsByTalent[tid] || [])
+        : new Set(compoItems.map((c) => c.url));
+
       const byTypeCounts = activeTypes.map((typeId) => {
         const typeMeta = PACKAGE_TYPES[typeId] || PACKAGE_TYPES.MODELS;
+        if (typeId === 'COMPO') {
+          const selectedCount = compoItems.filter((c) =>
+            selectedCompoUrlSet.has(c.url)
+          ).length;
+          return {
+            typeId,
+            label: typeMeta.label,
+            count: selectedCount,
+            totalCount: compoItems.length,
+            noun:
+              selectedCount === 1
+                ? typeMeta.mediaNounSingular
+                : typeMeta.mediaNounPlural,
+          };
+        }
         const items = fallbackMap
           ? fallbackMap[typeId] || []
           : extractTalentMediaForPackage(t, typeId);
@@ -228,6 +277,7 @@ export default function CreateOrAddPackageModal({
           typeId,
           label: typeMeta.label,
           count,
+          totalCount: count,
           noun:
             count === 1
               ? typeMeta.mediaNounSingular
@@ -237,11 +287,13 @@ export default function CreateOrAddPackageModal({
       const totalCount = byTypeCounts.reduce((acc, c) => acc + c.count, 0);
       return {
         talent: t,
+        compoItems,
+        selectedCompoUrlSet,
         byTypeCounts,
         totalCount,
       };
     });
-  }, [selectedTalents, selectedTypes]);
+  }, [selectedTalents, selectedTypes, selectedCompoUrlsByTalent]);
 
   const emptyMediaCount = useMemo(
     () => perTalentMediaInfo.filter((entry) => entry.totalCount === 0).length,
@@ -268,9 +320,32 @@ export default function CreateOrAddPackageModal({
   };
 
   const handleRemoveTalentFromSelection = (talentId) => {
-    setSelectedTalents((prev) =>
-      prev.filter((t) => String(t.id) !== String(talentId))
-    );
+    const tid = String(talentId);
+    setSelectedTalents((prev) => prev.filter((t) => String(t.id) !== tid));
+    setSelectedCompoUrlsByTalent((prev) => {
+      if (!Object.prototype.hasOwnProperty.call(prev, tid)) return prev;
+      const next = { ...prev };
+      delete next[tid];
+      return next;
+    });
+  };
+
+  const handleToggleTalentCompo = (talentId, compoUrl, allCompoUrls) => {
+    const tid = String(talentId || '');
+    if (!tid || !compoUrl) return;
+    setSelectedCompoUrlsByTalent((prev) => {
+      const currentList = Object.prototype.hasOwnProperty.call(prev, tid)
+        ? prev[tid]
+        : allCompoUrls;
+      const exists = currentList.includes(compoUrl);
+      const nextList = exists
+        ? currentList.filter((u) => u !== compoUrl)
+        : [...currentList, compoUrl];
+      return {
+        ...prev,
+        [tid]: nextList,
+      };
+    });
   };
 
   const handleRefreshMedia = async () => {
@@ -341,6 +416,7 @@ export default function CreateOrAddPackageModal({
             talents: selectedTalents,
             liveTalents: activeTalentPool,
             refreshMedia: shouldRefreshMedia,
+            selectedCompositeUrlsByTalent: selectedCompoUrlsByTalent,
           },
           user
         );
@@ -355,6 +431,7 @@ export default function CreateOrAddPackageModal({
           talents: selectedTalents,
           agencyUnit,
           user,
+          selectedCompositeUrlsByTalent: selectedCompoUrlsByTalent,
         });
         setCreatedResult(res);
         onPackageCreated?.(res);
@@ -845,63 +922,176 @@ export default function CreateOrAddPackageModal({
                 </div>
 
                 {perTalentMediaInfo.length > 0 && (
-                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
-                    {perTalentMediaInfo.map(({ talent, byTypeCounts }) => {
-                      const avatar = talent.photoUrl || talent.coverUrl;
-                      return (
-                        <div
-                          key={talent.id}
-                          className="bg-[#09090B] border border-[#27272A] rounded-xl px-3 py-2 flex items-center justify-between gap-2.5"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-7 h-7 rounded-full bg-[#141417] border border-[#27272A] overflow-hidden flex items-center justify-center shrink-0">
-                              {avatar ? (
-                                <SmartImage
-                                  src={avatar}
-                                  alt={getTalentName(talent)}
-                                  className="w-full h-full object-cover object-top"
-                                />
-                              ) : (
-                                <span className="text-[10px] font-semibold text-[#F4F4F5]">
-                                  {getTalentInitials(talent)}
+                  <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
+                    {perTalentMediaInfo.map(
+                      ({
+                        talent,
+                        compoItems,
+                        selectedCompoUrlSet,
+                        byTypeCounts,
+                      }) => {
+                        const avatar = talent.photoUrl || talent.coverUrl;
+                        const showCompoSelector =
+                          selectedTypes.includes('COMPO') &&
+                          compoItems.length > 0;
+                        const allCompoUrls = compoItems.map((c) => c.url);
+
+                        return (
+                          <div
+                            key={talent.id}
+                            className="bg-[#09090B] border border-[#27272A] rounded-xl px-3 py-2 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2.5">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="w-7 h-7 rounded-full bg-[#141417] border border-[#27272A] overflow-hidden flex items-center justify-center shrink-0">
+                                  {avatar ? (
+                                    <SmartImage
+                                      src={avatar}
+                                      alt={getTalentName(talent)}
+                                      className="w-full h-full object-cover object-top"
+                                    />
+                                  ) : (
+                                    <span className="text-[10px] font-semibold text-[#F4F4F5]">
+                                      {getTalentInitials(talent)}
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-xs font-medium text-[#F4F4F5] truncate">
+                                  {getTalentName(talent)}
                                 </span>
-                              )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                                {byTypeCounts.map((entry) => {
+                                  const isPartialCompo =
+                                    entry.typeId === 'COMPO' &&
+                                    entry.totalCount > 1 &&
+                                    entry.count < entry.totalCount;
+                                  return (
+                                    <span
+                                      key={entry.typeId}
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-medium tabular-nums ${
+                                        entry.count === 0
+                                          ? 'bg-amber-500/10 text-amber-400 border border-amber-500/35'
+                                          : 'bg-[#141417] text-[#A1A1AA] border border-[#27272A]'
+                                      }`}
+                                    >
+                                      {byTypeCounts.length > 1
+                                        ? `${entry.label}: ${
+                                            isPartialCompo
+                                              ? `${entry.count}/${entry.totalCount}`
+                                              : entry.count
+                                          }`
+                                        : isPartialCompo
+                                        ? `${entry.count}/${entry.totalCount} ${entry.noun}`
+                                        : `${entry.count} ${entry.noun}`}
+                                    </span>
+                                  );
+                                })}
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleRemoveTalentFromSelection(talent.id)
+                                  }
+                                  aria-label={`Remover ${getTalentName(talent)}`}
+                                  className="p-1 rounded-md text-[#A1A1AA] hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
-                            <span className="text-xs font-medium text-[#F4F4F5] truncate">
-                              {getTalentName(talent)}
-                            </span>
-                          </div>
 
-                          <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
-                            {byTypeCounts.map((entry) => (
-                              <span
-                                key={entry.typeId}
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-medium tabular-nums ${
-                                  entry.count === 0
-                                    ? 'bg-amber-500/10 text-amber-400 border border-amber-500/35'
-                                    : 'bg-[#141417] text-[#A1A1AA] border border-[#27272A]'
-                                }`}
-                              >
-                                {byTypeCounts.length > 1
-                                  ? `${entry.label}: ${entry.count}`
-                                  : `${entry.count} ${entry.noun}`}
-                              </span>
-                            ))}
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleRemoveTalentFromSelection(talent.id)
-                              }
-                              aria-label={`Remover ${getTalentName(talent)}`}
-                              className="p-1 rounded-md text-[#A1A1AA] hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
+                            {showCompoSelector && (
+                              <div className="pt-1.5 border-t border-[#27272A]/80 space-y-1.5">
+                                <div className="flex items-center justify-between gap-2 text-[10px] text-[#A1A1AA]">
+                                  <span>
+                                    {compoItems.length > 1
+                                      ? 'Escolha quais composites enviar:'
+                                      : 'Composite incluído:'}
+                                  </span>
+                                  {compoItems.length > 1 && (
+                                    <span className="tabular-nums text-zinc-500">
+                                      {
+                                        compoItems.filter((c) =>
+                                          selectedCompoUrlSet.has(c.url)
+                                        ).length
+                                      }
+                                      /{compoItems.length} selecionados
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {compoItems.map((compo, cIdx) => {
+                                    const isChecked = selectedCompoUrlSet.has(
+                                      compo.url
+                                    );
+                                    const compoLabel = resolveCompositeName(
+                                      compo,
+                                      `Composite #${cIdx + 1}`
+                                    );
+                                    const canToggle = compoItems.length > 1;
+                                    return (
+                                      <button
+                                        key={compo.url || cIdx}
+                                        type="button"
+                                        disabled={!canToggle}
+                                        onClick={() => {
+                                          if (canToggle) {
+                                            handleToggleTalentCompo(
+                                              talent.id,
+                                              compo.url,
+                                              allCompoUrls
+                                            );
+                                          }
+                                        }}
+                                        className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-lg border text-[11px] transition-colors max-w-full ${
+                                          canToggle
+                                            ? 'cursor-pointer'
+                                            : 'cursor-default'
+                                        } ${
+                                          isChecked
+                                            ? 'bg-[#141417] border-zinc-400 text-[#F4F4F5]'
+                                            : 'bg-[#09090B] border-[#27272A] text-[#71717A] hover:border-zinc-600'
+                                        }`}
+                                      >
+                                        <img
+                                          src={compo.frontUrl || compo.url}
+                                          alt={compoLabel}
+                                          className="w-5 h-6 rounded object-cover object-top bg-white shrink-0 border border-[#27272A]"
+                                        />
+                                        <span className="truncate max-w-[165px] font-medium">
+                                          {compoLabel}
+                                        </span>
+                                        {(compo.cardLanguage === 'en' ||
+                                          compo.cardLanguage === 'pt') && (
+                                          <span className="px-1 py-0.5 rounded bg-[#09090B] border border-[#27272A] text-[8.5px] font-semibold uppercase text-[#A1A1AA] shrink-0">
+                                            {compo.cardLanguage === 'pt'
+                                              ? 'PT'
+                                              : 'EN'}
+                                          </span>
+                                        )}
+                                        {canToggle && (
+                                          <span
+                                            className={`w-3.5 h-3.5 rounded flex items-center justify-center shrink-0 border ${
+                                              isChecked
+                                                ? 'bg-[#FAFAFA] border-[#FAFAFA] text-[#09090B]'
+                                                : 'border-zinc-600 text-transparent'
+                                            }`}
+                                          >
+                                            <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                          </span>
+                                        )}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      }
+                    )}
                   </div>
                 )}
 

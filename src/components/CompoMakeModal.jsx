@@ -15,6 +15,7 @@ import {
   resolveCompositeLayout,
 } from '../constants/compositeLayouts';
 import { stripEmojis } from '../utils/fichaValidation';
+import { normalizeCompositeName } from '../utils/compositeNaming';
 
 export const COMPOMAKE_DESIGNS = COMPOSITE_LAYOUTS.map((l) => l.label);
 
@@ -179,6 +180,7 @@ export default function CompoMakeModal({
   const [selectedLayoutId, setSelectedLayoutId] = useState(
     () => resolveCompositeLayout(initialDesign).id
   );
+  const [compositeName, setCompositeName] = useState('');
   const [showEmailInCard, setShowEmailInCard] = useState(true);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isLayoutMenuOpen, setIsLayoutMenuOpen] = useState(false);
@@ -215,6 +217,7 @@ export default function CompoMakeModal({
         : String(initialTalentName || '').trim()
     );
     setSelectedLayoutId(resolveCompositeLayout(initialDesign).id);
+    setCompositeName('');
     setShowEmailInCard(true);
     setShowSuggestions(false);
     setIsLayoutMenuOpen(false);
@@ -280,6 +283,7 @@ export default function CompoMakeModal({
       talent: selectedTalent,
       layoutId: selectedLayout.id,
       designTemplate: selectedLayout.label,
+      compositeName: normalizeCompositeName(compositeName),
       showEmailInCard,
       timestamp: new Date().toISOString(),
     };
@@ -578,6 +582,31 @@ export default function CompoMakeModal({
                     })}
                   </div>
                 )}
+              </div>
+
+              {/* Campo 3: Nome do composite (opcional) */}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="modal-composite-name-input"
+                    className="block text-xs font-medium text-[#A1A1AA]"
+                  >
+                    Nome do composite
+                  </label>
+                  <span className="text-[10px] text-zinc-500">Opcional</span>
+                </div>
+                <input
+                  id="modal-composite-name-input"
+                  type="text"
+                  maxLength={80}
+                  value={compositeName}
+                  onChange={(e) => setCompositeName(stripEmojis(e.target.value))}
+                  onBlur={() =>
+                    setCompositeName((prev) => normalizeCompositeName(prev))
+                  }
+                  placeholder="Ex.: Versão Inglês, Campanha Verão, Cliente X..."
+                  className="w-full px-3 py-2 text-base sm:text-xs text-[#F4F4F5] placeholder:text-zinc-500 bg-[#09090B] border border-[#27272A] focus:border-zinc-500 rounded-xl outline-none transition-colors"
+                />
               </div>
 
               {/* Opção discreta de rodapé */}

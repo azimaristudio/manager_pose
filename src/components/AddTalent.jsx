@@ -376,7 +376,8 @@ function hydrateMediaFromTalent(talent) {
       pushItem(item, 'Composite', {
         id: (typeof item === 'object' && item?.id) || `existing-compo-${idx}`,
         name:
-          (typeof item === 'object' && (item?.title || item?.name)) ||
+          (typeof item === 'object' &&
+            (item?.compositeName || item?.name || item?.title)) ||
           `Composite ${idx + 1}`,
       });
     });
@@ -387,7 +388,8 @@ function hydrateMediaFromTalent(talent) {
       pushItem(item, 'Composite', {
         id: (typeof item === 'object' && item?.id) || `existing-ocompo-${idx}`,
         name:
-          (typeof item === 'object' && (item?.title || item?.name)) ||
+          (typeof item === 'object' &&
+            (item?.compositeName || item?.name || item?.title)) ||
           `Composite ${idx + 1}`,
       });
     });
