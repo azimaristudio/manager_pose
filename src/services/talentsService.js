@@ -24,7 +24,6 @@ import {
   normalizeMeasurementsBodyDetails,
 } from '../utils/bodyDetailsUtils';
 import {
-  CATEGORY_OPTIONS,
   EYES_OPTIONS,
   GENDER_OPTIONS,
   HAIR_COLOR_OPTIONS,
@@ -35,7 +34,10 @@ import {
   SKIN_TONE_OPTIONS,
   STATUS_OPTIONS,
   TAG_OPTIONS,
+  categoryIdsToLabels,
   extractContactRelation,
+  extractTalentCategoryIds,
+  normalizeCategoryIds,
   normalizeEthnicity,
 } from '../data/talentFormOptions';
 
@@ -118,10 +120,12 @@ export function normalizeTalentDoc(docSnap) {
   const updatedAt =
     timestampToIso(data.updatedAt, data.updatedAtIso) || createdAt;
   const photoUrl = data.photoUrl || data.coverUrl || null;
+  const normalizedCategoryIds = extractTalentCategoryIds(data, {
+    fallback: ['1'],
+  });
+  const normalizedCategoryLabels = categoryIdsToLabels(normalizedCategoryIds);
   const categories =
-    Array.isArray(data.categories) && data.categories.length > 0
-      ? data.categories
-      : [data.category || 'Modelo'];
+    normalizedCategoryLabels.length > 0 ? normalizedCategoryLabels : ['Modelo'];
 
   return {
     ...data,
@@ -147,8 +151,10 @@ export function normalizeTalentDoc(docSnap) {
     deletionConfirmed: Boolean(data.deletionConfirmed),
     deletionConfirmedBy: data.deletionConfirmedBy || null,
     deletionConfirmedAt: data.deletionConfirmedAt || null,
-    category: data.category || categories[0] || 'Modelo',
+    category: categories[0] || 'Modelo',
     categories,
+    categoria: categories[0] || 'Modelo',
+    categorias: categories,
     photoUrl,
     coverUrl: photoUrl,
     galleryUrls: Array.isArray(data.galleryUrls) ? data.galleryUrls : [],
@@ -337,9 +343,9 @@ function buildTalentDocumentFields({
   const officeSubtitle = officeRest.join(' ') || 'MODELS';
 
   const statusLabel = lookupLabel(STATUS_OPTIONS, personal.status, 'Ativo');
-  const categoryLabels = (personal.categories || [])
-    .map((val) => lookupLabel(CATEGORY_OPTIONS, val))
-    .filter(Boolean);
+  const rawCategoryIds = normalizeCategoryIds(personal.categories);
+  const finalCategoryIds = rawCategoryIds.length > 0 ? rawCategoryIds : ['1'];
+  const categoryLabels = categoryIdsToLabels(finalCategoryIds);
   const finalCategories =
     categoryLabels.length > 0 ? categoryLabels : ['Modelo'];
 
@@ -498,6 +504,7 @@ function buildTalentDocumentFields({
 
   const normalizedPersonal = {
     ...personal,
+    categories: finalCategoryIds,
     ethnicity: normalizedEthnicity,
     relatedContacts: normalizedRelatedContacts,
   };
@@ -550,6 +557,8 @@ function buildTalentDocumentFields({
     officeSubtitle,
     category: finalCategories[0],
     categories: finalCategories,
+    categoria: finalCategories[0],
+    categorias: finalCategories,
     status: statusLabel,
     photoUrl,
     coverUrl: photoUrl,

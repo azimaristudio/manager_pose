@@ -969,3 +969,21 @@ html[data-theme='light'] #root [data-combobox-option] svg {
 .reactEasyCrop_Image {
   max-width: unset !important;
 }
+
+/* Categorias selector pills: High-contrast Dark & Light Mode parity */
+html[data-theme='light'] #root button[data-category-pill='active'] {
+  background-color: #09090b !important;
+  color: #fafafa !important;
+  border-color: #09090b !important;
+}
+
+html[data-theme='light'] #root button[data-category-pill='inactive'] {
+  background-color: #ffffff !important;
+  color: #52525b !important;
+  border-color: #d4d4d8 !important;
+}
+
+html[data-theme='light'] #root button[data-category-pill='inactive']:hover {
+  border-color: #71717a !important;
+  color: #09090b !important;
+}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   Check,
@@ -161,6 +161,14 @@ export default function PacotePublico() {
   const [activeFolderTalent, setActiveFolderTalent] = useState(null);
   const [activeFolderType, setActiveFolderType] = useState('MODELS');
   const [lightboxState, setLightboxState] = useState(null); // { items, index, talentName, mediaType, side: 'spread' | 'front' | 'back' }
+  const [swipeOffsetX, setSwipeOffsetX] = useState(0);
+  const swipeRef = useRef({
+    active: false,
+    startX: 0,
+    startY: 0,
+    deltaX: 0,
+    deltaY: 0,
+  });
 
   const showToast = (message, type = 'info') => {
     setToast({ message, type });
@@ -306,6 +314,14 @@ export default function PacotePublico() {
     }
   };
 
+  const resolveDefaultCompositeSide = (item) => {
+    if (!item) return 'spread';
+    if (item.url || (item.frontUrl && item.backUrl)) return 'spread';
+    if (item.frontUrl) return 'front';
+    if (item.backUrl) return 'back';
+    return 'spread';
+  };
+
   const openMediaLightbox = (
     talent,
     startIndex = 0,
@@ -319,14 +335,88 @@ export default function PacotePublico() {
       : [];
     if (items.length === 0) return;
     const first = items[startIndex] || items[0];
-    const defaultSide = first?.frontUrl ? 'front' : 'spread';
+    setSwipeOffsetX(0);
     setLightboxState({
       items,
       index: startIndex,
       talentName: talent.nomeArtistico || 'Talent',
       mediaType,
-      side: defaultSide,
+      side: resolveDefaultCompositeSide(first),
     });
+  };
+
+  const navigateLightbox = (direction) => {
+    setSwipeOffsetX(0);
+    setLightboxState((prev) => {
+      if (!prev || !Array.isArray(prev.items) || prev.items.length <= 1) {
+        return prev;
+      }
+      const len = prev.items.length;
+      const nextIdx = (prev.index + direction + len) % len;
+      const nextItem = prev.items[nextIdx];
+      return {
+        ...prev,
+        index: nextIdx,
+        side: resolveDefaultCompositeSide(nextItem),
+      };
+    });
+  };
+
+  useEffect(() => {
+    if (!lightboxState) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setLightboxState(null);
+      } else if (e.key === 'ArrowLeft') {
+        navigateLightbox(-1);
+      } else if (e.key === 'ArrowRight') {
+        navigateLightbox(1);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [lightboxState]);
+
+  const handleLightboxTouchStart = (e) => {
+    if (!lightboxState || lightboxState.items.length <= 1) return;
+    const touch = e.touches?.[0];
+    if (!touch) return;
+    swipeRef.current = {
+      active: true,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      deltaX: 0,
+      deltaY: 0,
+    };
+    setSwipeOffsetX(0);
+  };
+
+  const handleLightboxTouchMove = (e) => {
+    if (!swipeRef.current.active) return;
+    const touch = e.touches?.[0];
+    if (!touch) return;
+    const dx = touch.clientX - swipeRef.current.startX;
+    const dy = touch.clientY - swipeRef.current.startY;
+    swipeRef.current.deltaX = dx;
+    swipeRef.current.deltaY = dy;
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) {
+      setSwipeOffsetX(Math.max(-96, Math.min(96, dx * 0.45)));
+    }
+  };
+
+  const handleLightboxTouchEnd = () => {
+    if (!swipeRef.current.active) return;
+    const { deltaX, deltaY } = swipeRef.current;
+    swipeRef.current.active = false;
+    setSwipeOffsetX(0);
+    if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 50) {
+      navigateLightbox(deltaX < 0 ? 1 : -1);
+    }
+  };
+
+  const handleLightboxTouchCancel = () => {
+    swipeRef.current.active = false;
+    setSwipeOffsetX(0);
   };
 
   const activeLightboxItem = lightboxState ? lightboxState.items[lightboxState.index] : null;
@@ -1015,6 +1105,7 @@ export default function PacotePublico() {
         const currentFolderItems = folderMediaByType[currentFolderType] || [];
         const currentTypeMeta =
           PACKAGE_TYPE_META[currentFolderType] || PACKAGE_TYPE_META.MODELS;
+        const folderSpecs = buildPublicCastingSpecs(activeFolderTalent);
 
         return (
           <div
@@ -1029,77 +1120,101 @@ export default function PacotePublico() {
             >
               {/* Folder Header */}
               <div
-                className={`px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3 ${
+                className={`px-4 sm:px-5 py-3.5 sm:py-4 border-b space-y-3 ${
                   isLight ? 'border-zinc-200' : 'border-[#27272A]'
                 }`}
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-lg sm:text-xl font-semibold truncate">
-                      {activeFolderTalent.nomeArtistico}
-                    </h2>
-                    {isMultiType ? (
-                      packageTypes.map((t) => (
+                <div className="flex items-start sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-lg sm:text-xl font-semibold truncate">
+                        {activeFolderTalent.nomeArtistico}
+                      </h2>
+                      {isMultiType ? (
+                        packageTypes.map((t) => (
+                          <span
+                            key={t}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${
+                              isLight
+                                ? 'bg-zinc-100 border-zinc-200 text-zinc-700'
+                                : 'bg-zinc-900 border-[#27272A] text-zinc-300'
+                            }`}
+                          >
+                            {t}
+                          </span>
+                        ))
+                      ) : (
                         <span
-                          key={t}
                           className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${
                             isLight
                               ? 'bg-zinc-100 border-zinc-200 text-zinc-700'
                               : 'bg-zinc-900 border-[#27272A] text-zinc-300'
                           }`}
                         >
-                          {t}
+                          {currentTypeMeta.badge}
                         </span>
-                      ))
-                    ) : (
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${
-                          isLight
-                            ? 'bg-zinc-100 border-zinc-200 text-zinc-700'
-                            : 'bg-zinc-900 border-[#27272A] text-zinc-300'
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!submittedState && (
+                      <button
+                        type="button"
+                        onClick={() => toggleTalentSelection(activeFolderTalent.talentId)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                          selectedIds.includes(activeFolderTalent.talentId)
+                            ? 'bg-emerald-500 border-emerald-500 text-zinc-950'
+                            : isLight
+                            ? 'theme-dark-preserve bg-zinc-900 border-zinc-900 text-white'
+                            : 'bg-zinc-100 border-zinc-100 text-zinc-950'
                         }`}
                       >
-                        {currentTypeMeta.badge}
-                      </span>
+                        {selectedIds.includes(activeFolderTalent.talentId) ? <Check size={13} /> : <User size={13} />}
+                        {selectedIds.includes(activeFolderTalent.talentId) ? 'Selected' : 'Select'}
+                      </button>
                     )}
-                  </div>
-                  <p className="text-xs text-zinc-400 mt-1">
-                    {buildPublicCastingSpecs(activeFolderTalent)
-                      .map((spec) => `${spec.label} ${spec.value}`)
-                      .join(' • ')}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {!submittedState && (
                     <button
                       type="button"
-                      onClick={() => toggleTalentSelection(activeFolderTalent.talentId)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                        selectedIds.includes(activeFolderTalent.talentId)
-                          ? 'bg-emerald-500 border-emerald-500 text-zinc-950'
-                          : isLight
-                          ? 'theme-dark-preserve bg-zinc-900 border-zinc-900 text-white'
-                          : 'bg-zinc-100 border-zinc-100 text-zinc-950'
+                      onClick={() => setActiveFolderTalent(null)}
+                      aria-label="Close"
+                      className={`p-2 rounded-xl border cursor-pointer ${
+                        isLight
+                          ? 'border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                          : 'border-[#27272A] text-zinc-400 hover:bg-zinc-800'
                       }`}
                     >
-                      {selectedIds.includes(activeFolderTalent.talentId) ? <Check size={13} /> : <User size={13} />}
-                      {selectedIds.includes(activeFolderTalent.talentId) ? 'Selected' : 'Select'}
+                      <X size={16} />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setActiveFolderTalent(null)}
-                    aria-label="Close"
-                    className={`p-2 rounded-xl border cursor-pointer ${
-                      isLight
-                        ? 'border-zinc-200 text-zinc-600 hover:bg-zinc-100'
-                        : 'border-[#27272A] text-zinc-400 hover:bg-zinc-800'
-                    }`}
-                  >
-                    <X size={16} />
-                  </button>
+                  </div>
                 </div>
+
+                {folderSpecs.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                    {folderSpecs.map((spec) => (
+                      <div
+                        key={spec.id}
+                        className={`px-2.5 py-1.5 rounded-lg border min-w-0 ${
+                          isLight
+                            ? 'bg-zinc-50 border-zinc-200'
+                            : 'bg-[#09090B]/70 border-[#27272A]'
+                        }`}
+                      >
+                        <p className="text-[10px] uppercase tracking-wider text-zinc-400 leading-none truncate">
+                          {spec.label}
+                        </p>
+                        <p
+                          title={spec.value}
+                          className={`text-xs font-medium mt-1 truncate ${
+                            isLight ? 'text-zinc-900' : 'text-zinc-100'
+                          }`}
+                        >
+                          {spec.value}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Segregated Type Tabs (shown only for multi-type packages) */}
@@ -1197,7 +1312,11 @@ export default function PacotePublico() {
                           } ${isLight ? 'border-zinc-200' : 'border-[#27272A]'}`}
                         >
                           <SmartImage
-                            src={media.frontUrl || media.url}
+                            src={
+                              currentFolderType === 'COMPO'
+                                ? media.url || media.frontUrl
+                                : media.frontUrl || media.url
+                            }
                             alt={mediaLabel}
                             fallbackAriaLabel="Image unavailable"
                             className={`w-full h-full ${
@@ -1246,11 +1365,23 @@ export default function PacotePublico() {
                 activeLightboxItem.backUrl) &&
                 (activeLightboxItem.frontUrl || activeLightboxItem.backUrl) && (
                 <div className="flex items-center rounded-lg bg-zinc-900 border border-zinc-800 p-0.5 text-xs">
+                  {(activeLightboxItem.url ||
+                    (activeLightboxItem.frontUrl && activeLightboxItem.backUrl)) && (
+                    <button
+                      type="button"
+                      onClick={() => setLightboxState((prev) => ({ ...prev, side: 'spread' }))}
+                      className={`px-2.5 py-1 rounded-md cursor-pointer ${
+                        lightboxState.side === 'spread' ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300'
+                      }`}
+                    >
+                      Spread
+                    </button>
+                  )}
                   {activeLightboxItem.frontUrl && (
                     <button
                       type="button"
                       onClick={() => setLightboxState((prev) => ({ ...prev, side: 'front' }))}
-                      className={`px-2.5 py-1 rounded-md ${
+                      className={`px-2.5 py-1 rounded-md cursor-pointer ${
                         lightboxState.side === 'front' ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300'
                       }`}
                     >
@@ -1261,22 +1392,11 @@ export default function PacotePublico() {
                     <button
                       type="button"
                       onClick={() => setLightboxState((prev) => ({ ...prev, side: 'back' }))}
-                      className={`px-2.5 py-1 rounded-md ${
+                      className={`px-2.5 py-1 rounded-md cursor-pointer ${
                         lightboxState.side === 'back' ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300'
                       }`}
                     >
                       Back
-                    </button>
-                  )}
-                  {activeLightboxItem.url && (
-                    <button
-                      type="button"
-                      onClick={() => setLightboxState((prev) => ({ ...prev, side: 'spread' }))}
-                      className={`px-2.5 py-1 rounded-md ${
-                        lightboxState.side === 'spread' ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300'
-                      }`}
-                    >
-                      Spread
                     </button>
                   )}
                 </div>
@@ -1286,7 +1406,7 @@ export default function PacotePublico() {
                 type="button"
                 onClick={() => setLightboxState(null)}
                 aria-label="Close"
-                className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800"
+                className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800 cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -1294,57 +1414,84 @@ export default function PacotePublico() {
           </div>
 
           <div
-            className="flex-1 flex items-center justify-center relative my-4 overflow-hidden"
+            className="flex-1 flex items-center justify-center relative my-4 overflow-hidden touch-pan-y select-none"
             onClick={(e) => e.stopPropagation()}
+            onTouchStart={handleLightboxTouchStart}
+            onTouchMove={handleLightboxTouchMove}
+            onTouchEnd={handleLightboxTouchEnd}
+            onTouchCancel={handleLightboxTouchCancel}
           >
             {lightboxState.items.length > 1 && (
               <button
                 type="button"
                 aria-label="Previous"
-                onClick={() =>
-                  setLightboxState((prev) => {
-                    const nextIdx = (prev.index - 1 + prev.items.length) % prev.items.length;
-                    const item = prev.items[nextIdx];
-                    return {
-                      ...prev,
-                      index: nextIdx,
-                      side: item?.frontUrl ? 'front' : 'spread',
-                    };
-                  })
-                }
-                className="absolute left-2 sm:left-4 z-10 p-2.5 rounded-full bg-black/70 border border-zinc-700 text-white hover:bg-black"
+                onClick={() => navigateLightbox(-1)}
+                className="absolute left-2 sm:left-4 z-10 p-2.5 rounded-full bg-black/70 border border-zinc-700 text-white hover:bg-black cursor-pointer"
               >
                 <ChevronLeft size={20} />
               </button>
             )}
 
-            <img
-              src={activeLightboxUrl}
-              alt={lightboxState.talentName}
-              className="max-h-[78vh] max-w-full object-contain rounded-lg shadow-2xl"
-            />
+            <div
+              style={{
+                transform:
+                  swipeOffsetX !== 0
+                    ? `translateX(${swipeOffsetX}px)`
+                    : undefined,
+                transition:
+                  swipeOffsetX === 0 ? 'transform 180ms ease-out' : 'none',
+              }}
+              className="w-full h-full flex items-center justify-center"
+            >
+              {lightboxState.side === 'spread' &&
+              !activeLightboxItem.url &&
+              activeLightboxItem.frontUrl &&
+              activeLightboxItem.backUrl ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[78vh] w-full max-w-4xl overflow-y-auto px-1">
+                  <img
+                    src={activeLightboxItem.frontUrl}
+                    alt={`${lightboxState.talentName} - Front`}
+                    draggable={false}
+                    className="w-full max-h-[72vh] object-contain rounded-lg shadow-2xl bg-white"
+                  />
+                  <img
+                    src={activeLightboxItem.backUrl}
+                    alt={`${lightboxState.talentName} - Back`}
+                    draggable={false}
+                    className="w-full max-h-[72vh] object-contain rounded-lg shadow-2xl bg-white"
+                  />
+                </div>
+              ) : (
+                <img
+                  src={activeLightboxUrl}
+                  alt={lightboxState.talentName}
+                  draggable={false}
+                  className="max-h-[78vh] max-w-full object-contain rounded-lg shadow-2xl"
+                />
+              )}
+            </div>
 
             {lightboxState.items.length > 1 && (
               <button
                 type="button"
                 aria-label="Next"
-                onClick={() =>
-                  setLightboxState((prev) => {
-                    const nextIdx = (prev.index + 1) % prev.items.length;
-                    const item = prev.items[nextIdx];
-                    return {
-                      ...prev,
-                      index: nextIdx,
-                      side: item?.frontUrl ? 'front' : 'spread',
-                    };
-                  })
-                }
-                className="absolute right-2 sm:right-4 z-10 p-2.5 rounded-full bg-black/70 border border-zinc-700 text-white hover:bg-black"
+                onClick={() => navigateLightbox(1)}
+                className="absolute right-2 sm:right-4 z-10 p-2.5 rounded-full bg-black/70 border border-zinc-700 text-white hover:bg-black cursor-pointer"
               >
                 <ChevronRight size={20} />
               </button>
             )}
           </div>
+
+          {lightboxState.items.length > 1 && (
+            <div
+              className="text-center text-[11px] text-zinc-400 sm:hidden pb-1"
+              onClick={(e) => e.stopPropagation()}
+            >
+              Swipe left or right to browse ({lightboxState.index + 1}/
+              {lightboxState.items.length})
+            </div>
+          )}
         </div>
       )}
     </div>

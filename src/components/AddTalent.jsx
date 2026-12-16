@@ -44,9 +44,10 @@ import {
   isHeicFile,
 } from '../utils/heicConverter';
 import {
-  CATEGORY_OPTIONS,
   STATUS_OPTIONS,
   extractContactRelation,
+  extractTalentCategoryIds,
+  normalizeCategoryIds,
   normalizeEthnicity,
 } from '../data/talentFormOptions';
 import { normalizeCountryName, normalizeStateName } from '../constants/locations';
@@ -190,21 +191,9 @@ function hydrateFormFromTalent(talent) {
     resolvedStatus = matchedStatus?.value || '1';
   }
 
-  let resolvedCategories =
-    Array.isArray(p.categories) && p.categories.length > 0
-      ? p.categories
-      : null;
-  if (!resolvedCategories && Array.isArray(talent.categories)) {
-    const mapped = talent.categories
-      .map((label) => {
-        const match = CATEGORY_OPTIONS.find(
-          (opt) => opt.label.toLowerCase() === String(label).toLowerCase()
-        );
-        return match?.value;
-      })
-      .filter(Boolean);
-    resolvedCategories = mapped.length > 0 ? mapped : null;
-  }
+  const resolvedCategories = extractTalentCategoryIds(talent, {
+    fallback: INITIAL_FORM_STATE.personal.categories,
+  });
 
   const normalizedCountry = normalizeCountryName(p.country);
   const normalizedState = normalizeStateName(p.state, normalizedCountry);
@@ -217,7 +206,7 @@ function hydrateFormFromTalent(talent) {
       state: normalizedState,
       office: String(p.office || talent.officeId || INITIAL_FORM_STATE.personal.office),
       status: String(resolvedStatus || INITIAL_FORM_STATE.personal.status),
-      categories: resolvedCategories || INITIAL_FORM_STATE.personal.categories,
+      categories: resolvedCategories,
       stageName: p.stageName || talent.stageName || '',
       fullName: p.fullName || talent.fullName || '',
       ethnicity: normalizeEthnicity(
@@ -987,6 +976,17 @@ export default function AddTalent({
         title: 'Campos obrigatórios pendentes',
         subtitle:
           'Informe ao menos o Nome Artístico ou Nome Completo na aba Geral antes de salvar.',
+      });
+      return;
+    }
+
+    const normalizedCategories = normalizeCategoryIds(formData.personal.categories);
+    if (normalizedCategories.length === 0) {
+      setActiveTab('geral');
+      showToast({
+        type: 'error',
+        title: 'Categoria obrigatória',
+        subtitle: 'Selecione ao menos uma categoria na aba Geral antes de salvar.',
       });
       return;
     }

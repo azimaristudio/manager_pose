@@ -22,6 +22,104 @@ export const CATEGORY_OPTIONS = [
   { value: '5', label: 'Figurante' },
 ];
 
+const CATEGORY_ALIAS_TO_ID = {
+  1: '1',
+  modelo: '1',
+  model: '1',
+  2: '2',
+  ator: '2',
+  atriz: '2',
+  actor: '2',
+  3: '3',
+  celebridade: '3',
+  celebrity: '3',
+  4: '4',
+  'influenciador / digital': '4',
+  'influenciador/digital': '4',
+  influenciador: '4',
+  influencer: '4',
+  digital: '4',
+  5: '5',
+  figurante: '5',
+  extra: '5',
+};
+
+const CATEGORY_LABEL_BY_ID = Object.fromEntries(
+  CATEGORY_OPTIONS.map((opt) => [opt.value, opt.label])
+);
+
+function normalizeCategoryToken(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+export function normalizeCategoryIds(rawInput) {
+  if (rawInput === null || rawInput === undefined || rawInput === '') {
+    return [];
+  }
+
+  const rawItems = Array.isArray(rawInput)
+    ? rawInput
+    : typeof rawInput === 'string'
+    ? rawInput.split(',')
+    : [rawInput];
+
+  const seen = new Set();
+  const result = [];
+
+  for (const item of rawItems) {
+    if (item === null || item === undefined) continue;
+    const rawStr =
+      typeof item === 'object'
+        ? item.value ?? item.id ?? item.label ?? item.name ?? ''
+        : item;
+    const token = normalizeCategoryToken(rawStr);
+    if (!token) continue;
+    const mappedId = CATEGORY_ALIAS_TO_ID[token];
+    if (mappedId && !seen.has(mappedId)) {
+      seen.add(mappedId);
+      result.push(mappedId);
+    }
+  }
+
+  return result;
+}
+
+export function categoryIdsToLabels(rawInput) {
+  const ids = normalizeCategoryIds(rawInput);
+  return ids.map((id) => CATEGORY_LABEL_BY_ID[id]).filter(Boolean);
+}
+
+export function extractTalentCategoryIds(talent, { fallback = ['1'] } = {}) {
+  if (!talent || typeof talent !== 'object') {
+    return [...fallback];
+  }
+
+  const candidates = [
+    talent?.personal?.categories,
+    talent?.personal?.categorias,
+    talent?.personal?.category,
+    talent?.personal?.categoria,
+    talent?.categories,
+    talent?.categorias,
+    talent?.category,
+    talent?.categoria,
+    talent?.overview?.info?.categorias,
+  ];
+
+  for (const candidate of candidates) {
+    const normalized = normalizeCategoryIds(candidate);
+    if (normalized.length > 0) {
+      return normalized;
+    }
+  }
+
+  return [...fallback];
+}
+
 export const TAG_OPTIONS = [
   { value: '0', label: 'Sem etiqueta' },
   { value: 'commercial', label: 'Perfil Comercial' },

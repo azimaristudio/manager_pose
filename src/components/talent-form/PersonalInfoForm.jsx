@@ -32,6 +32,7 @@ import {
   PHONE_COUNTRIES,
   getCountryByDdi,
   formatPhoneForCountry,
+  normalizeCategoryIds,
   normalizeContactRelation,
   normalizeEthnicity,
 } from '../../data/talentFormOptions';
@@ -224,11 +225,14 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
     }
   };
 
+  const selectedCategories = normalizeCategoryIds(personal.categories);
+
   const toggleCategory = (catValue) => {
-    const exists = personal.categories.includes(catValue);
+    const id = String(catValue);
+    const exists = selectedCategories.includes(id);
     const updated = exists
-      ? personal.categories.filter((c) => c !== catValue)
-      : [...personal.categories, catValue];
+      ? selectedCategories.filter((c) => c !== id)
+      : [...selectedCategories, id];
     handleField('categories', updated);
   };
 
@@ -422,18 +426,20 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
             <label className="block text-[11px] font-medium text-[#A1A1AA]">
               Categorias
             </label>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="relative z-10 flex flex-wrap gap-2">
               {CATEGORY_OPTIONS.map((cat) => {
-                const active = personal.categories.includes(cat.value);
+                const active = selectedCategories.includes(cat.value);
                 return (
                   <button
                     key={cat.value}
                     type="button"
+                    aria-pressed={active}
+                    data-category-pill={active ? 'active' : 'inactive'}
                     onClick={() => toggleCategory(cat.value)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                    className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs border transition-colors cursor-pointer touch-manipulation select-none inline-flex items-center justify-center ${
                       active
-                        ? 'bg-[#27272A] text-white border-[#27272A]'
-                        : 'bg-[#09090B] text-neutral-300 border-[#27272A] hover:border-zinc-500'
+                        ? 'bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA] font-semibold'
+                        : 'bg-[#141417] text-[#A1A1AA] border-[#27272A] font-medium hover:border-zinc-500 hover:text-[#F4F4F5]'
                     }`}
                   >
                     {cat.label}
@@ -441,6 +447,11 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
                 );
               })}
             </div>
+            {selectedCategories.length === 0 && (
+              <p className="text-[11px] text-amber-400">
+                Selecione ao menos uma categoria.
+              </p>
+            )}
           </div>
 
           {/* Etiquetas & Gênero */}
