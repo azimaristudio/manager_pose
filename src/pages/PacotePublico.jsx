@@ -20,47 +20,31 @@ import { useTheme } from '../context/ThemeContext';
 import ThemeToggle from '../components/ThemeToggle';
 import SmartImage from '../components/ui/SmartImage';
 import {
+  PACKAGE_LANGUAGE_OPTIONS,
   getPackageByToken,
   getPackageTypes,
   getTalentMediaByType,
   isPackageTrashExpired,
+  normalizePackageLanguage,
   submitClientPackageSelection,
 } from '../services/packagesService';
 import { stripEmojis } from '../utils/fichaValidation';
+import { toBrazilianTitleCase } from '../utils/textFormatters';
 import {
   UNIT_PRESETS,
   buildCompositeSpecs,
-  translateCategoryToEnglish,
 } from '../utils/compositeMeasurements';
+import {
+  formatLocalizedPackageDate,
+  getLocalizedMediaLabel,
+  getPackageViewerCopy,
+  translateCategoryForPackageLanguage,
+} from '../utils/packageViewerI18n';
 
-const PACKAGE_TYPE_META = {
-  COMPO: {
-    badge: 'COMPO PACKAGE',
-    tabLabel: 'Composites',
-    shortLabel: 'Compo',
-    subtitle: 'Composite Cards',
-    singular: 'composite',
-    plural: 'composites',
-    icon: Layers,
-  },
-  MODELS: {
-    badge: 'MODELS PACKAGE',
-    tabLabel: 'Portfolio',
-    shortLabel: 'Portfolio',
-    subtitle: 'Full Portfolios',
-    singular: 'photo',
-    plural: 'photos',
-    icon: ImageIcon,
-  },
-  POLA: {
-    badge: 'POLA PACKAGE',
-    tabLabel: 'Polas',
-    shortLabel: 'Polas',
-    subtitle: 'Studio Digitals / Polaroids',
-    singular: 'digital',
-    plural: 'digitals',
-    icon: Sparkles,
-  },
+const PACKAGE_TYPE_ICONS = {
+  COMPO: Layers,
+  MODELS: ImageIcon,
+  POLA: Sparkles,
 };
 
 const CASTING_SPEC_IDS = new Set([
@@ -68,63 +52,22 @@ const CASTING_SPEC_IDS = new Set([
   'bust',
   'waist',
   'hips',
+  'dress',
   'shoes',
   'eyes',
   'hair',
 ]);
 
-function formatEnglishDate(value) {
-  if (!value) return '';
-  try {
-    const date = typeof value.toDate === 'function' ? value.toDate() : new Date(value);
-    if (Number.isNaN(date.getTime())) return '';
-    return date.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  } catch {
-    return '';
-  }
-}
-
-function getEnglishMediaCountLabel(count, typeMeta) {
+function getLocalizedCountLabel(count, singular, plural) {
   const safeCount = Number(count) || 0;
-  const noun = safeCount === 1 ? typeMeta.singular : typeMeta.plural;
-  return `${safeCount} ${noun}`;
+  return `${safeCount} ${safeCount === 1 ? singular : plural}`;
 }
 
-function getEnglishTalentCountLabel(count) {
-  const safeCount = Number(count) || 0;
-  return `${safeCount} ${safeCount === 1 ? 'talent' : 'talents'}`;
+function formatTalentDisplayName(rawName, fallback = 'Talent') {
+  return toBrazilianTitleCase(rawName) || fallback;
 }
 
-function getEnglishMediaLabel(media, index, packageType) {
-  const rawLabel = String(
-    media?.compositeName || media?.name || media?.title || media?.label || ''
-  ).trim();
-  if (!rawLabel) {
-    if (packageType === 'COMPO') return `Composite #${index + 1}`;
-    if (packageType === 'POLA') return `Studio Digital #${index + 1}`;
-    return `Photo #${index + 1}`;
-  }
-  if (/^pola\s+est[uú]dio\s*#?(\d+)$/i.test(rawLabel)) {
-    return rawLabel.replace(/^pola\s+est[uú]dio/i, 'Studio Digital');
-  }
-  if (/^foto\s*#?(\d+)$/i.test(rawLabel)) {
-    return rawLabel.replace(/^foto/i, 'Photo');
-  }
-  if (/^n[aã]o selecionadas$/i.test(rawLabel)) {
-    return 'Selected Outtakes';
-  }
-  return rawLabel
-    .replace(/Editorial Cl[aá]ssico/gi, 'Classic Editorial')
-    .replace(/Editorial Assim[eé]trico/gi, 'Asymmetric Editorial')
-    .replace(/Comercial\s*\/\s*Versatilidade/gi, 'Commercial Grid')
-    .replace(/Comercial/gi, 'Commercial');
-}
-
-function buildPublicCastingSpecs(talentSnapshot) {
+function buildPublicCastingSpecs(talentSnapshot, language = 'en-US') {
   const unitConfig = UNIT_PRESETS.dual;
   const measurements = talentSnapshot?.measurements || {};
   const adaptedTalent = {
@@ -134,7 +77,7 @@ function buildPublicCastingSpecs(talentSnapshot) {
     },
     category: measurements.categoria || '',
   };
-  const { allSpecs } = buildCompositeSpecs(adaptedTalent, unitConfig);
+  const { allSpecs } = buildCompositeSpecs(adaptedTalent, unitConfig, language);
   return allSpecs.filter((spec) => CASTING_SPEC_IDS.has(spec.id));
 }
 
@@ -148,6 +91,7 @@ export default function PacotePublico() {
 
   const [loading, setLoading] = useState(true);
   const [pkg, setPkg] = useState(null);
+  const [activeLanguage, setActiveLanguage] = useState('en-US');
   const [notFound, setNotFound] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState([]);
@@ -205,6 +149,7 @@ export default function PacotePublico() {
           setPkg(null);
         } else {
           setPkg(result.pkg);
+          setActiveLanguage(normalizePackageLanguage(result.pkg.language, 'en-US'));
           setNotFound(false);
           if (result.pkg.clientSelection) {
             setSubmittedState(result.pkg.clientSelection);
@@ -227,20 +172,31 @@ export default function PacotePublico() {
   }, [token]);
 
   const agencyUnit = pkg?.agencyUnit || 'ÉVORA MODELS';
+  const copy = useMemo(() => getPackageViewerCopy(activeLanguage), [activeLanguage]);
 
   useEffect(() => {
     if (pkg?.title) {
       document.title = `${pkg.title} — ${agencyUnit} | Pose Manager`;
     } else {
-      document.title = 'Casting Package | Pose Manager';
+      document.title = copy.defaultDocumentTitle;
     }
-  }, [pkg?.title, agencyUnit]);
+  }, [pkg?.title, agencyUnit, copy.defaultDocumentTitle]);
 
   const packageTypes = useMemo(() => getPackageTypes(pkg), [pkg]);
   const isMultiType = packageTypes.length > 1;
+  const localizedTypeMetaMap = useMemo(() => {
+    const map = {};
+    Object.keys(PACKAGE_TYPE_ICONS).forEach((key) => {
+      map[key] = {
+        ...(copy.typeMeta[key] || {}),
+        icon: PACKAGE_TYPE_ICONS[key],
+      };
+    });
+    return map;
+  }, [copy]);
   const primaryTypeMeta = useMemo(
-    () => PACKAGE_TYPE_META[packageTypes[0]] || PACKAGE_TYPE_META.MODELS,
-    [packageTypes]
+    () => localizedTypeMetaMap[packageTypes[0]] || localizedTypeMetaMap.MODELS,
+    [localizedTypeMetaMap, packageTypes]
   );
 
   const handleOpenTalentFolder = (talent) => {
@@ -273,18 +229,20 @@ export default function PacotePublico() {
     if (submittedState || submitting) return;
 
     if (selectedIds.length === 0) {
-      showToast('Please select at least one talent before sending.', 'error');
+      showToast(copy.selectAtLeastOneError, 'error');
       return;
     }
 
     const cleanCompany = stripEmojis(clientContactName).trim();
     if (!cleanCompany) {
-      setCompanyNameError('Please enter your company or brand name.');
+      setCompanyNameError(copy.companyRequiredError);
       return;
     }
 
     const cleanNote = stripEmojis(clientNote).trim();
-    const selectedTalentNames = selectedTalents.map((t) => t.nomeArtistico || 'Talent');
+    const selectedTalentNames = selectedTalents.map((t) =>
+      formatTalentDisplayName(t.nomeArtistico, copy.talentFallback)
+    );
 
     setSubmitting(true);
     try {
@@ -307,10 +265,10 @@ export default function PacotePublico() {
       setIsSendModalOpen(false);
       setCompanyNameError('');
       setViewingAgain(false);
-      showToast('Selection sent to the agency.', 'success');
+      showToast(copy.selectionSentToast, 'success');
     } catch (err) {
       console.error('Error submitting client selection:', err);
-      showToast('Unable to send your selection. Please try again.', 'error');
+      showToast(copy.selectionSendErrorToast, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -341,7 +299,7 @@ export default function PacotePublico() {
     setLightboxState({
       items,
       index: startIndex,
-      talentName: talent.nomeArtistico || 'Talent',
+      talentName: formatTalentDisplayName(talent.nomeArtistico, copy.talentFallback),
       mediaType,
       side: resolveDefaultCompositeSide(first),
     });
@@ -453,7 +411,7 @@ export default function PacotePublico() {
             />
             <div className="w-12 h-px bg-zinc-700 mb-4" />
             <p className="text-[11px] sm:text-xs uppercase tracking-[0.28em] text-zinc-400 font-medium">
-              Digital Casting Curation • {agencyUnit}
+              {copy.splashTagline} • {agencyUnit}
             </p>
           </div>
         </div>
@@ -527,10 +485,46 @@ export default function PacotePublico() {
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {pkg && (
               <span className="hidden lg:inline-block text-xs text-zinc-400">
-                Prepared for <strong className={isLight ? 'text-zinc-900' : 'text-zinc-100'}>{pkg.clientName}</strong>
+                {copy.preparedFor}{' '}
+                <strong className={isLight ? 'text-zinc-900' : 'text-zinc-100'}>
+                  {pkg.clientName}
+                </strong>
               </span>
             )}
-            <ThemeToggle locale="en" />
+            <div
+              role="group"
+              aria-label={copy.languageSwitcherLabel}
+              className={`inline-flex items-center p-0.5 rounded-xl border ${
+                isLight
+                  ? 'bg-zinc-100 border-zinc-200'
+                  : 'bg-[#141417] border-[#27272A]'
+              }`}
+            >
+              {PACKAGE_LANGUAGE_OPTIONS.map((langOpt) => {
+                const isCurrent = activeLanguage === langOpt.id;
+                return (
+                  <button
+                    key={langOpt.id}
+                    type="button"
+                    aria-pressed={isCurrent}
+                    title={langOpt.label}
+                    onClick={() => setActiveLanguage(langOpt.id)}
+                    className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-semibold tracking-wider transition-colors cursor-pointer ${
+                      isCurrent
+                        ? isLight
+                          ? 'theme-dark-preserve bg-zinc-900 text-white shadow-sm'
+                          : 'bg-[#FAFAFA] text-[#09090B] shadow-sm'
+                        : isLight
+                        ? 'text-zinc-600 hover:text-zinc-900'
+                        : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    {langOpt.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+            <ThemeToggle locale={activeLanguage} />
           </div>
         </div>
       </header>
@@ -540,7 +534,7 @@ export default function PacotePublico() {
         {loading ? (
           <div className="py-28 flex flex-col items-center justify-center gap-3 text-zinc-400">
             <Loader2 size={24} className="animate-spin" />
-            <p className="text-sm">Loading casting package...</p>
+            <p className="text-sm">{copy.loadingPackage}</p>
           </div>
         ) : notFound || !pkg ? (
           <div
@@ -555,9 +549,9 @@ export default function PacotePublico() {
             >
               <Lock size={20} />
             </div>
-            <h1 className="text-xl font-semibold">Package unavailable</h1>
+            <h1 className="text-xl font-semibold">{copy.packageUnavailableTitle}</h1>
             <p className="text-sm text-zinc-400 mt-2 leading-relaxed">
-              This casting link is invalid or is no longer available. Please contact the agency for a new link.
+              {copy.packageUnavailableBody}
             </p>
           </div>
         ) : showConfirmationScreen ? (
@@ -572,16 +566,16 @@ export default function PacotePublico() {
               </div>
               <div className="min-w-0">
                 <span className="text-[11px] uppercase tracking-wider font-semibold text-emerald-400">
-                  Selection Sent
+                  {copy.selectionSentBadge}
                 </span>
                 <h1 className="text-xl sm:text-2xl font-semibold mt-0.5">
                   {pkg.title}
                 </h1>
                 <p className="text-sm text-zinc-400 mt-1">
-                  Thank you! Your casting selection has been sent to {agencyUnit}.
+                  {copy.thankYouPrefix} {agencyUnit}.
                   {(submittedState?.clientCompanyName || submittedState?.clientContactName) && (
                     <span className="ml-1">
-                      Submitted by{' '}
+                      {copy.submittedBy}{' '}
                       <strong className={isLight ? 'text-zinc-900' : 'text-zinc-200'}>
                         {submittedState.clientCompanyName || submittedState.clientContactName}
                       </strong>
@@ -590,7 +584,7 @@ export default function PacotePublico() {
                   )}
                   {submittedState?.submittedAt && (
                     <span className="ml-1.5 text-zinc-500">
-                      ({formatEnglishDate(submittedState.submittedAt)})
+                      ({formatLocalizedPackageDate(submittedState.submittedAt, activeLanguage)})
                     </span>
                   )}
                 </p>
@@ -599,7 +593,7 @@ export default function PacotePublico() {
 
             <div className="mt-6 pt-5 border-t border-zinc-800/40">
               <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-3">
-                Selected Talents ({submittedState.selectedTalentIds?.length || 0})
+                {copy.selectedTalentsHeading(submittedState.selectedTalentIds?.length || 0)}
               </p>
               <div className="flex flex-wrap gap-2">
                 {(submittedState.selectedTalentNames || []).map((name, idx) => (
@@ -612,7 +606,7 @@ export default function PacotePublico() {
                     }`}
                   >
                     <Check size={12} />
-                    {name}
+                    {formatTalentDisplayName(name, copy.talentFallback)}
                   </span>
                 ))}
               </div>
@@ -625,7 +619,7 @@ export default function PacotePublico() {
                   }`}
                 >
                   <p className="text-[11px] uppercase tracking-wider text-zinc-400 mb-1 font-medium">
-                    Your Notes
+                    {copy.yourNotesHeading}
                   </p>
                   <p>{submittedState.clientNote}</p>
                 </div>
@@ -642,7 +636,7 @@ export default function PacotePublico() {
                     : 'bg-zinc-900 border-[#27272A] text-zinc-200 hover:bg-zinc-800'
                 }`}
               >
-                View Package Again
+                {copy.viewPackageAgain}
               </button>
             </div>
           </div>
@@ -654,7 +648,7 @@ export default function PacotePublico() {
                 <div className="flex flex-wrap items-center gap-2 mb-2">
                   {isMultiType ? (
                     packageTypes.map((t) => {
-                      const meta = PACKAGE_TYPE_META[t] || PACKAGE_TYPE_META.MODELS;
+                      const meta = localizedTypeMetaMap[t] || localizedTypeMetaMap.MODELS;
                       const TypeIcon = meta.icon;
                       return (
                         <span
@@ -684,18 +678,18 @@ export default function PacotePublico() {
                   )}
                   <span className="text-xs text-zinc-400">
                     {packageTypes
-                      .map((t) => PACKAGE_TYPE_META[t]?.subtitle || t)
+                      .map((t) => localizedTypeMetaMap[t]?.subtitle || t)
                       .join(' + ')}{' '}
-                    • {getEnglishTalentCountLabel(talents.length)}
+                    • {getLocalizedCountLabel(talents.length, copy.talentSingular, copy.talentPlural)}
                   </span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">{pkg.title}</h1>
                 <p className="text-sm text-zinc-400 mt-1">
-                  Prepared for{' '}
+                  {copy.preparedFor}{' '}
                   <span className={isLight ? 'text-zinc-900 font-medium' : 'text-zinc-200 font-medium'}>
                     {pkg.clientName}
                   </span>{' '}
-                  • Open any talent folder to review their media and select your casting picks.
+                  • {copy.heroInstructions}
                 </p>
               </div>
 
@@ -710,7 +704,7 @@ export default function PacotePublico() {
                         : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                     }`}
                   >
-                    Selection Sent • View Summary
+                    {copy.viewSummaryBtn}
                   </button>
                 )}
               </div>
@@ -720,6 +714,10 @@ export default function PacotePublico() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
               {talents.map((talent) => {
                 const isSelected = selectedIds.includes(talent.talentId);
+                const displayName = formatTalentDisplayName(
+                  talent.nomeArtistico,
+                  copy.talentFallback
+                );
                 const mediaByType = getTalentMediaByType(talent, packageTypes);
                 const mediaCount = packageTypes.reduce(
                   (acc, t) => acc + (mediaByType[t]?.length || 0),
@@ -729,13 +727,20 @@ export default function PacotePublico() {
                   ? packageTypes
                       .map((t) => {
                         const count = mediaByType[t]?.length || 0;
-                        const shortLabel = PACKAGE_TYPE_META[t]?.shortLabel || t;
+                        const shortLabel = localizedTypeMetaMap[t]?.shortLabel || t;
                         return `${count} ${shortLabel}`;
                       })
                       .join(' • ')
-                  : getEnglishMediaCountLabel(mediaCount, primaryTypeMeta);
-                const specs = buildPublicCastingSpecs(talent);
-                const categoryEnglish = translateCategoryToEnglish(talent.measurements?.categoria);
+                  : getLocalizedCountLabel(
+                      mediaCount,
+                      primaryTypeMeta.singular,
+                      primaryTypeMeta.plural
+                    );
+                const specs = buildPublicCastingSpecs(talent, activeLanguage);
+                const categoryLocalized = translateCategoryForPackageLanguage(
+                  talent.measurements?.categoria,
+                  activeLanguage
+                );
 
                 return (
                   <div
@@ -758,7 +763,8 @@ export default function PacotePublico() {
                     >
                       <SmartImage
                         src={talent.coverPhoto}
-                        alt={talent.nomeArtistico}
+                        alt={displayName}
+                        fallbackAriaLabel={copy.imageUnavailable}
                         className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
                       />
                       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
@@ -775,17 +781,17 @@ export default function PacotePublico() {
                       {isSelected && (
                         <span className="absolute top-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500 text-zinc-950 shadow">
                           <Check size={12} />
-                          Selected
+                          {copy.selected}
                         </span>
                       )}
 
                       <div className="theme-dark-preserve absolute bottom-3 left-3 right-3 text-left">
                         <p className="text-lg font-semibold leading-tight truncate !text-white drop-shadow-sm">
-                          {talent.nomeArtistico}
+                          {displayName}
                         </p>
-                        {(talent.codigo || categoryEnglish) && (
+                        {(talent.codigo || categoryLocalized) && (
                           <p className="text-[11px] !text-zinc-200 mt-0.5 truncate drop-shadow-sm">
-                            {[talent.codigo, categoryEnglish].filter(Boolean).join(' • ')}
+                            {[talent.codigo, categoryLocalized].filter(Boolean).join(' • ')}
                           </p>
                         )}
                       </div>
@@ -819,7 +825,7 @@ export default function PacotePublico() {
                           }`}
                         >
                           <FolderOpen size={13} />
-                          Open folder
+                          {copy.openFolder}
                         </button>
 
                         {!submittedState && (
@@ -835,7 +841,7 @@ export default function PacotePublico() {
                             }`}
                           >
                             {isSelected ? <Check size={13} /> : <User size={13} />}
-                            {isSelected ? 'Selected' : 'Select'}
+                            {isSelected ? copy.selected : copy.select}
                           </button>
                         )}
                       </div>
@@ -851,7 +857,7 @@ export default function PacotePublico() {
         {!loading && !notFound && pkg && (
           <footer className="mt-14 pt-6 border-t border-zinc-800/30 text-center">
             <p className="text-[11px] uppercase tracking-[0.2em] text-zinc-500">
-              Powered by Pose Manager
+              {copy.poweredBy}
             </p>
           </footer>
         )}
@@ -880,7 +886,7 @@ export default function PacotePublico() {
                 {selectedIds.length}
               </span>
               <span className="text-xs sm:text-sm font-medium truncate">
-                {selectedIds.length} of {talents.length} selected
+                {copy.selectedOfTotal(selectedIds.length, talents.length)}
               </span>
             </div>
 
@@ -897,7 +903,7 @@ export default function PacotePublico() {
               }`}
             >
               <Send size={14} />
-              {selectedIds.length > 0 ? 'Review & Send' : 'Select talents'}
+              {selectedIds.length > 0 ? copy.reviewAndSend : copy.selectTalentsCta}
             </button>
           </div>
         </div>
@@ -929,17 +935,17 @@ export default function PacotePublico() {
             >
               <div className="min-w-0">
                 <h2 id="send-casting-modal-title" className="text-lg font-semibold leading-tight">
-                  Send Casting Selection
+                  {copy.sendModalTitle}
                 </h2>
                 <p className="text-xs text-zinc-400 mt-1">
-                  Confirm your shortlisted talents for {agencyUnit}.
+                  {copy.sendModalSubtitle(agencyUnit)}
                 </p>
               </div>
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => setIsSendModalOpen(false)}
-                aria-label="Close"
+                aria-label={copy.closeAria}
                 className={`p-2 rounded-xl border transition shrink-0 ${
                   isLight
                     ? 'border-zinc-200 text-zinc-600 hover:bg-zinc-100'
@@ -955,48 +961,54 @@ export default function PacotePublico() {
               {/* Selected Talents Summary Strip */}
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
-                  Selected Talents ({selectedTalents.length})
+                  {copy.selectedTalentsHeading(selectedTalents.length)}
                 </p>
                 <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto pr-1">
-                  {selectedTalents.map((talent) => (
-                    <span
-                      key={talent.talentId}
-                      className={`inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-medium border ${
-                        isLight
-                          ? 'bg-zinc-100 border-zinc-200 text-zinc-800'
-                          : 'bg-zinc-900 border-[#27272A] text-zinc-200'
-                      }`}
-                    >
+                  {selectedTalents.map((talent) => {
+                    const displayName = formatTalentDisplayName(
+                      talent.nomeArtistico,
+                      copy.talentFallback
+                    );
+                    return (
                       <span
-                        className={`w-5 h-5 rounded-full overflow-hidden flex items-center justify-center shrink-0 ${
-                          isLight ? 'bg-zinc-200 text-zinc-700' : 'bg-zinc-800 text-zinc-300'
+                        key={talent.talentId}
+                        className={`inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-medium border ${
+                          isLight
+                            ? 'bg-zinc-100 border-zinc-200 text-zinc-800'
+                            : 'bg-zinc-900 border-[#27272A] text-zinc-200'
                         }`}
                       >
-                        {talent.coverPhoto ? (
-                          <SmartImage
-                            src={talent.coverPhoto}
-                            alt={talent.nomeArtistico}
-                            fallbackAriaLabel="Image unavailable"
-                            className="w-full h-full object-cover object-top"
-                          />
-                        ) : (
-                          <User size={11} />
+                        <span
+                          className={`w-5 h-5 rounded-full overflow-hidden flex items-center justify-center shrink-0 ${
+                            isLight ? 'bg-zinc-200 text-zinc-700' : 'bg-zinc-800 text-zinc-300'
+                          }`}
+                        >
+                          {talent.coverPhoto ? (
+                            <SmartImage
+                              src={talent.coverPhoto}
+                              alt={displayName}
+                              fallbackAriaLabel={copy.imageUnavailable}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          ) : (
+                            <User size={11} />
+                          )}
+                        </span>
+                        <span className="truncate max-w-[140px]">{displayName}</span>
+                        {selectedTalents.length > 1 && (
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => toggleTalentSelection(talent.talentId)}
+                            aria-label={copy.removeTalentAria(displayName)}
+                            className="ml-0.5 text-zinc-400 hover:text-zinc-200 transition"
+                          >
+                            <X size={12} />
+                          </button>
                         )}
                       </span>
-                      <span className="truncate max-w-[140px]">{talent.nomeArtistico}</span>
-                      {selectedTalents.length > 1 && (
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => toggleTalentSelection(talent.talentId)}
-                          aria-label={`Remove ${talent.nomeArtistico}`}
-                          className="ml-0.5 text-zinc-400 hover:text-zinc-200 transition"
-                        >
-                          <X size={12} />
-                        </button>
-                      )}
-                    </span>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1006,7 +1018,7 @@ export default function PacotePublico() {
                   htmlFor="casting-company-name"
                   className="block text-xs font-semibold mb-1.5"
                 >
-                  Company / Brand Name <span className="text-red-400">*</span>
+                  {copy.companyLabel} <span className="text-red-400">*</span>
                 </label>
                 <input
                   id="casting-company-name"
@@ -1019,7 +1031,7 @@ export default function PacotePublico() {
                       setCompanyNameError('');
                     }
                   }}
-                  placeholder="e.g., Animale, Vogue Brasil..."
+                  placeholder={copy.companyPlaceholder}
                   className={`w-full min-w-0 px-3.5 py-2.5 rounded-xl border text-base sm:text-sm focus:outline-none transition ${
                     companyNameError
                       ? 'border-red-500 focus:border-red-500'
@@ -1041,14 +1053,15 @@ export default function PacotePublico() {
                   htmlFor="casting-client-notes"
                   className="block text-xs font-semibold mb-1.5"
                 >
-                  Notes or Feedback <span className="text-zinc-400 font-normal">(optional)</span>
+                  {copy.notesLabel}{' '}
+                  <span className="text-zinc-400 font-normal">{copy.notesOptional}</span>
                 </label>
                 <textarea
                   id="casting-client-notes"
                   rows={3}
                   value={clientNote}
                   onChange={(e) => setClientNote(stripEmojis(e.target.value))}
-                  placeholder="Add casting notes, shoot dates, or feedback for the agency..."
+                  placeholder={copy.notesPlaceholder}
                   className={`w-full min-w-0 px-3.5 py-2.5 rounded-xl border text-base sm:text-sm focus:outline-none resize-none transition ${
                     isLight
                       ? 'bg-zinc-50 border-zinc-200 text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400'
@@ -1074,7 +1087,7 @@ export default function PacotePublico() {
                     : 'bg-zinc-900 border-[#27272A] text-zinc-300 hover:bg-zinc-800'
                 }`}
               >
-                Cancel
+                {copy.cancel}
               </button>
               <button
                 type="submit"
@@ -1088,7 +1101,7 @@ export default function PacotePublico() {
                 }`}
               >
                 {submitting ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-                {submitting ? 'Sending...' : 'Send Selection'}
+                {submitting ? copy.sending : copy.sendSelection}
               </button>
             </div>
           </form>
@@ -1097,6 +1110,10 @@ export default function PacotePublico() {
 
       {/* Talent Folder Modal */}
       {activeFolderTalent && (() => {
+        const folderDisplayName = formatTalentDisplayName(
+          activeFolderTalent.nomeArtistico,
+          copy.talentFallback
+        );
         const folderMediaByType = getTalentMediaByType(
           activeFolderTalent,
           packageTypes
@@ -1106,8 +1123,8 @@ export default function PacotePublico() {
           : packageTypes[0] || 'MODELS';
         const currentFolderItems = folderMediaByType[currentFolderType] || [];
         const currentTypeMeta =
-          PACKAGE_TYPE_META[currentFolderType] || PACKAGE_TYPE_META.MODELS;
-        const folderSpecs = buildPublicCastingSpecs(activeFolderTalent);
+          localizedTypeMetaMap[currentFolderType] || localizedTypeMetaMap.MODELS;
+        const folderSpecs = buildPublicCastingSpecs(activeFolderTalent, activeLanguage);
 
         return (
           <div
@@ -1130,7 +1147,7 @@ export default function PacotePublico() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-lg sm:text-xl font-semibold truncate">
-                        {activeFolderTalent.nomeArtistico}
+                        {folderDisplayName}
                       </h2>
                       {isMultiType ? (
                         packageTypes.map((t) => (
@@ -1173,13 +1190,13 @@ export default function PacotePublico() {
                         }`}
                       >
                         {selectedIds.includes(activeFolderTalent.talentId) ? <Check size={13} /> : <User size={13} />}
-                        {selectedIds.includes(activeFolderTalent.talentId) ? 'Selected' : 'Select'}
+                        {selectedIds.includes(activeFolderTalent.talentId) ? copy.selected : copy.select}
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => setActiveFolderTalent(null)}
-                      aria-label="Close"
+                      aria-label={copy.closeAria}
                       className={`p-2 rounded-xl border cursor-pointer ${
                         isLight
                           ? 'border-zinc-200 text-zinc-600 hover:bg-zinc-100'
@@ -1223,7 +1240,7 @@ export default function PacotePublico() {
               {isMultiType && (
                 <div
                   role="tablist"
-                  aria-label="Media format tabs"
+                  aria-label={copy.mediaFormatTabsAria}
                   className={`px-5 py-2.5 border-b flex items-center gap-2 overflow-x-auto no-scrollbar ${
                     isLight
                       ? 'bg-zinc-50 border-zinc-200'
@@ -1231,7 +1248,7 @@ export default function PacotePublico() {
                   }`}
                 >
                   {packageTypes.map((t) => {
-                    const meta = PACKAGE_TYPE_META[t] || PACKAGE_TYPE_META.MODELS;
+                    const meta = localizedTypeMetaMap[t] || localizedTypeMetaMap.MODELS;
                     const TabIcon = meta.icon;
                     const count = folderMediaByType[t]?.length || 0;
                     const isActiveTab = currentFolderType === t;
@@ -1278,8 +1295,8 @@ export default function PacotePublico() {
                 {currentFolderItems.length === 0 ? (
                   <div className="py-16 text-center text-sm text-zinc-400">
                     {isMultiType
-                      ? `No ${currentTypeMeta.plural} available in this folder yet.`
-                      : 'No media available in this folder yet.'}
+                      ? copy.emptyFolderTyped(currentTypeMeta.plural)
+                      : copy.emptyFolderGeneric}
                   </div>
                 ) : (
                   <div
@@ -1290,10 +1307,11 @@ export default function PacotePublico() {
                     }`}
                   >
                     {currentFolderItems.map((media, idx) => {
-                      const mediaLabel = getEnglishMediaLabel(
+                      const mediaLabel = getLocalizedMediaLabel(
                         media,
                         idx,
-                        currentFolderType
+                        currentFolderType,
+                        activeLanguage
                       );
                       return (
                         <button
@@ -1320,7 +1338,7 @@ export default function PacotePublico() {
                                 : media.frontUrl || media.url
                             }
                             alt={mediaLabel}
-                            fallbackAriaLabel="Image unavailable"
+                            fallbackAriaLabel={copy.imageUnavailable}
                             className={`w-full h-full ${
                               currentFolderType === 'COMPO'
                                 ? 'object-contain'
@@ -1330,7 +1348,7 @@ export default function PacotePublico() {
                           <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
                             <span className="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/75 text-white text-xs font-medium">
                               <ZoomIn size={13} />
-                              View gallery
+                              {copy.viewGallery}
                             </span>
                           </div>
                           <span className="photo-overlay-badge absolute bottom-2 left-2 px-2 py-0.5 rounded text-[10px] font-medium">
@@ -1355,9 +1373,11 @@ export default function PacotePublico() {
         >
           <div className="flex items-center justify-between gap-3 text-white" onClick={(e) => e.stopPropagation()}>
             <div className="min-w-0">
-              <p className="text-sm font-semibold truncate">{lightboxState.talentName}</p>
+              <p className="text-sm font-semibold truncate">
+                {formatTalentDisplayName(lightboxState.talentName, copy.talentFallback)}
+              </p>
               <p className="text-xs text-zinc-400">
-                Image {lightboxState.index + 1} of {lightboxState.items.length}
+                {copy.imageCounter(lightboxState.index + 1, lightboxState.items.length)}
               </p>
             </div>
 
@@ -1376,7 +1396,7 @@ export default function PacotePublico() {
                         lightboxState.side === 'spread' ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300'
                       }`}
                     >
-                      Spread
+                      {copy.spread}
                     </button>
                   )}
                   {activeLightboxItem.frontUrl && (
@@ -1387,7 +1407,7 @@ export default function PacotePublico() {
                         lightboxState.side === 'front' ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300'
                       }`}
                     >
-                      Front
+                      {copy.front}
                     </button>
                   )}
                   {activeLightboxItem.backUrl && (
@@ -1398,7 +1418,7 @@ export default function PacotePublico() {
                         lightboxState.side === 'back' ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300'
                       }`}
                     >
-                      Back
+                      {copy.back}
                     </button>
                   )}
                 </div>
@@ -1407,7 +1427,7 @@ export default function PacotePublico() {
               <button
                 type="button"
                 onClick={() => setLightboxState(null)}
-                aria-label="Close"
+                aria-label={copy.closeAria}
                 className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800 cursor-pointer"
               >
                 <X size={18} />
@@ -1426,7 +1446,7 @@ export default function PacotePublico() {
             {lightboxState.items.length > 1 && (
               <button
                 type="button"
-                aria-label="Previous"
+                aria-label={copy.previousAria}
                 onClick={() => navigateLightbox(-1)}
                 className="absolute left-2 sm:left-4 z-10 p-2.5 rounded-full bg-black/70 border border-zinc-700 text-white hover:bg-black cursor-pointer"
               >
@@ -1452,13 +1472,13 @@ export default function PacotePublico() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[78vh] w-full max-w-4xl overflow-y-auto px-1">
                   <img
                     src={activeLightboxItem.frontUrl}
-                    alt={`${lightboxState.talentName} - Front`}
+                    alt={`${formatTalentDisplayName(lightboxState.talentName, copy.talentFallback)} - ${copy.front}`}
                     draggable={false}
                     className="w-full max-h-[72vh] object-contain rounded-lg shadow-2xl bg-white"
                   />
                   <img
                     src={activeLightboxItem.backUrl}
-                    alt={`${lightboxState.talentName} - Back`}
+                    alt={`${formatTalentDisplayName(lightboxState.talentName, copy.talentFallback)} - ${copy.back}`}
                     draggable={false}
                     className="w-full max-h-[72vh] object-contain rounded-lg shadow-2xl bg-white"
                   />
@@ -1466,7 +1486,7 @@ export default function PacotePublico() {
               ) : (
                 <img
                   src={activeLightboxUrl}
-                  alt={lightboxState.talentName}
+                  alt={formatTalentDisplayName(lightboxState.talentName, copy.talentFallback)}
                   draggable={false}
                   className="max-h-[78vh] max-w-full object-contain rounded-lg shadow-2xl"
                 />
@@ -1476,7 +1496,7 @@ export default function PacotePublico() {
             {lightboxState.items.length > 1 && (
               <button
                 type="button"
-                aria-label="Next"
+                aria-label={copy.nextAria}
                 onClick={() => navigateLightbox(1)}
                 className="absolute right-2 sm:right-4 z-10 p-2.5 rounded-full bg-black/70 border border-zinc-700 text-white hover:bg-black cursor-pointer"
               >
@@ -1490,8 +1510,7 @@ export default function PacotePublico() {
               className="text-center text-[11px] text-zinc-400 sm:hidden pb-1"
               onClick={(e) => e.stopPropagation()}
             >
-              Swipe left or right to browse ({lightboxState.index + 1}/
-              {lightboxState.items.length})
+              {copy.swipeHint(lightboxState.index + 1, lightboxState.items.length)}
             </div>
           )}
         </div>

@@ -17,6 +17,7 @@ import { auth, db } from '../firebase';
 import { logActivity, resolveActorName } from './auditLogService';
 import { stripEmojis } from '../utils/fichaValidation';
 import { verifyCurrentUserIsAdmin } from '../utils/roleUtils';
+import { toBrazilianTitleCase } from '../utils/textFormatters';
 import { resolveCompositeName } from '../utils/compositeNaming';
 import { collectTalentPhotos } from '../components/talents/TalentPhotosManager';
 import { extractCuratedPolas } from '../components/talents/TalentCuratedPolasTab';
@@ -27,6 +28,28 @@ export const PACKAGE_TRASH_RETENTION_MS =
 const purgingPackageTokens = new Set();
 
 export const PACKAGE_TYPE_ORDER = ['COMPO', 'MODELS', 'POLA'];
+
+export const PACKAGE_LANGUAGE_OPTIONS = [
+  { id: 'pt-BR', shortLabel: 'PT', label: 'Português (pt-BR)' },
+  { id: 'en-US', shortLabel: 'EN', label: 'Inglês (en-US)' },
+  { id: 'es-419', shortLabel: 'ES', label: 'Espanhol (es-419)' },
+];
+
+export const VALID_PACKAGE_LANGUAGES = ['pt-BR', 'en-US', 'es-419'];
+
+export function normalizePackageLanguage(value, fallback = '') {
+  const norm = String(value || '').trim().toLowerCase();
+  if (norm === 'pt' || norm === 'pt-br') return 'pt-BR';
+  if (norm === 'en' || norm === 'en-us') return 'en-US';
+  if (norm === 'es' || norm === 'es-419' || norm === 'es-es') return 'es-419';
+  return fallback;
+}
+
+export function getPackageLanguageMeta(value) {
+  const normalized = normalizePackageLanguage(value, '');
+  if (!normalized) return null;
+  return PACKAGE_LANGUAGE_OPTIONS.find((opt) => opt.id === normalized) || null;
+}
 
 export const PACKAGE_TYPES = {
   COMPO: {
@@ -453,13 +476,14 @@ export function buildTalentPackageSnapshot(
     return /cm|m|ft|'|"/i.test(val) ? val : `${val} cm`;
   };
 
+  const rawStageName =
+    cleanPublicField(talent?.stageName) ||
+    cleanPublicField(talent?.artisticName) ||
+    cleanPublicField(talent?.fullName);
+
   return {
     talentId: String(talent?.id || ''),
-    nomeArtistico:
-      cleanPublicField(talent?.stageName) ||
-      cleanPublicField(talent?.artisticName) ||
-      cleanPublicField(talent?.fullName) ||
-      'Talent',
+    nomeArtistico: toBrazilianTitleCase(rawStageName) || 'Talent',
     codigo: cleanPublicField(talent?.code),
     coverPhoto,
     measurements: {
@@ -472,6 +496,16 @@ export function buildTalentPackageSnapshot(
       busto: ensureCm(bustoRaw),
       cintura: ensureCm(cinturaRaw),
       quadril: ensureCm(quadrilRaw),
+      manequim:
+        cleanPublicField(talent?.manequim) ||
+        cleanPublicField(talent?.dressSize) ||
+        cleanPublicField(info.manequim) ||
+        cleanPublicField(info.dressSize) ||
+        cleanPublicField(meas.manequim) ||
+        cleanPublicField(meas.mannequin) ||
+        cleanPublicField(meas.dressSize) ||
+        cleanPublicField(attrs.manequim) ||
+        cleanPublicField(attrs.dressSize),
       sapato:
         cleanPublicField(info.sapato) ||
         cleanPublicField(meas.shoes) ||
@@ -497,6 +531,7 @@ export async function createPackage({
   clientName,
   packageTypes,
   type = 'MODELS',
+  language = '',
   talents = [],
   agencyUnit = 'ÉVORA MODELS',
   user = null,
@@ -504,11 +539,17 @@ export async function createPackage({
 }) {
   const cleanTitle = stripEmojis(title).trim();
   const cleanClient = stripEmojis(clientName).trim();
+  const validLanguage = normalizePackageLanguage(language, '');
   const validTypes = normalizePackageTypes(
     Array.isArray(packageTypes) ? packageTypes : [type],
     []
   );
 
+  if (!validLanguage) {
+    throw new Error(
+      'Selecione o idioma do pacote (Português, Inglês ou Espanhol).'
+    );
+  }
   if (validTypes.length === 0) {
     throw new Error('Selecione pelo menos um tipo de pacote.');
   }
@@ -539,6 +580,7 @@ export async function createPackage({
     clientName: cleanClient,
     type: validTypes[0],
     packageTypes: validTypes,
+    language: validLanguage,
     agencyUnit: stripEmojis(agencyUnit).trim() || 'ÉVORA MODELS',
     talents: snapshots,
     status: 'awaiting_client',
@@ -746,6 +788,16 @@ export async function updatePackage(token, updates = {}, user = null) {
     throw new Error('Informe o nome do cliente / marca.');
   }
 
+  const hasExplicitLanguage = updates.language !== undefined;
+  const nextLanguage = hasExplicitLanguage
+    ? normalizePackageLanguage(updates.language, '')
+    : normalizePackageLanguage(existing.language, '');
+  if (hasExplicitLanguage && !nextLanguage) {
+    throw new Error(
+      'Selecione o idioma do pacote (Português, Inglês ou Espanhol).'
+    );
+  }
+
   const existingTypes = getPackageTypes(existing);
   const hasExplicitTypes =
     Array.isArray(updates.packageTypes) || typeof updates.type === 'string';
@@ -845,14 +897,19 @@ export async function updatePackage(token, updates = {}, user = null) {
 
   const nextTypesLabel = formatPackageTypesLabel(nextTypes);
 
-  await updateDoc(ref, {
+  const updatePayload = {
     title: cleanTitle,
     clientName: cleanClient,
     type: nextTypes[0],
     packageTypes: nextTypes,
     talents: nextTalents,
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (hasExplicitLanguage) {
+    updatePayload.language = nextLanguage;
+  }
+
+  await updateDoc(ref, updatePayload);
 
   try {
     const actor = user || auth.currentUser;
@@ -878,6 +935,7 @@ export async function updatePackage(token, updates = {}, user = null) {
     clientName: cleanClient,
     type: nextTypes[0],
     packageTypes: nextTypes,
+    ...(nextLanguage ? { language: nextLanguage } : {}),
     talents: nextTalents,
   };
 }

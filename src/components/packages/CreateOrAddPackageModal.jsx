@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import {
+  PACKAGE_LANGUAGE_OPTIONS,
   PACKAGE_TYPES,
   addTalentsToPackage,
   arePackageTypesEqual,
@@ -29,16 +30,19 @@ import {
   formatPackageTypesLabel,
   getPackageTypes,
   getTalentMediaByType,
+  normalizePackageLanguage,
   normalizePackageTypes,
   refreshPackageMedia,
   updatePackage,
 } from '../../services/packagesService';
 import { stripEmojis } from '../../utils/fichaValidation';
+import { toBrazilianTitleCase } from '../../utils/textFormatters';
 import { resolveCompositeName } from '../../utils/compositeNaming';
 import SmartImage from '../ui/SmartImage';
 
 function getTalentName(t) {
-  return t?.stageName || t?.artisticName || t?.fullName || 'Talento';
+  const raw = t?.stageName || t?.artisticName || t?.fullName || '';
+  return toBrazilianTitleCase(raw) || 'Talento';
 }
 
 function getTalentInitials(t) {
@@ -90,6 +94,7 @@ export default function CreateOrAddPackageModal({
   const [talentSearch, setTalentSearch] = useState('');
   const [title, setTitle] = useState('');
   const [clientName, setClientName] = useState('');
+  const [language, setLanguage] = useState('');
   const [selectedTypes, setSelectedTypes] = useState(['COMPO']);
   const [selectedCompoUrlsByTalent, setSelectedCompoUrlsByTalent] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -160,6 +165,7 @@ export default function CreateOrAddPackageModal({
       setTalentSearch('');
       setTitle(editingPackage.title || '');
       setClientName(editingPackage.clientName || '');
+      setLanguage(normalizePackageLanguage(editingPackage.language, ''));
       setSelectedTypes(getPackageTypes(editingPackage));
       const initialCompoMap = {};
       (Array.isArray(editingPackage.talents) ? editingPackage.talents : []).forEach(
@@ -203,6 +209,7 @@ export default function CreateOrAddPackageModal({
     setTalentSearch('');
     setTitle('');
     setClientName('');
+    setLanguage('');
     setSelectedTypes(['COMPO']);
     setSelectedCompoUrlsByTalent({});
     setErrorMsg('');
@@ -393,12 +400,17 @@ export default function CreateOrAddPackageModal({
 
     const cleanTitle = stripEmojis(title).trim();
     const cleanClient = stripEmojis(clientName).trim();
+    const validLanguage = normalizePackageLanguage(language, '');
     if (!cleanTitle) {
       setErrorMsg('Informe o nome do pacote.');
       return;
     }
     if (!cleanClient) {
       setErrorMsg('Informe o nome do cliente / marca.');
+      return;
+    }
+    if (!validLanguage) {
+      setErrorMsg('Selecione o idioma do pacote antes de continuar.');
       return;
     }
 
@@ -411,6 +423,7 @@ export default function CreateOrAddPackageModal({
           {
             title: cleanTitle,
             clientName: cleanClient,
+            language: validLanguage,
             packageTypes: selectedTypes,
             type: selectedTypes[0],
             talents: selectedTalents,
@@ -426,6 +439,7 @@ export default function CreateOrAddPackageModal({
         const res = await createPackage({
           title: cleanTitle,
           clientName: cleanClient,
+          language: validLanguage,
           packageTypes: selectedTypes,
           type: selectedTypes[0],
           talents: selectedTalents,
@@ -813,6 +827,69 @@ export default function CreateOrAddPackageModal({
                 </div>
               </div>
 
+              {/* Idioma do Pacote (Obrigatório) */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-zinc-300">
+                    Idioma do pacote <span className="text-red-400">*</span>
+                  </label>
+                  <span
+                    className={`text-[11px] ${
+                      !language
+                        ? 'text-amber-400 font-medium'
+                        : 'text-[#A1A1AA]'
+                    }`}
+                  >
+                    {!language
+                      ? 'Selecione o idioma do pacote'
+                      : 'Idioma inicial na visualização do cliente'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {PACKAGE_LANGUAGE_OPTIONS.map((langOpt) => {
+                    const isSelected = language === langOpt.id;
+                    return (
+                      <button
+                        key={langOpt.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          setLanguage(langOpt.id);
+                          if (errorMsg) setErrorMsg('');
+                        }}
+                        className={`px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                          isSelected
+                            ? 'bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA]'
+                            : 'bg-[#09090B] text-[#F4F4F5] border-[#27272A] hover:border-zinc-500'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                              isSelected
+                                ? 'bg-[#09090B] border-[#09090B] text-[#FAFAFA]'
+                                : 'border-zinc-600 text-transparent'
+                            }`}
+                          >
+                            <Check className="w-2.5 h-2.5 stroke-[3]" />
+                          </span>
+                          <span className="text-xs font-medium truncate">
+                            {langOpt.label}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-[10px] font-bold tracking-wider uppercase shrink-0 ${
+                            isSelected ? 'text-zinc-700' : 'text-[#A1A1AA]'
+                          }`}
+                        >
+                          {langOpt.shortLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Tipo de Pacote (Multi-Select Cards) */}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1161,7 +1238,8 @@ export default function CreateOrAddPackageModal({
                   disabled={
                     isSubmitting ||
                     selectedTalents.length === 0 ||
-                    selectedTypes.length === 0
+                    selectedTypes.length === 0 ||
+                    !normalizePackageLanguage(language, '')
                   }
                   className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-[#FAFAFA] hover:bg-zinc-200 disabled:opacity-40 disabled:cursor-not-allowed text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
                 >

@@ -4,14 +4,18 @@ import { useTheme } from '../context/ThemeContext';
 
 export default function ThemeToggle({ className = '', locale = 'pt-BR' }) {
   const { isDark, toggleTheme } = useTheme();
-  const label =
-    locale === 'en'
-      ? isDark
-        ? 'Switch to light mode'
-        : 'Switch to dark mode'
-      : isDark
-      ? 'Alternar para modo claro'
-      : 'Alternar para modo escuro';
+  const normalizedLocale = String(locale || '').trim().toLowerCase();
+  const label = normalizedLocale.startsWith('en')
+    ? isDark
+      ? 'Switch to light mode'
+      : 'Switch to dark mode'
+    : normalizedLocale.startsWith('es')
+    ? isDark
+      ? 'Cambiar a modo claro'
+      : 'Cambiar a modo oscuro'
+    : isDark
+    ? 'Alternar para modo claro'
+    : 'Alternar para modo escuro';
 
   return (
     <button

@@ -28,6 +28,7 @@ import {
   buildPackagePublicUrl,
   buildPackageWhatsappUrl,
   formatPackageDateTime,
+  getPackageLanguageMeta,
   getPackageTrashRemainingDays,
   getPackageTypes,
   movePackageToTrash,
@@ -743,6 +744,7 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
               const token = pkg.token || pkg.id;
               const pkgTalents = Array.isArray(pkg.talents) ? pkg.talents : [];
               const pkgTypes = getPackageTypes(pkg);
+              const langMeta = getPackageLanguageMeta(pkg.language);
               const remainingDays = getPackageTrashRemainingDays(pkg);
               const remainingLabel =
                 remainingDays === null
@@ -770,6 +772,14 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                               {PACKAGE_TYPES[t]?.label || t}
                             </span>
                           ))}
+                          {langMeta && (
+                            <span
+                              title={langMeta.label}
+                              className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-semibold tracking-wider text-[#A1A1AA]"
+                            >
+                              {langMeta.shortLabel}
+                            </span>
+                          )}
                           <span className="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-300 border border-dashed border-rose-500/45 text-[10px] font-medium tabular-nums">
                             {remainingLabel}
                           </span>
@@ -907,6 +917,7 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
               const publicUrl = buildPackagePublicUrl(token);
               const pkgTalents = Array.isArray(pkg.talents) ? pkg.talents : [];
               const pkgTypes = getPackageTypes(pkg);
+              const langMeta = getPackageLanguageMeta(pkg.language);
               const statusMeta =
                 PACKAGE_STATUS_META[pkg.status] ||
                 PACKAGE_STATUS_META.awaiting_client;
@@ -958,6 +969,14 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                                 {PACKAGE_TYPES[t]?.label || t}
                               </span>
                             ))}
+                            {langMeta && (
+                              <span
+                                title={langMeta.label}
+                                className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-semibold tracking-wider text-[#A1A1AA]"
+                              >
+                                {langMeta.shortLabel}
+                              </span>
+                            )}
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${statusMeta.badgeClass}`}
                             >
