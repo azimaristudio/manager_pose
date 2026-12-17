@@ -43,7 +43,7 @@ const INPUT_CLASS =
   'w-full px-3 py-2.5 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none transition-colors';
 
 const SELECT_CLASS =
-  'w-full h-10 px-3 pr-8 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] appearance-none outline-none cursor-pointer transition-colors';
+  'w-full min-w-0 h-9 px-2.5 sm:px-3 pr-7 sm:pr-8 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] appearance-none outline-none cursor-pointer transition-colors';
 
 const INITIAL_MEASUREMENTS = {
   weight: '',
@@ -137,7 +137,7 @@ export default function AtualizarPolas() {
   const [guideGender, setGuideGender] = useState(() =>
     isLockedMale ? 'masculino' : 'feminino'
   );
-  const [isGuideOpen, setIsGuideOpen] = useState(true);
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [isGuideLightboxOpen, setIsGuideLightboxOpen] = useState(false);
 
   const activeGuideImage =
@@ -502,7 +502,7 @@ export default function AtualizarPolas() {
             Atualização de Medidas &amp; Polas
           </h1>
           <p className="text-xs sm:text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
-            Envie suas medidas atualizadas e fotos polas recentes para
+            Envie suas fotos polas recentes e medidas atualizadas para
             acompanhamento da agência.
           </p>
         </header>
@@ -540,7 +540,7 @@ export default function AtualizarPolas() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
           {/* Identificação (quando aberto via link genérico /atualizar-polas) */}
           {!hasPersonalizedTarget && (
             <section className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-4">
@@ -591,137 +591,7 @@ export default function AtualizarPolas() {
             </section>
           )}
 
-          {/* Card 1: Medidas Atualizadas (somente 4 medidas semanais em grid 2x2) */}
-          <section className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-5">
-            <div className="pb-3 border-b border-[#27272A] flex items-start gap-2.5">
-              <Ruler className="w-4 h-4 text-[#F4F4F5] shrink-0 mt-1" />
-              <div>
-                <h2 className="font-serif text-lg font-medium text-[#F4F4F5]">
-                  Medidas Atualizadas
-                </h2>
-                <p className="text-xs text-[#A1A1AA] mt-0.5">
-                  Preencha os campos que deseja atualizar.
-                </p>
-              </div>
-            </div>
-
-            {/* Banner colapsável: Guia ilustrado de medição */}
-            <div className="bg-[#09090B] border border-[#27272A] rounded-xl overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setIsGuideOpen((prev) => !prev)}
-                aria-expanded={isGuideOpen}
-                className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#1C1C21] transition-colors cursor-pointer"
-              >
-                <span className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#F4F4F5]">
-                  <HelpCircle className="w-4 h-4 text-[#A1A1AA] shrink-0" />
-                  <span>Como tirar suas medidas? (Ver guia ilustrado)</span>
-                </span>
-                <ChevronDown
-                  className={`w-4 h-4 text-[#A1A1AA] shrink-0 transition-transform duration-200 ${
-                    isGuideOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {isGuideOpen && (
-                <div className="p-3 sm:p-4 border-t border-[#27272A] space-y-3">
-                  {showManualGenderToggle && (
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
-                        Modelo de guia:
-                      </span>
-                      <div className="inline-flex p-1 rounded-lg bg-[#141417] border border-[#27272A] gap-1">
-                        {[
-                          { key: 'feminino', label: 'Feminino' },
-                          { key: 'masculino', label: 'Masculino' },
-                        ].map((option) => {
-                          const isActive = guideGender === option.key;
-                          return (
-                            <button
-                              key={option.key}
-                              type="button"
-                              onClick={() => setGuideGender(option.key)}
-                              data-filter-preset={isActive ? 'active' : 'inactive'}
-                              className={`px-3 py-1 rounded-md text-xs transition-colors cursor-pointer ${
-                                isActive
-                                  ? 'font-semibold bg-[#FAFAFA] text-[#09090B]'
-                                  : 'font-medium text-[#A1A1AA] hover:text-[#F4F4F5]'
-                              }`}
-                            >
-                              {option.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setIsGuideLightboxOpen(true)}
-                    className="w-full block group focus:outline-none"
-                    aria-label={`Ampliar ${activeGuideLabel}`}
-                  >
-                    <img
-                      src={activeGuideImage}
-                      alt={activeGuideLabel}
-                      className="rounded-xl border border-[#27272A] w-full max-h-[420px] object-contain bg-white cursor-zoom-in transition-opacity group-hover:opacity-95"
-                    />
-                  </button>
-
-                  <p className="text-[11px] text-[#A1A1AA] flex items-center justify-center gap-1.5">
-                    <ZoomIn className="w-3.5 h-3.5 shrink-0" />
-                    <span>Toque na imagem para ampliar</span>
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {[
-                { field: 'weight', label: 'Peso', options: WEIGHT_OPTIONS },
-                {
-                  field: 'bust',
-                  label: 'Busto / Tórax',
-                  options: BUST_WAIST_HIPS_OPTIONS,
-                },
-                {
-                  field: 'waist',
-                  label: 'Cintura',
-                  options: BUST_WAIST_HIPS_OPTIONS,
-                },
-                {
-                  field: 'hips',
-                  label: 'Quadril',
-                  options: BUST_WAIST_HIPS_OPTIONS,
-                },
-              ].map(({ field, label, options }) => (
-                <div key={field}>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                    {label}
-                  </label>
-                  <div className="relative">
-                    <select
-                      value={measurements[field]}
-                      onChange={(e) => updateMeasurement(field, e.target.value)}
-                      className={SELECT_CLASS}
-                    >
-                      <option value="">Sem alteração</option>
-                      {options.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-4 h-4 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Card 2: Polas da Semana (Template guiado em 4 ângulos) */}
+          {/* Card 1: Polas da Semana (Template guiado em 4 ângulos) */}
           <section className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-5">
             <div className="pb-3 border-b border-[#27272A] flex items-start justify-between gap-3">
               <div className="flex items-start gap-2.5">
@@ -896,6 +766,143 @@ export default function AtualizarPolas() {
                 placeholder='Ex: "Cortei o cabelo esta semana"'
                 className={INPUT_CLASS}
               />
+            </div>
+          </section>
+
+          {/* Card 2: Medidas Atualizadas (somente 4 medidas semanais em grid 2x2 compacto) */}
+          <section className="bg-[#141417] border border-[#27272A] rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <div className="pb-2.5 border-b border-[#27272A] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <div className="flex items-start gap-2.5">
+                <Ruler className="w-4 h-4 text-[#F4F4F5] shrink-0 mt-1" />
+                <div>
+                  <h2 className="font-serif text-lg font-medium text-[#F4F4F5]">
+                    Medidas Atualizadas
+                  </h2>
+                  <p className="text-xs text-[#A1A1AA] mt-0.5">
+                    Preencha os campos que deseja atualizar.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsGuideOpen((prev) => !prev)}
+                aria-expanded={isGuideOpen}
+                aria-controls="measurement-guide-panel"
+                className={
+                  isGuideOpen
+                    ? 'w-full sm:w-auto min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl border border-transparent bg-[#FAFAFA] hover:bg-zinc-200 text-xs sm:text-sm font-semibold text-[#09090B] inline-flex items-center justify-between sm:justify-center gap-2 transition-colors cursor-pointer'
+                    : 'w-full sm:w-auto min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl border border-[#FAFAFA]/30 bg-white/[0.06] hover:bg-[#1C1C21] hover:border-zinc-500 text-xs sm:text-sm font-semibold text-[#F4F4F5] inline-flex items-center justify-between sm:justify-center gap-2 transition-colors cursor-pointer'
+                }
+              >
+                <span className="inline-flex items-center gap-2">
+                  <HelpCircle className="w-4 h-4 shrink-0" />
+                  <span>Saiba como tirar suas medidas</span>
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                    isGuideOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            </div>
+
+            {isGuideOpen && (
+              <div
+                id="measurement-guide-panel"
+                className="p-3 sm:p-3.5 bg-[#09090B] border border-[#27272A] rounded-xl space-y-2.5 animate-content-fade"
+              >
+                {showManualGenderToggle && (
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                      Modelo de guia:
+                    </span>
+                    <div className="inline-flex p-1 rounded-lg bg-[#141417] border border-[#27272A] gap-1">
+                      {[
+                        { key: 'feminino', label: 'Feminino' },
+                        { key: 'masculino', label: 'Masculino' },
+                      ].map((option) => {
+                        const isActive = guideGender === option.key;
+                        return (
+                          <button
+                            key={option.key}
+                            type="button"
+                            onClick={() => setGuideGender(option.key)}
+                            data-filter-preset={isActive ? 'active' : 'inactive'}
+                            className={`px-3 py-1 rounded-md text-xs transition-colors cursor-pointer ${
+                              isActive
+                                ? 'font-semibold bg-[#FAFAFA] text-[#09090B]'
+                                : 'font-medium text-[#A1A1AA] hover:text-[#F4F4F5]'
+                            }`}
+                          >
+                            {option.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsGuideLightboxOpen(true)}
+                  className="w-full block group focus:outline-none"
+                  aria-label={`Ampliar ${activeGuideLabel}`}
+                >
+                  <img
+                    src={activeGuideImage}
+                    alt={activeGuideLabel}
+                    className="rounded-xl border border-[#27272A] w-full max-h-[420px] object-contain bg-white cursor-zoom-in transition-opacity group-hover:opacity-95"
+                  />
+                </button>
+
+                <p className="text-[11px] text-[#A1A1AA] flex items-center justify-center gap-1.5">
+                  <ZoomIn className="w-3.5 h-3.5 shrink-0" />
+                  <span>Toque na imagem para ampliar</span>
+                </p>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+              {[
+                { field: 'weight', label: 'Peso', options: WEIGHT_OPTIONS },
+                {
+                  field: 'bust',
+                  label: 'Busto / Tórax',
+                  options: BUST_WAIST_HIPS_OPTIONS,
+                },
+                {
+                  field: 'waist',
+                  label: 'Cintura',
+                  options: BUST_WAIST_HIPS_OPTIONS,
+                },
+                {
+                  field: 'hips',
+                  label: 'Quadril',
+                  options: BUST_WAIST_HIPS_OPTIONS,
+                },
+              ].map(({ field, label, options }) => (
+                <div key={field} className="min-w-0">
+                  <label className="block text-[11px] sm:text-xs font-medium text-zinc-400 mb-1">
+                    {label}
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={measurements[field]}
+                      onChange={(e) => updateMeasurement(field, e.target.value)}
+                      className={SELECT_CLASS}
+                    >
+                      <option value="">Sem alteração</option>
+                      {options.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[#A1A1AA] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
 
