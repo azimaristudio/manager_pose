@@ -60,6 +60,8 @@ import {
 } from '../../utils/compositeExporter';
 import { resolveCompositeName } from '../../utils/compositeNaming';
 import { Skeleton } from '../ui/Skeleton';
+import LightboxZoomControls from '../ui/LightboxZoomControls';
+import { useImageZoom } from '../../hooks/useImageZoom';
 
 export const OVERVIEW_SECTIONS = [
   { id: 'Info', key: 'info', label: 'Info', icon: User },
@@ -326,24 +328,9 @@ export default function TalentOverviewModal({
           event.stopPropagation();
           setLightboxState(null);
         } else if (event.key === 'ArrowLeft') {
-          setLightboxState((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  index:
-                    (prev.index - 1 + prev.items.length) % prev.items.length,
-                }
-              : null
-          );
+          navigateLightbox(-1);
         } else if (event.key === 'ArrowRight') {
-          setLightboxState((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  index: (prev.index + 1) % prev.items.length,
-                }
-              : null
-          );
+          navigateLightbox(1);
         }
         return;
       }
@@ -599,6 +586,19 @@ export default function TalentOverviewModal({
     setLightboxState({ items, index });
   };
 
+  const navigateLightbox = (direction) => {
+    setCompoLightboxView('spread');
+    setCompoExportError('');
+    setLightboxState((prev) =>
+      prev && prev.items.length > 1
+        ? {
+            ...prev,
+            index: (prev.index + direction + prev.items.length) % prev.items.length,
+          }
+        : prev
+    );
+  };
+
   const activeLightboxItem = lightboxState
     ? lightboxState.items[lightboxState.index] || null
     : null;
@@ -610,6 +610,28 @@ export default function TalentOverviewModal({
       ? activeLightboxItem.backUrl
       : activeLightboxItem.url
     : null;
+
+  const {
+    scale: lightboxScale,
+    zoomPercent: lightboxZoomPercent,
+    isZoomed: isLightboxZoomed,
+    isDragging: isLightboxDragging,
+    containerRef: lightboxContainerRef,
+    contentRef: lightboxContentRef,
+    zoomIn: zoomInLightbox,
+    zoomOut: zoomOutLightbox,
+    resetZoom: resetLightboxZoom,
+    viewportProps: lightboxViewportProps,
+    contentStyle: lightboxContentStyle,
+  } = useImageZoom({
+    enabled: Boolean(activeLightboxItem),
+    resetKey: activeLightboxItem
+      ? `${lightboxState.index}|${compoLightboxView}|${activeLightboxDisplayUrl}`
+      : 'closed',
+    canSwipe: Boolean(lightboxState && lightboxState.items.length > 1),
+    onSwipePrev: () => navigateLightbox(-1),
+    onSwipeNext: () => navigateLightbox(1),
+  });
 
   const handleCompositeLightboxExport = async (kind) => {
     if (!activeLightboxItem || compoExportBusy) return;
@@ -1326,6 +1348,14 @@ export default function TalentOverviewModal({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <LightboxZoomControls
+                scale={lightboxScale}
+                zoomPercent={lightboxZoomPercent}
+                onZoomOut={zoomOutLightbox}
+                onResetZoom={resetLightboxZoom}
+                onZoomIn={zoomInLightbox}
+              />
+
               {activeLightboxItem.isComposite ? (
                 <>
                   {activeLightboxItem.frontUrl && activeLightboxItem.backUrl && (
@@ -1422,52 +1452,51 @@ export default function TalentOverviewModal({
 
           {/* Imagem Centralizada + Controles Anterior/Próxima */}
           <div
+            ref={lightboxContainerRef}
             onClick={(e) => e.stopPropagation()}
-            className="relative flex-1 flex items-center justify-center max-w-5xl w-full mx-auto my-4 min-h-0"
+            {...lightboxViewportProps}
+            className={`relative flex-1 flex items-center justify-center max-w-5xl w-full mx-auto my-4 min-h-0 overflow-hidden touch-none select-none ${
+              isLightboxDragging
+                ? 'cursor-grabbing'
+                : isLightboxZoomed
+                ? 'cursor-grab'
+                : 'cursor-zoom-in'
+            }`}
           >
             {lightboxState.items.length > 1 && (
               <button
                 type="button"
-                onClick={() =>
-                  setLightboxState((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          index:
-                            (prev.index - 1 + prev.items.length) %
-                            prev.items.length,
-                        }
-                      : null
-                  )
-                }
+                onMouseDown={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onClick={() => navigateLightbox(-1)}
                 aria-label="Foto anterior"
-                className="absolute left-0 sm:left-2 z-10 p-2.5 rounded-full bg-[#141417]/90 hover:bg-[#27272A] border border-[#27272A] text-[#F4F4F5] transition-colors cursor-pointer"
+                className="absolute left-0 sm:left-2 z-20 p-2.5 rounded-full bg-[#141417]/90 hover:bg-[#27272A] border border-[#27272A] text-[#F4F4F5] transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
             )}
 
-            <img
-              src={activeLightboxDisplayUrl}
-              alt={activeLightboxItem.label || displayName}
-              className="max-h-[80vh] max-w-full rounded-xl border border-[#27272A] object-contain shadow-2xl"
-            />
+            <div
+              ref={lightboxContentRef}
+              style={lightboxContentStyle}
+              className="inline-flex items-center justify-center max-w-full max-h-full"
+            >
+              <img
+                src={activeLightboxDisplayUrl}
+                alt={activeLightboxItem.label || displayName}
+                draggable={false}
+                className="max-h-[80vh] max-w-full rounded-xl border border-[#27272A] object-contain shadow-2xl"
+              />
+            </div>
 
             {lightboxState.items.length > 1 && (
               <button
                 type="button"
-                onClick={() =>
-                  setLightboxState((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          index: (prev.index + 1) % prev.items.length,
-                        }
-                      : null
-                  )
-                }
+                onMouseDown={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onClick={() => navigateLightbox(1)}
                 aria-label="Próxima foto"
-                className="absolute right-0 sm:right-2 z-10 p-2.5 rounded-full bg-[#141417]/90 hover:bg-[#27272A] border border-[#27272A] text-[#F4F4F5] transition-colors cursor-pointer"
+                className="absolute right-0 sm:right-2 z-20 p-2.5 rounded-full bg-[#141417]/90 hover:bg-[#27272A] border border-[#27272A] text-[#F4F4F5] transition-colors cursor-pointer"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>

@@ -62,6 +62,9 @@ export const PACKAGE_VIEWER_COPY = {
     back: 'Verso',
     previousAria: 'Anterior',
     nextAria: 'Próxima',
+    zoomOutAria: 'Diminuir zoom',
+    zoomInAria: 'Aumentar zoom',
+    resetZoomAria: 'Resetar zoom (100%)',
     swipeHint: (idx, total) => `Deslize para os lados para navegar (${idx}/${total})`,
     poweredBy: 'Powered by Pose Manager',
     typeMeta: {
@@ -146,6 +149,9 @@ export const PACKAGE_VIEWER_COPY = {
     back: 'Back',
     previousAria: 'Previous',
     nextAria: 'Next',
+    zoomOutAria: 'Zoom out',
+    zoomInAria: 'Zoom in',
+    resetZoomAria: 'Reset zoom (100%)',
     swipeHint: (idx, total) => `Swipe left or right to browse (${idx}/${total})`,
     poweredBy: 'Powered by Pose Manager',
     typeMeta: {
@@ -231,6 +237,9 @@ export const PACKAGE_VIEWER_COPY = {
     back: 'Reverso',
     previousAria: 'Anterior',
     nextAria: 'Siguiente',
+    zoomOutAria: 'Alejar',
+    zoomInAria: 'Acercar',
+    resetZoomAria: 'Restablecer zoom (100%)',
     swipeHint: (idx, total) => `Desliza a los lados para navegar (${idx}/${total})`,
     poweredBy: 'Powered by Pose Manager',
     typeMeta: {

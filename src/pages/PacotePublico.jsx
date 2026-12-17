@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   Check,
@@ -19,6 +19,8 @@ import {
 import { useTheme } from '../context/ThemeContext';
 import ThemeToggle from '../components/ThemeToggle';
 import SmartImage from '../components/ui/SmartImage';
+import LightboxZoomControls from '../components/ui/LightboxZoomControls';
+import { useImageZoom } from '../hooks/useImageZoom';
 import {
   PACKAGE_LANGUAGE_OPTIONS,
   getPackageByToken,
@@ -107,14 +109,6 @@ export default function PacotePublico() {
   const [activeFolderTalent, setActiveFolderTalent] = useState(null);
   const [activeFolderType, setActiveFolderType] = useState('MODELS');
   const [lightboxState, setLightboxState] = useState(null); // { items, index, talentName, mediaType, side: 'spread' | 'front' | 'back' }
-  const [swipeOffsetX, setSwipeOffsetX] = useState(0);
-  const swipeRef = useRef({
-    active: false,
-    startX: 0,
-    startY: 0,
-    deltaX: 0,
-    deltaY: 0,
-  });
 
   const showToast = (message, type = 'info') => {
     setToast({ message, type });
@@ -295,7 +289,6 @@ export default function PacotePublico() {
       : [];
     if (items.length === 0) return;
     const first = items[startIndex] || items[0];
-    setSwipeOffsetX(0);
     setLightboxState({
       items,
       index: startIndex,
@@ -306,7 +299,6 @@ export default function PacotePublico() {
   };
 
   const navigateLightbox = (direction) => {
-    setSwipeOffsetX(0);
     setLightboxState((prev) => {
       if (!prev || !Array.isArray(prev.items) || prev.items.length <= 1) {
         return prev;
@@ -337,48 +329,6 @@ export default function PacotePublico() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [lightboxState]);
 
-  const handleLightboxTouchStart = (e) => {
-    if (!lightboxState || lightboxState.items.length <= 1) return;
-    const touch = e.touches?.[0];
-    if (!touch) return;
-    swipeRef.current = {
-      active: true,
-      startX: touch.clientX,
-      startY: touch.clientY,
-      deltaX: 0,
-      deltaY: 0,
-    };
-    setSwipeOffsetX(0);
-  };
-
-  const handleLightboxTouchMove = (e) => {
-    if (!swipeRef.current.active) return;
-    const touch = e.touches?.[0];
-    if (!touch) return;
-    const dx = touch.clientX - swipeRef.current.startX;
-    const dy = touch.clientY - swipeRef.current.startY;
-    swipeRef.current.deltaX = dx;
-    swipeRef.current.deltaY = dy;
-    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) {
-      setSwipeOffsetX(Math.max(-96, Math.min(96, dx * 0.45)));
-    }
-  };
-
-  const handleLightboxTouchEnd = () => {
-    if (!swipeRef.current.active) return;
-    const { deltaX, deltaY } = swipeRef.current;
-    swipeRef.current.active = false;
-    setSwipeOffsetX(0);
-    if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 50) {
-      navigateLightbox(deltaX < 0 ? 1 : -1);
-    }
-  };
-
-  const handleLightboxTouchCancel = () => {
-    swipeRef.current.active = false;
-    setSwipeOffsetX(0);
-  };
-
   const activeLightboxItem = lightboxState ? lightboxState.items[lightboxState.index] : null;
   const activeLightboxUrl = useMemo(() => {
     if (!activeLightboxItem || !lightboxState) return '';
@@ -386,6 +336,28 @@ export default function PacotePublico() {
     if (lightboxState.side === 'back' && activeLightboxItem.backUrl) return activeLightboxItem.backUrl;
     return activeLightboxItem.url || activeLightboxItem.frontUrl || activeLightboxItem.backUrl || '';
   }, [activeLightboxItem, lightboxState]);
+
+  const {
+    scale: lightboxScale,
+    zoomPercent: lightboxZoomPercent,
+    isZoomed: isLightboxZoomed,
+    isDragging: isLightboxDragging,
+    containerRef: lightboxContainerRef,
+    contentRef: lightboxContentRef,
+    zoomIn: zoomInLightbox,
+    zoomOut: zoomOutLightbox,
+    resetZoom: resetLightboxZoom,
+    viewportProps: lightboxViewportProps,
+    contentStyle: lightboxContentStyle,
+  } = useImageZoom({
+    enabled: Boolean(lightboxState && activeLightboxItem),
+    resetKey: lightboxState
+      ? `${lightboxState.index}|${lightboxState.side}|${activeLightboxUrl}`
+      : 'closed',
+    canSwipe: Boolean(lightboxState && lightboxState.items.length > 1),
+    onSwipePrev: () => navigateLightbox(-1),
+    onSwipeNext: () => navigateLightbox(1),
+  });
 
   const showConfirmationScreen = Boolean(submittedState && !viewingAgain);
 
@@ -1302,7 +1274,9 @@ export default function PacotePublico() {
                   <div
                     className={`grid gap-4 ${
                       currentFolderType === 'COMPO'
-                        ? 'grid-cols-1 md:grid-cols-2'
+                        ? currentFolderItems.length === 1
+                          ? 'grid-cols-1 max-w-3xl mx-auto w-full'
+                          : 'grid-cols-1 md:grid-cols-2'
                         : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
                     }`}
                   >
@@ -1381,7 +1355,20 @@ export default function PacotePublico() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+              <LightboxZoomControls
+                scale={lightboxScale}
+                zoomPercent={lightboxZoomPercent}
+                onZoomOut={zoomOutLightbox}
+                onResetZoom={resetLightboxZoom}
+                onZoomIn={zoomInLightbox}
+                labels={{
+                  zoomOut: copy.zoomOutAria,
+                  resetZoom: copy.resetZoomAria,
+                  zoomIn: copy.zoomInAria,
+                }}
+              />
+
               {(lightboxState.mediaType === 'COMPO' ||
                 activeLightboxItem.frontUrl ||
                 activeLightboxItem.backUrl) &&
@@ -1436,33 +1423,33 @@ export default function PacotePublico() {
           </div>
 
           <div
-            className="flex-1 flex items-center justify-center relative my-4 overflow-hidden touch-pan-y select-none"
+            ref={lightboxContainerRef}
+            className={`flex-1 flex items-center justify-center relative my-4 overflow-hidden touch-none select-none ${
+              isLightboxDragging
+                ? 'cursor-grabbing'
+                : isLightboxZoomed
+                ? 'cursor-grab'
+                : 'cursor-zoom-in'
+            }`}
             onClick={(e) => e.stopPropagation()}
-            onTouchStart={handleLightboxTouchStart}
-            onTouchMove={handleLightboxTouchMove}
-            onTouchEnd={handleLightboxTouchEnd}
-            onTouchCancel={handleLightboxTouchCancel}
+            {...lightboxViewportProps}
           >
             {lightboxState.items.length > 1 && (
               <button
                 type="button"
                 aria-label={copy.previousAria}
+                onMouseDown={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
                 onClick={() => navigateLightbox(-1)}
-                className="absolute left-2 sm:left-4 z-10 p-2.5 rounded-full bg-black/70 border border-zinc-700 text-white hover:bg-black cursor-pointer"
+                className="absolute left-2 sm:left-4 z-20 p-2.5 rounded-full bg-black/70 border border-zinc-700 text-white hover:bg-black cursor-pointer"
               >
                 <ChevronLeft size={20} />
               </button>
             )}
 
             <div
-              style={{
-                transform:
-                  swipeOffsetX !== 0
-                    ? `translateX(${swipeOffsetX}px)`
-                    : undefined,
-                transition:
-                  swipeOffsetX === 0 ? 'transform 180ms ease-out' : 'none',
-              }}
+              ref={lightboxContentRef}
+              style={lightboxContentStyle}
               className="w-full h-full flex items-center justify-center"
             >
               {lightboxState.side === 'spread' &&
@@ -1497,8 +1484,10 @@ export default function PacotePublico() {
               <button
                 type="button"
                 aria-label={copy.nextAria}
+                onMouseDown={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
                 onClick={() => navigateLightbox(1)}
-                className="absolute right-2 sm:right-4 z-10 p-2.5 rounded-full bg-black/70 border border-zinc-700 text-white hover:bg-black cursor-pointer"
+                className="absolute right-2 sm:right-4 z-20 p-2.5 rounded-full bg-black/70 border border-zinc-700 text-white hover:bg-black cursor-pointer"
               >
                 <ChevronRight size={20} />
               </button>
