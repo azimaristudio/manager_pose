@@ -16,6 +16,7 @@ import {
   formatMeasurementDisplay,
   rejectTalentUpdate,
 } from '../../services/talentUpdatesService';
+import { toBrazilianTitleCase } from '../../utils/textFormatters';
 
 function formatSubmissionDate(item) {
   const iso = item?.createdAtIso;
@@ -31,7 +32,9 @@ function formatSubmissionDate(item) {
 }
 
 function getTalentOptionLabel(talent) {
-  return talent?.artisticName || talent?.stageName || talent?.fullName || 'Sem nome';
+  const rawName =
+    talent?.artisticName || talent?.stageName || talent?.fullName || '';
+  return toBrazilianTitleCase(rawName) || 'Sem nome';
 }
 
 export default function PendingUpdatesModal({
@@ -147,8 +150,8 @@ export default function PendingUpdatesModal({
               </span>
             </div>
             <p className="text-xs text-[#A1A1AA] mt-1">
-              Revise medidas e polas enviadas pelas modelos e aplique ao perfil
-              em 1 clique.
+              Revise medidas e polas enviadas pelas modelos, vincule ao perfil
+              quando necessário e aplique em 1 clique.
             </p>
           </div>
 
@@ -226,11 +229,19 @@ export default function PendingUpdatesModal({
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-sm font-semibold text-[#F4F4F5] truncate">
-                          {item.talentName ||
+                          {toBrazilianTitleCase(item.talentName) ||
                             (targetTalent
                               ? getTalentOptionLabel(targetTalent)
                               : 'Talento não identificado')}
                         </h3>
+                        {!targetTalent && (
+                          <span
+                            data-pending-pill="true"
+                            className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-[10px] font-semibold text-amber-300"
+                          >
+                            Aguardando vínculo
+                          </span>
+                        )}
                         {item.instagram && (
                           <span className="text-xs text-[#A1A1AA]">
                             {item.instagram}
@@ -266,7 +277,7 @@ export default function PendingUpdatesModal({
                                 [item.id]: e.target.value,
                               }))
                             }
-                            aria-label="Selecionar talento para aplicar"
+                            aria-label="Vincular talento para aplicar"
                             className="w-full h-9 px-3 pr-8 bg-[#141417] border border-[#27272A] focus:border-zinc-500 rounded-lg text-base sm:text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
                           >
                             <option value="">Selecionar talento...</option>

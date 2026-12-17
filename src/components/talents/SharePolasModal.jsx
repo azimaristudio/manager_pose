@@ -101,8 +101,8 @@ export default function SharePolasModal({
             </span>
           </div>
           <p className="text-[11px] text-zinc-500">
-            Os envios ficam em fila de revisão para você aplicar em 1 clique sem
-            sobrescrever o perfil automaticamente.
+            Os envios ficam disponíveis para revisão e você aplica em 1 clique
+            sem sobrescrever o perfil automaticamente.
           </p>
         </div>
 

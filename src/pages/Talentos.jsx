@@ -191,6 +191,19 @@ export default function Talentos({
     [talents]
   );
 
+  const activeTalentIdSet = useMemo(
+    () => new Set(activeTalents.map((t) => String(t.id))),
+    [activeTalents]
+  );
+
+  const unassignedPendingPolasCount = useMemo(
+    () =>
+      activePendingUpdates.filter(
+        (item) => !item?.talentId || !activeTalentIdSet.has(String(item.talentId))
+      ).length,
+    [activePendingUpdates, activeTalentIdSet]
+  );
+
   useEffect(() => {
     if (isAdmin && Array.isArray(talents) && talents.length > 0) {
       purgeExpiredDeletedTalents(talents, { isAdmin });
@@ -1135,6 +1148,10 @@ export default function Talentos({
                           pendingPolasCount === 1
                             ? 'envio de Polas pendente'
                             : 'envios de Polas pendentes'
+                        }${
+                          unassignedPendingPolasCount > 0
+                            ? ` (${unassignedPendingPolasCount} aguardando vínculo)`
+                            : ''
                         }`
                       : null,
                   ]
@@ -1178,7 +1195,7 @@ export default function Talentos({
                     }`}
                   >
                     <Camera className="w-3.5 h-3.5 shrink-0" />
-                    <span>Revisar Polas ({pendingPolasCount})</span>
+                    <span>Polas pendentes ({pendingPolasCount})</span>
                   </button>
 
                   <button
@@ -1190,7 +1207,7 @@ export default function Talentos({
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border bg-[#141417]/90 border-amber-500/40 text-amber-200 hover:bg-amber-500/20 text-xs font-medium transition-colors cursor-pointer"
                   >
-                    <span>Abrir fila ({pendingPolasCount})</span>
+                    <span>Revisar envios ({pendingPolasCount})</span>
                   </button>
                 </>
               )}
@@ -1652,75 +1669,161 @@ export default function Talentos({
                 </button>
               </div>
             ) : filteredTalents.length === 0 ? (
-              <div className="bg-[#141417] border border-[#27272A] rounded-xl p-10 text-center space-y-3">
-                <div className="w-12 h-12 rounded-xl bg-[#09090B] border border-[#27272A] flex items-center justify-center mx-auto text-[#A1A1AA]">
-                  <Users className="w-5 h-5" />
+              pendingFilter === 'polas' && unassignedPendingPolasCount > 0 ? (
+                <div className="bg-[#141417] border border-[#27272A] rounded-xl p-10 text-center space-y-4">
+                  <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/35 flex items-center justify-center mx-auto text-amber-400">
+                    <Camera className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h3 className="text-base font-semibold text-[#F4F4F5]">
+                      {unassignedPendingPolasCount === 1
+                        ? '1 envio de Polas aguardando vínculo'
+                        : `${unassignedPendingPolasCount} envios de Polas aguardando vínculo`}
+                    </h3>
+                    <p className="text-xs text-[#A1A1AA] max-w-lg mx-auto leading-relaxed">
+                      Há{' '}
+                      {unassignedPendingPolasCount === 1
+                        ? 'um envio recebido'
+                        : `${unassignedPendingPolasCount} envios recebidos`}{' '}
+                      por link neutro que ainda não{' '}
+                      {unassignedPendingPolasCount === 1
+                        ? 'foi vinculado'
+                        : 'foram vinculados'}{' '}
+                      a um talento do elenco. Abra a revisão para vincular ao
+                      perfil correspondente e aplicar as Polas.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingUpdatesFocusTalentId(null);
+                        setIsPendingUpdatesOpen(true);
+                      }}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Revisar envios ({pendingPolasCount})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetAllFilters}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 text-[#F4F4F5] text-xs font-medium transition-colors cursor-pointer"
+                    >
+                      Limpar filtros
+                    </button>
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <h3 className="text-base font-semibold text-[#F4F4F5]">
-                    Nenhum talento encontrado
-                  </h3>
-                  <p className="text-xs text-[#A1A1AA] max-w-md mx-auto">
-                    Ajuste os filtros aplicados, a letra selecionada ou o termo de
-                    busca para visualizar o elenco cadastrado.
-                  </p>
+              ) : (
+                <div className="bg-[#141417] border border-[#27272A] rounded-xl p-10 text-center space-y-3">
+                  <div className="w-12 h-12 rounded-xl bg-[#09090B] border border-[#27272A] flex items-center justify-center mx-auto text-[#A1A1AA]">
+                    <Users className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-base font-semibold text-[#F4F4F5]">
+                      Nenhum talento encontrado
+                    </h3>
+                    <p className="text-xs text-[#A1A1AA] max-w-md mx-auto">
+                      Ajuste os filtros aplicados, a letra selecionada ou o termo de
+                      busca para visualizar o elenco cadastrado.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResetAllFilters}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 text-[#F4F4F5] text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    Limpar filtros
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleResetAllFilters}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-transparent border border-[#27272A] hover:bg-[#27272A]/60 text-[#F4F4F5] text-xs font-medium transition-colors cursor-pointer"
-                >
-                  Limpar filtros
-                </button>
-              </div>
-            ) : viewMode === 'CARDS' ? (
-              <div
-                className={`grid ${
-                  CARD_GRID_CLASS_MAP[cardDensity] || CARD_GRID_CLASS_MAP.large
-                } animate-content-fade`}
-              >
-                {paginatedTalents.map((talent) => (
-                  <TalentCard
-                    key={talent.id}
-                    talent={talent}
-                    density={cardDensity}
-                    isSelected={selectedIds.includes(talent.id)}
-                    pendingUpdatesCount={pendingUpdatesByTalentId[talent.id] || 0}
+              )
+            ) : (
+              <>
+                {pendingFilter === 'polas' && unassignedPendingPolasCount > 0 && (
+                  <div
+                    data-pending-banner="true"
+                    className="bg-amber-500/10 border border-amber-500/35 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <p
+                        data-pending-banner-title="true"
+                        className="text-xs font-semibold text-[#F4F4F5]"
+                      >
+                        {unassignedPendingPolasCount === 1
+                          ? 'Há também 1 envio por link neutro aguardando vínculo'
+                          : `Há também ${unassignedPendingPolasCount} envios por link neutro aguardando vínculo`}
+                      </p>
+                      <p
+                        data-pending-banner-sub="true"
+                        className="text-[11px] text-amber-200/90"
+                      >
+                        Essas submissões ainda não estão associadas a um perfil e aparecem apenas na revisão de envios.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      data-pending-btn="inactive"
+                      onClick={() => {
+                        setPendingUpdatesFocusTalentId(null);
+                        setIsPendingUpdatesOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border bg-[#141417]/90 border-amber-500/40 text-amber-200 hover:bg-amber-500/20 text-xs font-medium transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+                    >
+                      <Camera className="w-3.5 h-3.5 shrink-0" />
+                      <span>Revisar envios ({pendingPolasCount})</span>
+                    </button>
+                  </div>
+                )}
+                {viewMode === 'CARDS' ? (
+                  <div
+                    className={`grid ${
+                      CARD_GRID_CLASS_MAP[cardDensity] || CARD_GRID_CLASS_MAP.large
+                    } animate-content-fade`}
+                  >
+                    {paginatedTalents.map((talent) => (
+                      <TalentCard
+                        key={talent.id}
+                        talent={talent}
+                        density={cardDensity}
+                        isSelected={selectedIds.includes(talent.id)}
+                        pendingUpdatesCount={pendingUpdatesByTalentId[talent.id] || 0}
+                        onToggleSelect={toggleSelectTalent}
+                        onOpenOverview={(t, tab = 'Info') =>
+                          setOverviewState({ talent: t, tab })
+                        }
+                        onOpenCompoMake={(t) =>
+                          navigate('/compomake', { state: { talent: t || talent } })
+                        }
+                        onSharePolas={(t) => setPolasShareTalent(t || talent)}
+                        onEditTalent={handleEditTalent}
+                        onMarkInactive={handleMarkInactive}
+                        onRequestDelete={requestDeleteSingle}
+                        onContextMenu={handleOpenTalentContextMenu}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <TalentList
+                    talents={paginatedTalents}
+                    selectedIds={selectedIds}
+                    allSelected={allFilteredSelected}
+                    pendingUpdatesByTalentId={pendingUpdatesByTalentId}
+                    onToggleSelectAll={toggleSelectAll}
                     onToggleSelect={toggleSelectTalent}
                     onOpenOverview={(t, tab = 'Info') =>
                       setOverviewState({ talent: t, tab })
                     }
                     onOpenCompoMake={(t) =>
-                      navigate('/compomake', { state: { talent: t || talent } })
+                      navigate('/compomake', { state: t ? { talent: t } : undefined })
                     }
-                    onSharePolas={(t) => setPolasShareTalent(t || talent)}
+                    onSharePolas={(t) => setPolasShareTalent(t)}
                     onEditTalent={handleEditTalent}
                     onMarkInactive={handleMarkInactive}
                     onRequestDelete={requestDeleteSingle}
                     onContextMenu={handleOpenTalentContextMenu}
                   />
-                ))}
-              </div>
-            ) : (
-              <TalentList
-                talents={paginatedTalents}
-                selectedIds={selectedIds}
-                allSelected={allFilteredSelected}
-                pendingUpdatesByTalentId={pendingUpdatesByTalentId}
-                onToggleSelectAll={toggleSelectAll}
-                onToggleSelect={toggleSelectTalent}
-                onOpenOverview={(t, tab = 'Info') =>
-                  setOverviewState({ talent: t, tab })
-                }
-                onOpenCompoMake={(t) =>
-                  navigate('/compomake', { state: t ? { talent: t } : undefined })
-                }
-                onSharePolas={(t) => setPolasShareTalent(t)}
-                onEditTalent={handleEditTalent}
-                onMarkInactive={handleMarkInactive}
-                onRequestDelete={requestDeleteSingle}
-                onContextMenu={handleOpenTalentContextMenu}
-              />
+                )}
+              </>
             )}
 
             {/* 6. Rodapé de Paginação */}
