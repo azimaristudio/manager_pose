@@ -16,7 +16,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import { uploadMediaToR2 } from './storageService';
+import { deleteMediaFromR2, uploadMediaToR2 } from './storageService';
 import { logActivity, resolveActorName } from './auditLogService';
 import { verifyCurrentUserIsAdmin } from '../utils/roleUtils';
 import {
@@ -923,6 +923,110 @@ export async function confirmScheduledDeletion(talent) {
   return { formattedRemaining };
 }
 
+function collectUpdateMediaUrls(updateData) {
+  if (!updateData || typeof updateData !== 'object') return [];
+  const urls = new Set();
+  const push = (val) => {
+    if (typeof val === 'string' && val.trim()) {
+      urls.add(val.trim());
+    } else if (val && typeof val === 'object') {
+      [val.url, val.src, val.imageUrl].forEach((candidate) => {
+        if (typeof candidate === 'string' && candidate.trim()) {
+          urls.add(candidate.trim());
+        }
+      });
+    }
+  };
+  if (Array.isArray(updateData.polas)) updateData.polas.forEach(push);
+  if (Array.isArray(updateData.photos)) updateData.photos.forEach(push);
+  if (updateData.polaSlots && typeof updateData.polaSlots === 'object') {
+    Object.values(updateData.polaSlots).forEach(push);
+  }
+  return Array.from(urls);
+}
+
+/**
+ * Collects all persisted media URLs belonging to a talent document
+ * (excluding `deletedPhotoUrls`, which are managed by the 30-day Media Trash).
+ */
+export function collectTalentR2MediaUrls(talent) {
+  if (!talent || typeof talent !== 'object') return [];
+  const urls = new Set();
+
+  const pushUrl = (value) => {
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed && !trimmed.startsWith('blob:') && !trimmed.startsWith('data:')) {
+        urls.add(trimmed);
+      }
+    }
+  };
+
+  const pushEntry = (entry) => {
+    if (!entry) return;
+    if (typeof entry === 'string') {
+      pushUrl(entry);
+      return;
+    }
+    if (typeof entry === 'object') {
+      [
+        entry.url,
+        entry.src,
+        entry.imageUrl,
+        entry.frontUrl,
+        entry.backUrl,
+        entry.compositeUrl,
+      ].forEach(pushUrl);
+    }
+  };
+
+  const pushList = (list) => {
+    if (!Array.isArray(list)) return;
+    list.forEach(pushEntry);
+  };
+
+  [
+    talent.photoUrl,
+    talent.coverUrl,
+    talent.avatar,
+    talent.compositeUrl,
+    talent.compositeImageUrl,
+  ].forEach(pushUrl);
+
+  pushList(talent.photos);
+  pushList(talent.galleryUrls);
+  pushList(talent.galleryMedia);
+  pushList(talent.curatedPolas);
+  pushList(talent.polas);
+  pushList(talent.registroPolas);
+  pushList(talent.composites);
+
+  if (talent.polaSlots && typeof talent.polaSlots === 'object') {
+    Object.values(talent.polaSlots).forEach(pushEntry);
+  }
+
+  if (Array.isArray(talent.polaHistory)) {
+    talent.polaHistory.forEach((entry) => {
+      if (!entry || typeof entry !== 'object') return;
+      if (entry.slots && typeof entry.slots === 'object') {
+        Object.values(entry.slots).forEach(pushEntry);
+      }
+      pushList(entry.urls);
+      pushList(entry.polas);
+    });
+  }
+
+  if (talent.overview && typeof talent.overview === 'object') {
+    pushList(talent.overview.book);
+    pushList(talent.overview.compo);
+    pushList(talent.overview.snaps);
+    pushList(talent.overview.video);
+    pushList(talent.overview.docs);
+  }
+
+  return Array.from(urls);
+}
+
 export async function permanentlyDeleteTalent(talent) {
   if (!talent?.id) {
     throw new Error('ID do talento inválido para exclusão definitiva.');
@@ -941,10 +1045,11 @@ export async function permanentlyDeleteTalent(talent) {
     auth.currentUser?.email?.trim() ||
     resolveActorName();
 
-  // 1. Capture snapshot before deleting from Firestore
+  // 1. Capture snapshot and media URLs before deleting from Firestore
   const snapshotName = talent.stageName || talent.fullName || 'Talento';
   const snapshotCode = talent.code || '';
   const snapshotPhoto = talent.photoUrl || talent.coverUrl || null;
+  const mediaUrlsToDelete = new Set(collectTalentR2MediaUrls(talent));
 
   // 2. Permanently remove talent document from Firestore (never touches media_trash)
   await deleteDoc(doc(db, 'talents', talentId));
@@ -956,6 +1061,9 @@ export async function permanentlyDeleteTalent(talent) {
     );
     if (!updatesSnap.empty) {
       const docs = updatesSnap.docs;
+      docs.forEach((d) => {
+        collectUpdateMediaUrls(d.data()).forEach((u) => mediaUrlsToDelete.add(u));
+      });
       const CHUNK_SIZE = 450;
       for (let i = 0; i < docs.length; i += CHUNK_SIZE) {
         const batch = writeBatch(db);
@@ -970,7 +1078,19 @@ export async function permanentlyDeleteTalent(talent) {
     );
   }
 
-  // 4. Record immutable audit log entry with talent snapshot
+  // 4. Synchronized Cloudflare R2 cleanup (non-blocking if network/endpoint fails)
+  if (mediaUrlsToDelete.size > 0) {
+    try {
+      await deleteMediaFromR2(Array.from(mediaUrlsToDelete));
+    } catch (r2Err) {
+      console.warn(
+        `[permanentlyDeleteTalent] Falha ao remover mídias do R2 (${talentId}):`,
+        r2Err
+      );
+    }
+  }
+
+  // 5. Record immutable audit log entry with talent snapshot
   try {
     await logActivity({
       action: 'talent_purged',
@@ -1006,7 +1126,18 @@ export async function purgeExpiredDeletedTalents(
       if (purgingTalentIds.has(id)) return;
       purgingTalentIds.add(id);
       try {
+        const urls = collectTalentR2MediaUrls(talent);
         await deleteDoc(doc(db, 'talents', id));
+        if (urls.length > 0) {
+          try {
+            await deleteMediaFromR2(urls);
+          } catch (r2Err) {
+            console.warn(
+              `[Purge] Falha ao remover mídias do R2 (${id}):`,
+              r2Err
+            );
+          }
+        }
       } catch (err) {
         if (err?.code !== 'permission-denied') {
           console.warn(
@@ -1026,7 +1157,29 @@ export async function deleteTalent(talentId) {
     throw new Error('ID do talento inválido para exclusão.');
   }
   const talentRef = doc(db, 'talents', String(talentId));
+  let mediaUrls = [];
+  try {
+    const snap = await getDoc(talentRef);
+    if (snap.exists()) {
+      mediaUrls = collectTalentR2MediaUrls(snap.data());
+    }
+  } catch (readErr) {
+    console.warn(
+      `[deleteTalent] Não foi possível ler mídias antes da exclusão (${talentId}):`,
+      readErr
+    );
+  }
   await deleteDoc(talentRef);
+  if (mediaUrls.length > 0) {
+    try {
+      await deleteMediaFromR2(mediaUrls);
+    } catch (r2Err) {
+      console.warn(
+        `[deleteTalent] Falha ao remover mídias do R2 (${talentId}):`,
+        r2Err
+      );
+    }
+  }
 }
 
 export async function deleteTalentsBatch(talentIds = []) {
@@ -1034,6 +1187,22 @@ export async function deleteTalentsBatch(talentIds = []) {
     new Set((Array.isArray(talentIds) ? talentIds : []).filter(Boolean).map(String))
   );
   if (uniqueIds.length === 0) return;
+
+  const collectedUrls = new Set();
+  await Promise.allSettled(
+    uniqueIds.map(async (id) => {
+      try {
+        const snap = await getDoc(doc(db, 'talents', id));
+        if (snap.exists()) {
+          collectTalentR2MediaUrls(snap.data()).forEach((u) =>
+            collectedUrls.add(u)
+          );
+        }
+      } catch {
+        // Best-effort media collection before batch delete
+      }
+    })
+  );
 
   // Firestore writeBatch supports up to 500 operations per batch
   const CHUNK_SIZE = 450;
@@ -1044,6 +1213,17 @@ export async function deleteTalentsBatch(talentIds = []) {
       batch.delete(doc(db, 'talents', id));
     });
     await batch.commit();
+  }
+
+  if (collectedUrls.size > 0) {
+    try {
+      await deleteMediaFromR2(Array.from(collectedUrls));
+    } catch (r2Err) {
+      console.warn(
+        '[deleteTalentsBatch] Falha ao remover mídias do R2 em lote:',
+        r2Err
+      );
+    }
   }
 }
 

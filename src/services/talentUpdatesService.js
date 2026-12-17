@@ -2,6 +2,7 @@ import {
   addDoc,
   collection,
   doc,
+  getDoc,
   onSnapshot,
   query,
   serverTimestamp,
@@ -9,7 +10,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import { uploadMediaToR2 } from './storageService';
+import { deleteMediaFromR2, uploadMediaToR2 } from './storageService';
 import { logActivity } from './auditLogService';
 import {
   EYES_OPTIONS,
@@ -559,8 +560,49 @@ export async function applyTalentUpdate({ updateItem, targetTalent }) {
 export async function rejectTalentUpdate(updateId) {
   if (!updateId) return;
   const updateRef = doc(db, 'talent_updates', String(updateId));
+
+  const mediaUrlsToDelete = [];
+  try {
+    const snap = await getDoc(updateRef);
+    if (snap.exists()) {
+      const data = snap.data() || {};
+      const pushUrl = (val) => {
+        if (typeof val === 'string' && val.trim()) {
+          mediaUrlsToDelete.push(val.trim());
+        } else if (val && typeof val === 'object') {
+          [val.url, val.src, val.imageUrl].forEach((candidate) => {
+            if (typeof candidate === 'string' && candidate.trim()) {
+              mediaUrlsToDelete.push(candidate.trim());
+            }
+          });
+        }
+      };
+      if (Array.isArray(data.polas)) data.polas.forEach(pushUrl);
+      if (Array.isArray(data.photos)) data.photos.forEach(pushUrl);
+      if (data.polaSlots && typeof data.polaSlots === 'object') {
+        Object.values(data.polaSlots).forEach(pushUrl);
+      }
+    }
+  } catch (readErr) {
+    console.warn(
+      '[rejectTalentUpdate] Não foi possível ler mídias antes de rejeitar:',
+      readErr
+    );
+  }
+
   await updateDoc(updateRef, {
     status: 'rejected',
     rejectedAt: serverTimestamp(),
   });
+
+  if (mediaUrlsToDelete.length > 0) {
+    try {
+      await deleteMediaFromR2(mediaUrlsToDelete);
+    } catch (r2Err) {
+      console.warn(
+        '[rejectTalentUpdate] Falha ao remover polas rejeitadas do R2:',
+        r2Err
+      );
+    }
+  }
 }

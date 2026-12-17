@@ -13,7 +13,7 @@ import {
   Save,
 } from 'lucide-react';
 import { auth, db } from '../firebase';
-import { uploadMediaToR2 } from '../services/storageService';
+import { deleteMediaFromR2, uploadMediaToR2 } from '../services/storageService';
 import { useAuth } from '../context/AuthContext';
 import { sanitizeSocialHandle, stripEmojis } from '../utils/fichaValidation';
 import { validateImageFile } from '../utils/imageFileDiagnostics';
@@ -254,6 +254,8 @@ export default function MyAccount() {
 
     setIsSaving(true);
     try {
+      const previousPhotoUrl =
+        userProfile?.photoURL || currentUser.photoURL || '';
       let finalPhotoURL = photoURL || '';
       if (avatarFile instanceof File) {
         finalPhotoURL = await uploadMediaToR2(avatarFile, 'talents');
@@ -290,6 +292,21 @@ export default function MyAccount() {
       await setDoc(doc(db, 'users', currentUser.uid), firestorePayload, {
         merge: true,
       });
+
+      if (
+        avatarFile instanceof File &&
+        previousPhotoUrl &&
+        previousPhotoUrl !== finalPhotoURL
+      ) {
+        try {
+          await deleteMediaFromR2([previousPhotoUrl]);
+        } catch (r2Err) {
+          console.warn(
+            '[MyAccount] Falha ao remover avatar anterior do R2:',
+            r2Err
+          );
+        }
+      }
 
       updateLocalUserProfile({
         displayName: trimmedName,

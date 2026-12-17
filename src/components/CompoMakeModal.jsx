@@ -16,6 +16,7 @@ import {
 } from '../constants/compositeLayouts';
 import { stripEmojis } from '../utils/fichaValidation';
 import { normalizeCompositeName } from '../utils/compositeNaming';
+import { buildTalentCompoGallery } from './CompoMakeGalleryPickerModal';
 
 export const COMPOMAKE_DESIGNS = COMPOSITE_LAYOUTS.map((l) => l.label);
 
@@ -40,17 +41,7 @@ function getStatusDotClass(status) {
 }
 
 function getTalentPhotoCount(talent) {
-  if (!talent) return 0;
-  const pool = new Set();
-  if (talent.photoUrl) pool.add(talent.photoUrl);
-  if (talent.coverUrl) pool.add(talent.coverUrl);
-  if (Array.isArray(talent.galleryUrls)) {
-    talent.galleryUrls.filter(Boolean).forEach((u) => pool.add(u));
-  }
-  if (Array.isArray(talent.galleryMedia)) {
-    talent.galleryMedia.map((m) => m?.url).filter(Boolean).forEach((u) => pool.add(u));
-  }
-  return pool.size;
+  return buildTalentCompoGallery(talent).totalCount;
 }
 
 function LayoutBackWireframe({ layout }) {

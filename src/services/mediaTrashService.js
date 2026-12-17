@@ -7,6 +7,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { logActivity, resolveActorName } from './auditLogService';
+import { deleteMediaFromR2 } from './storageService';
 import { updateTalent } from './talentsService';
 
 export const MEDIA_TRASH_COLLECTION = 'media_trash';
@@ -709,26 +710,26 @@ export async function restoreMediaFromTrash(
 }
 
 async function tryDeleteR2Objects(items) {
-  const keys = Array.from(
-    new Set(
-      items
-        .map((item) => item?.storageKey || deriveStorageKeyFromUrl(item?.url))
-        .filter((k) => typeof k === 'string' && k.trim().length > 0)
-    )
-  );
-  if (keys.length === 0) return;
+  const targets = [];
+  items.forEach((item) => {
+    if (!item || typeof item !== 'object') return;
+    if (typeof item.storageKey === 'string' && item.storageKey.trim()) {
+      targets.push(item.storageKey.trim());
+    }
+    if (typeof item.url === 'string' && item.url.trim()) {
+      targets.push(item.url.trim());
+    }
+    const orig = item.originalItem;
+    if (orig && typeof orig === 'object') {
+      [orig.url, orig.frontUrl, orig.backUrl].forEach((candidate) => {
+        if (typeof candidate === 'string' && candidate.trim()) {
+          targets.push(candidate.trim());
+        }
+      });
+    }
+  });
 
-  try {
-    const res = await fetch('/.netlify/functions/r2-delete-object', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ keys }),
-    });
-    // Gracefully ignore if endpoint does not exist (404) or returns HTML
-    if (!res.ok) return;
-  } catch {
-    // Gracefully ignore if R2 delete endpoint is unavailable
-  }
+  return await deleteMediaFromR2(targets);
 }
 
 /**
@@ -743,10 +744,10 @@ export async function permanentlyDeleteTrashMedia(
     (item) => item && item.id
   );
   if (list.length === 0) {
-    return { deletedCount: 0 };
+    return { deletedCount: 0, r2Result: null };
   }
 
-  await tryDeleteR2Objects(list);
+  const r2Result = await tryDeleteR2Objects(list);
 
   const CHUNK_SIZE = 450;
   for (let i = 0; i < list.length; i += CHUNK_SIZE) {
@@ -789,7 +790,7 @@ export async function permanentlyDeleteTrashMedia(
     })
   );
 
-  return { deletedCount: list.length };
+  return { deletedCount: list.length, r2Result };
 }
 
 /**

@@ -32,8 +32,13 @@ import {
   UploadCloud,
   ExternalLink,
   Layers,
+  LayoutGrid,
 } from 'lucide-react';
 import CompoMakeModal from './CompoMakeModal';
+import CompoMakeGalleryPickerModal, {
+  buildTalentCompoGallery,
+} from './CompoMakeGalleryPickerModal';
+import SmartImage from './ui/SmartImage';
 import { uploadMediaToR2 } from '../services/storageService';
 import { updateTalent } from '../services/talentsService';
 import { logActivity } from '../services/auditLogService';
@@ -80,36 +85,6 @@ function getTalentDisplayName(talent) {
     .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
     .join(' ');
-}
-
-function collectTalentPhotoPool(talent) {
-  if (!talent) return [];
-  const seen = new Set();
-  const urls = [];
-  const addUrl = (u) => {
-    if (!u || typeof u !== 'string') return;
-    const trimmed = u.trim();
-    if (!trimmed || seen.has(trimmed)) return;
-    seen.add(trimmed);
-    urls.push(trimmed);
-  };
-
-  addUrl(talent.photoUrl);
-  addUrl(talent.coverUrl);
-  if (Array.isArray(talent.galleryUrls)) {
-    talent.galleryUrls.forEach(addUrl);
-  }
-  if (Array.isArray(talent.galleryMedia)) {
-    talent.galleryMedia.forEach((item) => addUrl(item?.url));
-  }
-  if (Array.isArray(talent.overview?.book)) {
-    talent.overview.book.forEach((item) => addUrl(item?.url));
-  }
-  if (Array.isArray(talent.overview?.snaps)) {
-    talent.overview.snaps.forEach((item) => addUrl(item?.url));
-  }
-
-  return urls;
 }
 
 function getEditorFrameSizeClass(slot) {
@@ -281,6 +256,7 @@ export default function CompoMakeEditor({ talents = [] }) {
 
   const [switchedContext, setSwitchedContext] = useState(null);
   const [isSwitchModalOpen, setIsSwitchModalOpen] = useState(false);
+  const [isGalleryPickerOpen, setIsGalleryPickerOpen] = useState(false);
 
   const activeTalent = useMemo(() => {
     const requested = switchedContext?.talent || location.state?.talent || null;
@@ -332,10 +308,11 @@ export default function CompoMakeEditor({ talents = [] }) {
   const talentAgencyLabel = `${activeTalent?.officeName || 'ÉVORA'} ${
     activeTalent?.officeSubtitle || 'MODELS'
   }`.trim();
-  const photoPool = useMemo(
-    () => collectTalentPhotoPool(activeTalent),
+  const talentGallery = useMemo(
+    () => buildTalentCompoGallery(activeTalent),
     [activeTalent]
   );
+  const photoPool = talentGallery.urls;
 
   const [slots, setSlots] = useState(() =>
     buildSlotsForLayout(initialLayoutObj)
@@ -505,7 +482,7 @@ export default function CompoMakeEditor({ talents = [] }) {
       return;
     }
 
-    const pool = collectTalentPhotoPool(activeTalent);
+    const pool = buildTalentCompoGallery(activeTalent).urls;
     setSlots(buildSlotsForLayout(targetLayout, [], pool));
     setActiveSlotIndex(0);
   }, [activeTalent, location.state, switchedContext]);
@@ -629,7 +606,10 @@ export default function CompoMakeEditor({ talents = [] }) {
     e.target.value = '';
   };
 
-  const handleAssignGalleryPhoto = (url) => {
+  const handleAssignGalleryPhoto = (
+    url,
+    { showFeedback = false, closePicker = false } = {}
+  ) => {
     updateActiveSlot({
       imageUrl: url,
       localFile: null,
@@ -640,6 +620,15 @@ export default function CompoMakeEditor({ talents = [] }) {
       flipX: false,
       flipY: false,
     });
+    if (closePicker) {
+      setIsGalleryPickerOpen(false);
+    }
+    if (showFeedback) {
+      showToast(
+        `Foto aplicada em ${activeSlot?.label || 'Slot'}`,
+        'Ajuste o enquadramento no editor ou escolha outro slot.'
+      );
+    }
   };
 
   const handleClearSlot = (index, e) => {
@@ -1859,51 +1848,90 @@ export default function CompoMakeEditor({ talents = [] }) {
 
           {/* Tira Rápida de Fotos do Talento */}
           <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-4">
-            <div className="flex items-center justify-between gap-3 mb-3">
-              <div className="flex items-center gap-2">
-                <ImageIcon className="w-4 h-4 text-[#A1A1AA]" />
+            <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <ImageIcon className="w-4 h-4 text-[#A1A1AA] shrink-0" />
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-[#F4F4F5]">
                   Fotos do Talento
                 </h2>
+                <span className="text-[11px] text-[#A1A1AA]">
+                  • Aplicando em{' '}
+                  <strong className="text-[#F4F4F5]">
+                    {activeSlot?.label}
+                  </strong>
+                </span>
               </div>
-              <span className="text-[11px] text-[#A1A1AA]">
-                Clique para aplicar em{' '}
-                <strong className="text-[#F4F4F5]">{activeSlot?.label}</strong>
-              </span>
+
+              {talentGallery.totalCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsGalleryPickerOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#09090B] hover:bg-[#27272A]/60 border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer shrink-0"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                  <span>Ver todas ({talentGallery.totalCount})</span>
+                </button>
+              )}
             </div>
 
-            {photoPool.length > 0 ? (
+            {talentGallery.stripItems.length > 0 ? (
               <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
-                {photoPool.map((url, idx) => {
-                  const isCurrentActive = activeSlot?.imageUrl === url;
+                {talentGallery.stripItems.map((item, idx) => {
+                  const isCurrentActive = activeSlot?.imageUrl === item.url;
                   const assignedLabels = slots
-                    .filter((s) => s.imageUrl === url)
+                    .filter((s) => s.imageUrl === item.url)
                     .map((s) => s.label);
+                  const badgeText =
+                    assignedLabels[0] || (item.isCover ? 'Capa' : '');
                   return (
                     <button
-                      key={`${url}-${idx}`}
+                      key={`${item.id}-${idx}`}
                       type="button"
-                      onClick={() => handleAssignGalleryPhoto(url)}
+                      onClick={() =>
+                        handleAssignGalleryPhoto(item.url, {
+                          showFeedback: true,
+                        })
+                      }
                       className={`relative w-16 h-20 rounded-xl overflow-hidden shrink-0 border transition-all cursor-pointer group ${
                         isCurrentActive
                           ? 'border-white ring-2 ring-white/40'
                           : 'border-[#27272A] hover:border-zinc-400'
                       }`}
                     >
-                      <img
-                        src={url}
-                        alt={`Foto ${idx + 1} de ${talentDisplayName}`}
+                      <SmartImage
+                        src={item.url}
+                        alt={
+                          item.label ||
+                          `Foto ${idx + 1} de ${talentDisplayName}`
+                        }
                         className="w-full h-full object-cover object-top"
-                        loading="lazy"
+                        wrapperClassName="w-full h-full"
                       />
-                      {assignedLabels.length > 0 && (
+                      {badgeText && (
                         <span className="photo-overlay-badge absolute bottom-1 left-1 right-1 px-1 py-0.5 rounded bg-black/80 text-[8px] font-semibold text-white truncate text-center">
-                          {assignedLabels[0]}
+                          {badgeText}
                         </span>
                       )}
                     </button>
                   );
                 })}
+
+                {talentGallery.totalCount > talentGallery.stripItems.length && (
+                  <button
+                    type="button"
+                    onClick={() => setIsGalleryPickerOpen(true)}
+                    className="w-16 h-20 rounded-xl shrink-0 border border-dashed border-[#27272A] hover:border-zinc-400 bg-[#09090B] hover:bg-[#27272A]/40 flex flex-col items-center justify-center gap-0.5 text-center transition-colors cursor-pointer px-1"
+                  >
+                    <span className="text-xs font-semibold text-[#F4F4F5] tabular-nums">
+                      +
+                      {talentGallery.totalCount -
+                        talentGallery.stripItems.length}
+                    </span>
+                    <span className="text-[9px] text-[#A1A1AA] leading-tight">
+                      Ver todas
+                    </span>
+                  </button>
+                )}
               </div>
             ) : (
               <div className="py-4 px-3 rounded-xl bg-[#09090B] border border-dashed border-[#27272A] text-center text-xs text-[#A1A1AA]">
@@ -2986,6 +3014,23 @@ export default function CompoMakeEditor({ talents = [] }) {
         initialDesign={activeLayout.id}
         mode="switch"
         onSelectTalent={handleSwitchTalent}
+      />
+
+      {/* Modal Galeria Completa do Talento */}
+      <CompoMakeGalleryPickerModal
+        isOpen={isGalleryPickerOpen}
+        onClose={() => setIsGalleryPickerOpen(false)}
+        talentDisplayName={talentDisplayName}
+        gallery={talentGallery}
+        slots={slots}
+        activeSlotIndex={activeSlotIndex}
+        onSelectSlot={setActiveSlotIndex}
+        onSelectPhoto={(item) =>
+          handleAssignGalleryPhoto(item.url, {
+            showFeedback: true,
+            closePicker: true,
+          })
+        }
       />
     </div>
   );

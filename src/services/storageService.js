@@ -1,4 +1,5 @@
 import imageCompression from 'browser-image-compression';
+import { auth } from '../firebase';
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
 const ALLOWED_VIDEO_TYPES = new Set([
@@ -177,4 +178,152 @@ export async function uploadMediaToR2(file, folder = 'talents', options = {}) {
   }
 
   return presignData.publicUrl;
+}
+
+const R2_DELETE_CHUNK_SIZE = 200;
+
+export function isDeletableR2Target(value) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.startsWith('blob:') ||
+    lower.startsWith('data:') ||
+    lower.includes('cloudinary.com')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Deletes one or more Cloudflare R2 objects (by public URL or object key)
+ * via the authenticated `r2-delete-object` Netlify Function.
+ * Never throws so Firestore operations and UI state are never blocked.
+ */
+export async function deleteMediaFromR2(urlsOrKeys = []) {
+  const rawList = Array.isArray(urlsOrKeys) ? urlsOrKeys : [urlsOrKeys];
+  const targets = Array.from(
+    new Set(
+      rawList
+        .map((item) => (typeof item === 'string' ? item.trim() : ''))
+        .filter(isDeletableR2Target)
+    )
+  );
+
+  if (targets.length === 0) {
+    return {
+      ok: true,
+      deleted: [],
+      notFound: [],
+      ignored: [],
+      failed: [],
+      skipped: true,
+    };
+  }
+
+  let idToken = '';
+  try {
+    idToken = (await auth.currentUser?.getIdToken?.()) || '';
+  } catch (err) {
+    console.warn('[storageService] Falha ao obter token Firebase para exclusão R2:', err);
+  }
+
+  if (!idToken) {
+    console.warn(
+      '[storageService] Usuário não autenticado; exclusão R2 ignorada.'
+    );
+    return {
+      ok: false,
+      unavailable: true,
+      deleted: [],
+      notFound: [],
+      ignored: [],
+      failed: [],
+    };
+  }
+
+  const aggregated = {
+    ok: true,
+    unavailable: false,
+    deleted: [],
+    notFound: [],
+    ignored: [],
+    failed: [],
+  };
+
+  for (let i = 0; i < targets.length; i += R2_DELETE_CHUNK_SIZE) {
+    const chunk = targets.slice(i, i + R2_DELETE_CHUNK_SIZE);
+    let res;
+    try {
+      res = await fetch('/.netlify/functions/r2-delete-object', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ targets: chunk }),
+      });
+    } catch (err) {
+      console.warn(
+        '[storageService] Endpoint /.netlify/functions/r2-delete-object inacessível:',
+        err
+      );
+      return {
+        ...aggregated,
+        ok: false,
+        unavailable: true,
+      };
+    }
+
+    const resContentType = res.headers.get('content-type')?.toLowerCase() || '';
+    if (res.status === 404 || !resContentType.includes('application/json')) {
+      console.warn(
+        '[storageService] Netlify Function de exclusão R2 indisponível neste ambiente.'
+      );
+      return {
+        ...aggregated,
+        ok: false,
+        unavailable: true,
+      };
+    }
+
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      console.warn('[storageService] Resposta inválida da exclusão R2.');
+      return {
+        ...aggregated,
+        ok: false,
+        unavailable: true,
+      };
+    }
+
+    if (!res.ok) {
+      console.warn(
+        `[storageService] Falha na exclusão R2 (status ${res.status}):`,
+        data?.error || 'Erro desconhecido'
+      );
+      aggregated.ok = false;
+      chunk.forEach((target) => {
+        aggregated.failed.push({
+          key: target,
+          error: data?.error || `HTTP ${res.status}`,
+        });
+      });
+      continue;
+    }
+
+    if (Array.isArray(data?.deleted)) aggregated.deleted.push(...data.deleted);
+    if (Array.isArray(data?.notFound)) aggregated.notFound.push(...data.notFound);
+    if (Array.isArray(data?.ignored)) aggregated.ignored.push(...data.ignored);
+    if (Array.isArray(data?.failed) && data.failed.length > 0) {
+      aggregated.failed.push(...data.failed);
+      aggregated.ok = false;
+    }
+  }
+
+  return aggregated;
 }

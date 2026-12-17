@@ -280,14 +280,22 @@ export default function MediaTrashModal({ isOpen, onClose, talents = [] }) {
     setBusyAction(true);
     setConfirmPermanent(null);
     try {
-      const { deletedCount } = await permanentlyDeleteTrashMedia(itemsToDelete);
+      const { deletedCount, r2Result } = await permanentlyDeleteTrashMedia(
+        itemsToDelete
+      );
       const deletedIdSet = new Set(itemsToDelete.map((i) => i.id));
       setSelectedIds((prev) => prev.filter((id) => !deletedIdSet.has(id)));
+      const hasR2PartialFailure =
+        r2Result && !r2Result.ok && !r2Result.unavailable && !r2Result.skipped;
       setToast({
         type: 'success',
         message:
           deletedCount === 1
-            ? 'Imagem excluída permanentemente da Lixeira.'
+            ? hasR2PartialFailure
+              ? 'Imagem excluída da Lixeira (alguns arquivos no storage não puderam ser removidos).'
+              : 'Imagem excluída permanentemente da Lixeira.'
+            : hasR2PartialFailure
+            ? `${deletedCount} imagens excluídas da Lixeira (alguns arquivos no storage não puderam ser removidos).`
             : `${deletedCount} imagens excluídas permanentemente da Lixeira.`,
       });
     } catch (err) {
