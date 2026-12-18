@@ -47,6 +47,7 @@ import TalentCuratedPolasTab, {
 } from './TalentCuratedPolasTab';
 import TalentCompositesTab from './TalentCompositesTab';
 import TalentPolasTab from './TalentPolasTab';
+import TalentVideosTab, { extractTalentVideos } from './TalentVideosTab';
 import { POLA_SLOT_DEFS } from '../../services/talentUpdatesService';
 import SmartImage from '../ui/SmartImage';
 import {
@@ -274,6 +275,10 @@ export default function TalentOverviewModal({
     () => new Set()
   );
   const [locallyRenamedCompos, setLocallyRenamedCompos] = useState({});
+  const [locallyAddedVideos, setLocallyAddedVideos] = useState([]);
+  const [locallyDeletedVideoIds, setLocallyDeletedVideoIds] = useState(
+    () => new Set()
+  );
   const [talentLogs, setTalentLogs] = useState([]);
   const [talentLogsLoading, setTalentLogsLoading] = useState(false);
   const [talentCalendarEvents, setTalentCalendarEvents] = useState([]);
@@ -585,6 +590,8 @@ export default function TalentOverviewModal({
     setLocallyDeletedCuratedPolaUrls(new Set());
     setLocallyDeletedCompoUrls(new Set());
     setLocallyRenamedCompos({});
+    setLocallyAddedVideos([]);
+    setLocallyDeletedVideoIds(new Set());
   }, [talent?.id, initialTab]);
 
   useEffect(() => {
@@ -592,6 +599,8 @@ export default function TalentOverviewModal({
     setLocallyDeletedCuratedPolaUrls(new Set());
     setLocallyDeletedCompoUrls(new Set());
     setLocallyRenamedCompos({});
+    setLocallyAddedVideos([]);
+    setLocallyDeletedVideoIds(new Set());
   }, [talent?.updatedAtIso]);
 
   useEffect(() => {
@@ -711,6 +720,15 @@ export default function TalentOverviewModal({
   const { groups: polaGroups, flatItems: allPolasFlat } = useMemo(
     () => buildTalentPolaGroups(talent, locallyDeletedPolaUrls),
     [talent, locallyDeletedPolaUrls]
+  );
+
+  const talentVideos = useMemo(
+    () =>
+      extractTalentVideos(talent, {
+        addedItems: locallyAddedVideos,
+        deletedIds: locallyDeletedVideoIds,
+      }),
+    [talent, locallyAddedVideos, locallyDeletedVideoIds]
   );
 
   const compoItems = useMemo(() => {
@@ -1315,6 +1333,8 @@ export default function TalentOverviewModal({
                     ? mergedAgendaEvents.length
                     : sec.id === 'Atividades'
                     ? talentLogs.length
+                    : sec.id === 'Video'
+                    ? talentVideos.length
                     : 0;
 
                 return (
@@ -1775,6 +1795,31 @@ export default function TalentOverviewModal({
                 </div>
               </div>
             )
+          ) : activeTab === 'Video' ? (
+            <TalentVideosTab
+              talent={talent}
+              videos={talentVideos}
+              onVideoAdded={(entry) => {
+                if (!entry) return;
+                setLocallyAddedVideos((prev) => [entry, ...prev]);
+              }}
+              onVideoDeleted={(videoId) => {
+                if (!videoId) return;
+                setLocallyDeletedVideoIds((prev) => {
+                  const next = new Set(prev);
+                  next.add(videoId);
+                  return next;
+                });
+              }}
+              onVideoDeleteRevert={(videoId) => {
+                if (!videoId) return;
+                setLocallyDeletedVideoIds((prev) => {
+                  const next = new Set(prev);
+                  next.delete(videoId);
+                  return next;
+                });
+              }}
+            />
           ) : sectionItems.length > 0 ? (
             isMediaSection && sectionItems.some((item) => item.url) ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">

@@ -2,6 +2,9 @@ import crypto from 'node:crypto';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024; // 100 MB
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024; // 25 MB
+
 const ALLOWED_CONTENT_TYPES = new Set([
   'image/jpeg',
   'image/png',
@@ -117,6 +120,33 @@ export const handler = async (event) => {
           'Tipo de arquivo não suportado. Use JPG, PNG, WebP, MP4, MOV ou WebM.',
       }),
     };
+  }
+
+  if (body?.fileSize !== undefined && body?.fileSize !== null) {
+    const fileSize = Number(body.fileSize);
+    if (!Number.isFinite(fileSize) || fileSize <= 0) {
+      return {
+        statusCode: 400,
+        headers: CORS_HEADERS,
+        body: JSON.stringify({
+          error: 'Tamanho de arquivo inválido.',
+        }),
+      };
+    }
+
+    const isVideo = contentType.startsWith('video/');
+    const maxAllowedBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+    if (fileSize > maxAllowedBytes) {
+      return {
+        statusCode: 400,
+        headers: CORS_HEADERS,
+        body: JSON.stringify({
+          error: isVideo
+            ? 'O vídeo excede o limite máximo de 100 MB permitido para upload.'
+            : 'A imagem excede o limite máximo de 25 MB permitido para upload.',
+        }),
+      };
+    }
   }
 
   const safeFolder = sanitizeFolder(body?.folder || 'uploads');

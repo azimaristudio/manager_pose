@@ -12,6 +12,7 @@ const ALLOWED_KEY_PREFIXES = [
   'talents/',
   'polas/',
   'composites/',
+  'videos/',
   'agencies/',
   'uploads/',
 ];

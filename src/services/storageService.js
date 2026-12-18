@@ -1,12 +1,18 @@
 import imageCompression from 'browser-image-compression';
 import { auth } from '../firebase';
 
-const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
-const ALLOWED_VIDEO_TYPES = new Set([
+export const MAX_VIDEO_BYTES = 100 * 1024 * 1024; // 100 MB
+export const ALLOWED_VIDEO_TYPES = new Set([
   'video/mp4',
   'video/quicktime',
   'video/webm',
 ]);
+
+const VIDEO_TYPE_BY_EXTENSION = {
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+};
 const ALLOWED_IMAGE_TYPES = new Set([
   'image/jpeg',
   'image/png',
@@ -82,7 +88,13 @@ export async function uploadMediaToR2(file, folder = 'talents', options = {}) {
   }
 
   let finalFile = file;
-  const rawType = String(file.type || '').trim().toLowerCase();
+  let rawType = String(file.type || '').trim().toLowerCase();
+  if (!rawType && file.name) {
+    const ext = String(file.name).split('.').pop()?.toLowerCase();
+    if (ext && VIDEO_TYPE_BY_EXTENSION[ext]) {
+      rawType = VIDEO_TYPE_BY_EXTENSION[ext];
+    }
+  }
 
   if (rawType.startsWith('image/')) {
     const preset =
@@ -96,7 +108,7 @@ export async function uploadMediaToR2(file, folder = 'talents', options = {}) {
     }
     if (file.size > MAX_VIDEO_BYTES) {
       throw new Error(
-        'O vídeo excede o limite máximo de 50 MB permitido para upload.'
+        'O vídeo excede o limite máximo de 100 MB permitido para upload.'
       );
     }
   } else {
@@ -128,6 +140,7 @@ export async function uploadMediaToR2(file, folder = 'talents', options = {}) {
       body: JSON.stringify({
         fileName: finalFile.name,
         contentType: finalContentType,
+        fileSize: finalFile.size,
         folder,
       }),
     });
@@ -163,18 +176,62 @@ export async function uploadMediaToR2(file, folder = 'talents', options = {}) {
     );
   }
 
-  const putRes = await fetch(presignData.uploadUrl, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': finalContentType,
-    },
-    body: finalFile,
-  });
+  if (typeof options.onProgress === 'function') {
+    await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', presignData.uploadUrl);
+      xhr.setRequestHeader('Content-Type', finalContentType);
+      xhr.upload.onprogress = (progressEvent) => {
+        if (progressEvent.lengthComputable && progressEvent.total > 0) {
+          const pct = Math.min(
+            100,
+            Math.max(0, Math.round((progressEvent.loaded / progressEvent.total) * 100))
+          );
+          options.onProgress(pct);
+        }
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          options.onProgress(100);
+          resolve();
+        } else {
+          reject(
+            new Error(
+              `Falha ao enviar mídia diretamente para o Cloudflare R2 (status ${xhr.status}).`
+            )
+          );
+        }
+      };
+      xhr.onerror = () => {
+        reject(
+          new Error('Erro de rede ao enviar mídia diretamente para o Cloudflare R2.')
+        );
+      };
+      xhr.send(finalFile);
+    });
+  } else {
+    const putRes = await fetch(presignData.uploadUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': finalContentType,
+      },
+      body: finalFile,
+    });
 
-  if (!putRes.ok) {
-    throw new Error(
-      `Falha ao enviar mídia diretamente para o Cloudflare R2 (status ${putRes.status}).`
-    );
+    if (!putRes.ok) {
+      throw new Error(
+        `Falha ao enviar mídia diretamente para o Cloudflare R2 (status ${putRes.status}).`
+      );
+    }
+  }
+
+  if (options.returnMetadata === true) {
+    return {
+      publicUrl: presignData.publicUrl,
+      key: presignData.key || null,
+      contentType: finalContentType,
+      size: finalFile.size,
+    };
   }
 
   return presignData.publicUrl;

@@ -1000,6 +1000,7 @@ export function collectTalentR2MediaUrls(talent) {
   pushList(talent.polas);
   pushList(talent.registroPolas);
   pushList(talent.composites);
+  pushList(talent.videos);
 
   if (talent.polaSlots && typeof talent.polaSlots === 'object') {
     Object.values(talent.polaSlots).forEach(pushEntry);
