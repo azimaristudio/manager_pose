@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   X,
@@ -283,6 +283,159 @@ export default function TalentOverviewModal({
     mode: 'view',
     event: null,
   });
+  const tabsScrollRef = useRef(null);
+  const tabsDragStateRef = useRef({
+    isPointerDown: false,
+    isDragging: false,
+    startX: 0,
+    startScrollLeft: 0,
+    pointerId: null,
+    suppressClick: false,
+  });
+  const [isTabsDragging, setIsTabsDragging] = useState(false);
+  const [tabsScrollState, setTabsScrollState] = useState({
+    canScrollLeft: false,
+    canScrollRight: false,
+    isOverflowing: false,
+  });
+
+  const updateTabsScrollState = useCallback(() => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    const isOverflowing = maxScroll > 2;
+    const canScrollLeft = el.scrollLeft > 2;
+    const canScrollRight = el.scrollLeft < maxScroll - 2;
+    setTabsScrollState((prev) =>
+      prev.canScrollLeft === canScrollLeft &&
+      prev.canScrollRight === canScrollRight &&
+      prev.isOverflowing === isOverflowing
+        ? prev
+        : { canScrollLeft, canScrollRight, isOverflowing }
+    );
+  }, []);
+
+  useEffect(() => {
+    const el = tabsScrollRef.current;
+    if (!el) return undefined;
+
+    updateTabsScrollState();
+    const rafId = requestAnimationFrame(updateTabsScrollState);
+
+    const handleWheel = (event) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        el.scrollLeft += event.deltaY;
+        event.preventDefault();
+      }
+    };
+
+    el.addEventListener('scroll', updateTabsScrollState, { passive: true });
+    el.addEventListener('wheel', handleWheel, { passive: false });
+
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(updateTabsScrollState);
+      resizeObserver.observe(el);
+    } else {
+      window.addEventListener('resize', updateTabsScrollState);
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      el.removeEventListener('scroll', updateTabsScrollState);
+      el.removeEventListener('wheel', handleWheel);
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      } else {
+        window.removeEventListener('resize', updateTabsScrollState);
+      }
+    };
+  }, [talent?.id, activeTab, updateTabsScrollState]);
+
+  useEffect(() => {
+    const el = tabsScrollRef.current;
+    if (!el || tabsDragStateRef.current.isDragging) return;
+    const activeButton = el.querySelector('[data-drawer-tab="active"]');
+    if (activeButton && typeof activeButton.scrollIntoView === 'function') {
+      activeButton.scrollIntoView({
+        behavior: 'smooth',
+        inline: 'nearest',
+        block: 'nearest',
+      });
+    }
+  }, [activeTab, talent?.id]);
+
+  const handleTabsPointerDown = (event) => {
+    if (event.button !== 0 || event.pointerType === 'touch') return;
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    tabsDragStateRef.current = {
+      isPointerDown: true,
+      isDragging: false,
+      startX: event.clientX,
+      startScrollLeft: el.scrollLeft,
+      pointerId: event.pointerId,
+      suppressClick: false,
+    };
+  };
+
+  const handleTabsPointerMove = (event) => {
+    const drag = tabsDragStateRef.current;
+    if (!drag.isPointerDown) return;
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    const deltaX = event.clientX - drag.startX;
+    if (!drag.isDragging) {
+      if (Math.abs(deltaX) < 6) return;
+      drag.isDragging = true;
+      drag.suppressClick = true;
+      setIsTabsDragging(true);
+      try {
+        el.setPointerCapture?.(event.pointerId);
+      } catch {
+        // ignore if pointer capture is unavailable
+      }
+    }
+    el.scrollLeft = drag.startScrollLeft - deltaX;
+  };
+
+  const handleTabsPointerEnd = (event) => {
+    const drag = tabsDragStateRef.current;
+    if (!drag.isPointerDown) return;
+    const el = tabsScrollRef.current;
+    if (drag.isDragging) {
+      try {
+        if (el && drag.pointerId !== null) {
+          el.releasePointerCapture?.(drag.pointerId);
+        }
+      } catch {
+        // ignore
+      }
+      setIsTabsDragging(false);
+      setTimeout(() => {
+        tabsDragStateRef.current.suppressClick = false;
+      }, 0);
+    }
+    drag.isPointerDown = false;
+    drag.isDragging = false;
+    drag.pointerId = null;
+  };
+
+  const handleTabsClickCapture = (event) => {
+    if (tabsDragStateRef.current.suppressClick) {
+      event.preventDefault();
+      event.stopPropagation();
+      tabsDragStateRef.current.suppressClick = false;
+    }
+  };
+
+  const scrollTabsBy = (direction) => {
+    tabsScrollRef.current?.scrollBy({
+      left: direction * 200,
+      behavior: 'smooth',
+    });
+  };
 
   useEffect(() => {
     setActiveTab(initialTab || 'Info');
@@ -989,47 +1142,100 @@ export default function TalentOverviewModal({
           )}
 
         {/* Barra de Navegação das Seções */}
-        <div className="px-4 py-2.5 bg-[#141417]/70 border-b border-[#27272A] flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full max-w-full min-w-0 shrink-0">
-          {OVERVIEW_SECTIONS.map((sec) => {
-            const Icon = sec.icon;
-            const isActive = sec.id === activeTab;
-            const badgeCount =
-              sec.id === 'Fotos'
-                ? allTalentPhotos.length
-                : sec.id === 'Polas'
-                ? curatedPolasList.length
-                : sec.id === 'Compo'
-                ? compoItems.length
-                : sec.id === 'Registro'
-                ? allPolasFlat.length
-                : sec.id === 'Agenda'
-                ? mergedAgendaEvents.length
-                : sec.id === 'Atividades'
-                ? talentLogs.length
-                : 0;
+        <div
+          data-drawer-tabs-bar="true"
+          className="relative w-full min-w-0 shrink-0 bg-[#141417]/70 border-b border-[#27272A]"
+        >
+          <div
+            ref={tabsScrollRef}
+            onPointerDown={handleTabsPointerDown}
+            onPointerMove={handleTabsPointerMove}
+            onPointerUp={handleTabsPointerEnd}
+            onPointerCancel={handleTabsPointerEnd}
+            onClickCapture={handleTabsClickCapture}
+            className={`px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full min-w-0 select-none ${
+              tabsScrollState.isOverflowing
+                ? isTabsDragging
+                  ? 'cursor-grabbing'
+                  : 'cursor-grab'
+                : ''
+            }`}
+          >
+            {OVERVIEW_SECTIONS.map((sec) => {
+              const Icon = sec.icon;
+              const isActive = sec.id === activeTab;
+              const badgeCount =
+                sec.id === 'Fotos'
+                  ? allTalentPhotos.length
+                  : sec.id === 'Polas'
+                  ? curatedPolasList.length
+                  : sec.id === 'Compo'
+                  ? compoItems.length
+                  : sec.id === 'Registro'
+                  ? allPolasFlat.length
+                  : sec.id === 'Agenda'
+                  ? mergedAgendaEvents.length
+                  : sec.id === 'Atividades'
+                  ? talentLogs.length
+                  : 0;
 
-            return (
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  data-drawer-tab={isActive ? 'active' : 'inactive'}
+                  onClick={() => setActiveTab(sec.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                    isActive
+                      ? 'bg-[#27272A] border-[#27272A] text-white'
+                      : 'bg-[#09090B] border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{sec.label}</span>
+                  {badgeCount > 0 && (
+                    <span className="text-[10px] text-[#A1A1AA] tabular-nums">
+                      ({badgeCount})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {tabsScrollState.canScrollLeft && (
+            <div
+              data-drawer-tabs-fade="left"
+              className="pointer-events-none absolute inset-y-0 left-0 w-10 flex items-center justify-start pl-1.5 z-10"
+            >
               <button
-                key={sec.id}
                 type="button"
-                data-drawer-tab={isActive ? 'active' : 'inactive'}
-                onClick={() => setActiveTab(sec.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
-                  isActive
-                    ? 'bg-[#27272A] border-[#27272A] text-white'
-                    : 'bg-[#09090B] border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417]'
-                }`}
+                data-drawer-tabs-cue="true"
+                onClick={() => scrollTabsBy(-1)}
+                aria-label="Rolar abas para a esquerda"
+                className="pointer-events-auto w-6 h-6 rounded-full bg-[#141417] border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:border-zinc-500 shadow-sm flex items-center justify-center transition-colors cursor-pointer"
               >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{sec.label}</span>
-                {badgeCount > 0 && (
-                  <span className="text-[10px] text-[#A1A1AA] tabular-nums">
-                    ({badgeCount})
-                  </span>
-                )}
+                <ChevronLeft className="w-3.5 h-3.5" />
               </button>
-            );
-          })}
+            </div>
+          )}
+
+          {tabsScrollState.canScrollRight && (
+            <div
+              data-drawer-tabs-fade="right"
+              className="pointer-events-none absolute inset-y-0 right-0 w-10 flex items-center justify-end pr-1.5 z-10"
+            >
+              <button
+                type="button"
+                data-drawer-tabs-cue="true"
+                onClick={() => scrollTabsBy(1)}
+                aria-label="Rolar abas para a direita"
+                className="pointer-events-auto w-6 h-6 rounded-full bg-[#141417] border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:border-zinc-500 shadow-sm flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Conteúdo da Seção */}
