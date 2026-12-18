@@ -134,6 +134,7 @@ export default function EventDetailModal({
   if (!isOpen) return null;
   if (mode !== 'create' && !event) return null;
 
+  const showForm = mode === 'create' || isEditing;
   const categoryMeta = resolveCategoryMeta(categoryKey);
   const isReadOnly = mode !== 'create' && Boolean(event?.readOnly);
   const isBirthdayPreview = mode === 'view' && event?.source === 'birthday';
@@ -248,7 +249,7 @@ export default function EventDetailModal({
             <h2 className="font-serif text-xl font-medium text-[#F4F4F5] truncate">
               {mode === 'create'
                 ? 'Novo Compromisso'
-                : isEditing
+                : showForm
                 ? 'Editar Evento'
                 : event?.title || categoryMeta.label}
             </h2>
@@ -264,7 +265,7 @@ export default function EventDetailModal({
         </div>
 
         {/* Body */}
-        {isEditing ? (
+        {showForm ? (
           <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto flex flex-col">
             <div className="p-5 space-y-4 text-xs">
               {errorMsg && (
@@ -398,97 +399,7 @@ export default function EventDetailModal({
                         </option>
                       ))}
                     </select>
-                  ) : isBirthdayPreview ? (
-          <div className="flex-1 overflow-y-auto flex flex-col">
-            <div className="p-5 space-y-4 text-xs">
-              <div className="flex items-center gap-3.5 bg-[#09090B] border border-[#27272A] rounded-xl p-4">
-                {event.talentPhoto ? (
-                  <SmartImage
-                    src={event.talentPhoto}
-                    alt={displayTalentName}
-                    className="w-14 h-14 rounded-full object-cover border border-[#27272A] shrink-0"
-                  />
-                ) : (
-                  <div className="w-14 h-14 rounded-full bg-[#141417] border border-[#27272A] flex items-center justify-center text-sm font-serif font-semibold text-[#F4F4F5] shrink-0">
-                    {birthdayInitials}
-                  </div>
-                )}
-                <div className="min-w-0 space-y-1.5">
-                  <h3 className="font-serif text-lg font-medium text-[#F4F4F5] truncate">
-                    {displayTalentName || 'Talento'}
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5]">
-                      <span className="w-2 h-2 rounded-full bg-pink-400 shrink-0" />
-                      Aniversário
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[11px] text-[#A1A1AA]">
-                      Sincronizado do cadastro
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#09090B] border border-[#27272A] rounded-xl p-4">
-                <div className="flex items-start gap-2.5">
-                  <Calendar className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                      Data de aniversário
-                    </p>
-                    <p className="text-xs font-medium text-[#F4F4F5] tabular-nums">
-                      {event.dateKey}
-                    </p>
-                    {originalBirthDateLabel && (
-                      <p className="text-[11px] text-[#A1A1AA] tabular-nums mt-0.5">
-                        Nascimento: {originalBirthDateLabel}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {event.turningAge !== null && event.turningAge !== undefined && (
-                  <div className="flex items-start gap-2.5">
-                    <Cake className="w-4 h-4 text-pink-400 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                        Idade
-                      </p>
-                      <p className="text-xs font-medium text-[#F4F4F5]">
-                        Completando {event.turningAge}{' '}
-                        {event.turningAge === 1 ? 'ano' : 'anos'}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {event.division && (
-                  <div className="flex items-start gap-2.5 sm:col-span-2">
-                    <User className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                        Divisão
-                      </p>
-                      <p className="text-xs font-medium text-[#F4F4F5]">
-                        {event.division}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="px-5 py-4 border-t border-[#27272A] flex items-center justify-end shrink-0 bg-[#141417]">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        ) : (
+                  ) : (
                     <input
                       type="text"
                       value={talentName}
@@ -563,97 +474,7 @@ export default function EventDetailModal({
               >
                 {busy ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : isBirthdayPreview ? (
-          <div className="flex-1 overflow-y-auto flex flex-col">
-            <div className="p-5 space-y-4 text-xs">
-              <div className="flex items-center gap-3.5 bg-[#09090B] border border-[#27272A] rounded-xl p-4">
-                {event.talentPhoto ? (
-                  <SmartImage
-                    src={event.talentPhoto}
-                    alt={displayTalentName}
-                    className="w-14 h-14 rounded-full object-cover border border-[#27272A] shrink-0"
-                  />
                 ) : (
-                  <div className="w-14 h-14 rounded-full bg-[#141417] border border-[#27272A] flex items-center justify-center text-sm font-serif font-semibold text-[#F4F4F5] shrink-0">
-                    {birthdayInitials}
-                  </div>
-                )}
-                <div className="min-w-0 space-y-1.5">
-                  <h3 className="font-serif text-lg font-medium text-[#F4F4F5] truncate">
-                    {displayTalentName || 'Talento'}
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5]">
-                      <span className="w-2 h-2 rounded-full bg-pink-400 shrink-0" />
-                      Aniversário
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[11px] text-[#A1A1AA]">
-                      Sincronizado do cadastro
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#09090B] border border-[#27272A] rounded-xl p-4">
-                <div className="flex items-start gap-2.5">
-                  <Calendar className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                      Data de aniversário
-                    </p>
-                    <p className="text-xs font-medium text-[#F4F4F5] tabular-nums">
-                      {event.dateKey}
-                    </p>
-                    {originalBirthDateLabel && (
-                      <p className="text-[11px] text-[#A1A1AA] tabular-nums mt-0.5">
-                        Nascimento: {originalBirthDateLabel}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {event.turningAge !== null && event.turningAge !== undefined && (
-                  <div className="flex items-start gap-2.5">
-                    <Cake className="w-4 h-4 text-pink-400 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                        Idade
-                      </p>
-                      <p className="text-xs font-medium text-[#F4F4F5]">
-                        Completando {event.turningAge}{' '}
-                        {event.turningAge === 1 ? 'ano' : 'anos'}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {event.division && (
-                  <div className="flex items-start gap-2.5 sm:col-span-2">
-                    <User className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                        Divisão
-                      </p>
-                      <p className="text-xs font-medium text-[#F4F4F5]">
-                        {event.division}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="px-5 py-4 border-t border-[#27272A] flex items-center justify-end shrink-0 bg-[#141417]">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        ) : (
                   <Check className="w-3.5 h-3.5" />
                 )}
                 <span>{mode === 'create' ? 'Criar evento' : 'Salvar alterações'}</span>
@@ -664,7 +485,7 @@ export default function EventDetailModal({
           <div className="flex-1 overflow-y-auto flex flex-col">
             <div className="p-5 space-y-4 text-xs">
               <div className="flex items-center gap-3.5 bg-[#09090B] border border-[#27272A] rounded-xl p-4">
-                {event.talentPhoto ? (
+                {event?.talentPhoto ? (
                   <SmartImage
                     src={event.talentPhoto}
                     alt={displayTalentName}
@@ -699,7 +520,7 @@ export default function EventDetailModal({
                       Data de aniversário
                     </p>
                     <p className="text-xs font-medium text-[#F4F4F5] tabular-nums">
-                      {event.dateKey}
+                      {event?.dateKey}
                     </p>
                     {originalBirthDateLabel && (
                       <p className="text-[11px] text-[#A1A1AA] tabular-nums mt-0.5">
@@ -709,7 +530,7 @@ export default function EventDetailModal({
                   </div>
                 </div>
 
-                {event.turningAge !== null && event.turningAge !== undefined && (
+                {event?.turningAge !== null && event?.turningAge !== undefined && (
                   <div className="flex items-start gap-2.5">
                     <Cake className="w-4 h-4 text-pink-400 shrink-0 mt-0.5" />
                     <div>
@@ -724,7 +545,7 @@ export default function EventDetailModal({
                   </div>
                 )}
 
-                {event.division && (
+                {event?.division && (
                   <div className="flex items-start gap-2.5 sm:col-span-2">
                     <User className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
                     <div>
@@ -750,7 +571,7 @@ export default function EventDetailModal({
               </button>
             </div>
           </div>
-        ) : (
+        ) : event ? (
           <div className="flex-1 overflow-y-auto flex flex-col">
             <div className="p-5 space-y-4 text-xs">
               {errorMsg && (
@@ -765,9 +586,9 @@ export default function EventDetailModal({
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${categoryMeta.dotColor}`}
                   />
-                  {event.type || categoryMeta.label}
+                  {event?.type || categoryMeta.label}
                 </span>
-                {event.division && (
+                {event?.division && (
                   <span className="px-2.5 py-1 rounded-full bg-[#09090B] border border-[#27272A] text-[11px] text-[#A1A1AA]">
                     {event.division}
                   </span>
@@ -787,15 +608,15 @@ export default function EventDetailModal({
                       Data
                     </p>
                     <p className="text-xs font-medium text-[#F4F4F5] tabular-nums">
-                      {event.dateKey}
-                      {event.endDateKey && event.endDateKey !== event.dateKey
+                      {event?.dateKey}
+                      {event?.endDateKey && event?.endDateKey !== event?.dateKey
                         ? ` — ${event.endDateKey}`
                         : ''}
                     </p>
                   </div>
                 </div>
 
-                {(event.startTime || event.endTime) && (
+                {(event?.startTime || event?.endTime) && (
                   <div className="flex items-start gap-2.5">
                     <Clock className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
                     <div>
@@ -803,14 +624,14 @@ export default function EventDetailModal({
                         Horário
                       </p>
                       <p className="text-xs font-medium text-[#F4F4F5] tabular-nums">
-                        {event.startTime || '—'}
-                        {event.endTime ? ` – ${event.endTime}` : ''}
+                        {event?.startTime || '—'}
+                        {event?.endTime ? ` – ${event.endTime}` : ''}
                       </p>
                     </div>
                   </div>
                 )}
 
-                {event.talentName && (
+                {event?.talentName && (
                   <div className="flex items-start gap-2.5">
                     <User className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
                     <div>
@@ -824,7 +645,7 @@ export default function EventDetailModal({
                   </div>
                 )}
 
-                {event.client && (
+                {event?.client && (
                   <div className="flex items-start gap-2.5">
                     <Briefcase className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
                     <div>
@@ -838,7 +659,7 @@ export default function EventDetailModal({
                   </div>
                 )}
 
-                {event.location && (
+                {event?.location && (
                   <div className="flex items-start gap-2.5 sm:col-span-2">
                     <MapPin className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
                     <div>
@@ -853,7 +674,7 @@ export default function EventDetailModal({
                 )}
               </div>
 
-              {event.notes && (
+              {event?.notes && (
                 <div className="space-y-1">
                   <p className="text-[11px] font-medium text-[#A1A1AA]">
                     Observações
@@ -864,7 +685,7 @@ export default function EventDetailModal({
                 </div>
               )}
 
-              {event.createdBy && (
+              {event?.createdBy && (
                 <p className="text-[11px] text-[#71717A]">
                   Registrado por {event.createdBy}
                 </p>
@@ -883,97 +704,7 @@ export default function EventDetailModal({
                     >
                       {busy ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : isBirthdayPreview ? (
-          <div className="flex-1 overflow-y-auto flex flex-col">
-            <div className="p-5 space-y-4 text-xs">
-              <div className="flex items-center gap-3.5 bg-[#09090B] border border-[#27272A] rounded-xl p-4">
-                {event.talentPhoto ? (
-                  <SmartImage
-                    src={event.talentPhoto}
-                    alt={displayTalentName}
-                    className="w-14 h-14 rounded-full object-cover border border-[#27272A] shrink-0"
-                  />
-                ) : (
-                  <div className="w-14 h-14 rounded-full bg-[#141417] border border-[#27272A] flex items-center justify-center text-sm font-serif font-semibold text-[#F4F4F5] shrink-0">
-                    {birthdayInitials}
-                  </div>
-                )}
-                <div className="min-w-0 space-y-1.5">
-                  <h3 className="font-serif text-lg font-medium text-[#F4F4F5] truncate">
-                    {displayTalentName || 'Talento'}
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5]">
-                      <span className="w-2 h-2 rounded-full bg-pink-400 shrink-0" />
-                      Aniversário
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[11px] text-[#A1A1AA]">
-                      Sincronizado do cadastro
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#09090B] border border-[#27272A] rounded-xl p-4">
-                <div className="flex items-start gap-2.5">
-                  <Calendar className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                      Data de aniversário
-                    </p>
-                    <p className="text-xs font-medium text-[#F4F4F5] tabular-nums">
-                      {event.dateKey}
-                    </p>
-                    {originalBirthDateLabel && (
-                      <p className="text-[11px] text-[#A1A1AA] tabular-nums mt-0.5">
-                        Nascimento: {originalBirthDateLabel}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {event.turningAge !== null && event.turningAge !== undefined && (
-                  <div className="flex items-start gap-2.5">
-                    <Cake className="w-4 h-4 text-pink-400 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                        Idade
-                      </p>
-                      <p className="text-xs font-medium text-[#F4F4F5]">
-                        Completando {event.turningAge}{' '}
-                        {event.turningAge === 1 ? 'ano' : 'anos'}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {event.division && (
-                  <div className="flex items-start gap-2.5 sm:col-span-2">
-                    <User className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                        Divisão
-                      </p>
-                      <p className="text-xs font-medium text-[#F4F4F5]">
-                        {event.division}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="px-5 py-4 border-t border-[#27272A] flex items-center justify-end shrink-0 bg-[#141417]">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        ) : (
+                      ) : (
                         <Trash2 className="w-3.5 h-3.5" />
                       )}
                       <span>Confirmar exclusão</span>
@@ -987,97 +718,7 @@ export default function EventDetailModal({
                       Cancelar
                     </button>
                   </div>
-                ) : isBirthdayPreview ? (
-          <div className="flex-1 overflow-y-auto flex flex-col">
-            <div className="p-5 space-y-4 text-xs">
-              <div className="flex items-center gap-3.5 bg-[#09090B] border border-[#27272A] rounded-xl p-4">
-                {event.talentPhoto ? (
-                  <SmartImage
-                    src={event.talentPhoto}
-                    alt={displayTalentName}
-                    className="w-14 h-14 rounded-full object-cover border border-[#27272A] shrink-0"
-                  />
                 ) : (
-                  <div className="w-14 h-14 rounded-full bg-[#141417] border border-[#27272A] flex items-center justify-center text-sm font-serif font-semibold text-[#F4F4F5] shrink-0">
-                    {birthdayInitials}
-                  </div>
-                )}
-                <div className="min-w-0 space-y-1.5">
-                  <h3 className="font-serif text-lg font-medium text-[#F4F4F5] truncate">
-                    {displayTalentName || 'Talento'}
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5]">
-                      <span className="w-2 h-2 rounded-full bg-pink-400 shrink-0" />
-                      Aniversário
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[11px] text-[#A1A1AA]">
-                      Sincronizado do cadastro
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#09090B] border border-[#27272A] rounded-xl p-4">
-                <div className="flex items-start gap-2.5">
-                  <Calendar className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                      Data de aniversário
-                    </p>
-                    <p className="text-xs font-medium text-[#F4F4F5] tabular-nums">
-                      {event.dateKey}
-                    </p>
-                    {originalBirthDateLabel && (
-                      <p className="text-[11px] text-[#A1A1AA] tabular-nums mt-0.5">
-                        Nascimento: {originalBirthDateLabel}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {event.turningAge !== null && event.turningAge !== undefined && (
-                  <div className="flex items-start gap-2.5">
-                    <Cake className="w-4 h-4 text-pink-400 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                        Idade
-                      </p>
-                      <p className="text-xs font-medium text-[#F4F4F5]">
-                        Completando {event.turningAge}{' '}
-                        {event.turningAge === 1 ? 'ano' : 'anos'}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {event.division && (
-                  <div className="flex items-start gap-2.5 sm:col-span-2">
-                    <User className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                        Divisão
-                      </p>
-                      <p className="text-xs font-medium text-[#F4F4F5]">
-                        {event.division}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="px-5 py-4 border-t border-[#27272A] flex items-center justify-end shrink-0 bg-[#141417]">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        ) : (
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}
@@ -1087,97 +728,7 @@ export default function EventDetailModal({
                     <span>Excluir</span>
                   </button>
                 )
-              ) : isBirthdayPreview ? (
-          <div className="flex-1 overflow-y-auto flex flex-col">
-            <div className="p-5 space-y-4 text-xs">
-              <div className="flex items-center gap-3.5 bg-[#09090B] border border-[#27272A] rounded-xl p-4">
-                {event.talentPhoto ? (
-                  <SmartImage
-                    src={event.talentPhoto}
-                    alt={displayTalentName}
-                    className="w-14 h-14 rounded-full object-cover border border-[#27272A] shrink-0"
-                  />
-                ) : (
-                  <div className="w-14 h-14 rounded-full bg-[#141417] border border-[#27272A] flex items-center justify-center text-sm font-serif font-semibold text-[#F4F4F5] shrink-0">
-                    {birthdayInitials}
-                  </div>
-                )}
-                <div className="min-w-0 space-y-1.5">
-                  <h3 className="font-serif text-lg font-medium text-[#F4F4F5] truncate">
-                    {displayTalentName || 'Talento'}
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5]">
-                      <span className="w-2 h-2 rounded-full bg-pink-400 shrink-0" />
-                      Aniversário
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[11px] text-[#A1A1AA]">
-                      Sincronizado do cadastro
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#09090B] border border-[#27272A] rounded-xl p-4">
-                <div className="flex items-start gap-2.5">
-                  <Calendar className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                      Data de aniversário
-                    </p>
-                    <p className="text-xs font-medium text-[#F4F4F5] tabular-nums">
-                      {event.dateKey}
-                    </p>
-                    {originalBirthDateLabel && (
-                      <p className="text-[11px] text-[#A1A1AA] tabular-nums mt-0.5">
-                        Nascimento: {originalBirthDateLabel}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {event.turningAge !== null && event.turningAge !== undefined && (
-                  <div className="flex items-start gap-2.5">
-                    <Cake className="w-4 h-4 text-pink-400 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                        Idade
-                      </p>
-                      <p className="text-xs font-medium text-[#F4F4F5]">
-                        Completando {event.turningAge}{' '}
-                        {event.turningAge === 1 ? 'ano' : 'anos'}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {event.division && (
-                  <div className="flex items-start gap-2.5 sm:col-span-2">
-                    <User className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                        Divisão
-                      </p>
-                      <p className="text-xs font-medium text-[#F4F4F5]">
-                        {event.division}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="px-5 py-4 border-t border-[#27272A] flex items-center justify-end shrink-0 bg-[#141417]">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        ) : (
+              ) : (
                 <div />
               )}
 
@@ -1202,7 +753,7 @@ export default function EventDetailModal({
               </div>
             </div>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

@@ -213,6 +213,7 @@ function exportEventsToIcs(events, filename = 'calendario-evora.ics') {
   ];
 
   events.forEach((ev) => {
+    if (!ev) return;
     const iso = (ev.dateIso || dateKeyToIso(ev.dateKey) || '').replace(/-/g, '');
     if (!iso || iso.length !== 8) return;
     const endIsoRaw = (ev.endDateIso || dateKeyToIso(ev.endDateKey) || ev.dateIso || '').replace(/-/g, '');
@@ -222,7 +223,7 @@ function exportEventsToIcs(events, filename = 'calendario-evora.ics') {
     lines.push(`UID:${ev.id || Date.now()}@posemanager`);
     lines.push(`DTSTART;VALUE=DATE:${iso}`);
     lines.push(`DTEND;VALUE=DATE:${dtEnd}`);
-    lines.push(`SUMMARY:${escapeIcsText(ev.title || ev.type || 'Compromisso')}`);
+    lines.push(`SUMMARY:${escapeIcsText(ev.title || ev?.type || 'Compromisso')}`);
     if (ev.location) {
       lines.push(`LOCATION:${escapeIcsText(ev.location)}`);
     }
@@ -420,7 +421,7 @@ export default function CalendarView({ talents = [] }) {
             ev.talentFullName,
             ev.client,
             ev.location,
-            ev.type,
+            ev?.type,
             ev.notes,
           ]
             .filter(Boolean)
@@ -447,7 +448,7 @@ export default function CalendarView({ talents = [] }) {
 
       if (activityFilter !== 'Todas as atividades') {
         if (
-          String(ev.type || '').toLowerCase() !== activityFilter.toLowerCase()
+          String(ev?.type || '').toLowerCase() !== activityFilter.toLowerCase()
         ) {
           return false;
         }
@@ -641,6 +642,7 @@ export default function CalendarView({ talents = [] }) {
   };
 
   const openEventDetails = (ev) => {
+    if (!ev) return;
     setDetailModalState({
       isOpen: true,
       mode: 'view',
@@ -1631,7 +1633,7 @@ export default function CalendarView({ talents = [] }) {
                             {ev.title}
                           </span>
                           <span className="px-2 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[10px] text-[#A1A1AA] shrink-0">
-                            {ev.type}
+                            {ev?.type}
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-3 text-xs text-[#A1A1AA] pl-4">
@@ -1729,10 +1731,10 @@ export default function CalendarView({ talents = [] }) {
                               </p>
                               <p className="text-[11px] text-[#A1A1AA] truncate">
                                 {[
-                                  ev.type,
-                                  ev.talentName,
-                                  ev.client,
-                                  ev.location,
+                                  ev?.type,
+                                  ev?.talentName,
+                                  ev?.client,
+                                  ev?.location,
                                 ]
                                   .filter(Boolean)
                                   .join(' • ')}
