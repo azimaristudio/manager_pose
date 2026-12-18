@@ -43,6 +43,15 @@ import {
   updateCalendarEvent,
 } from '../../services/calendarEventsService';
 import { stripEmojis } from '../../utils/fichaValidation';
+import { toBrazilianTitleCase } from '../../utils/textFormatters';
+
+function normalizeCalendarText(val) {
+  return String(val || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+}
 
 const EVENT_LEGEND_ROW_1 = CALENDAR_EVENT_CATEGORIES;
 
@@ -267,6 +276,7 @@ export default function CalendarView({ talents = [] }) {
   const [currentDate, setCurrentDate] = useState(() => new Date());
 
   const [talentSearch, setTalentSearch] = useState('');
+  const [talentFilter, setTalentFilter] = useState('Todos os talentos');
   const [userFilter, setUserFilter] = useState('Todos');
   const [activityFilter, setActivityFilter] = useState('Todas as atividades');
   const [divisionFilter, setDivisionFilter] = useState('Todos selecionados');
@@ -335,6 +345,42 @@ export default function CalendarView({ talents = [] }) {
         : [],
     [talents]
   );
+
+  const talentFilterOptions = useMemo(() => {
+    const options = [];
+    activeTalents.forEach((t) => {
+      const id = String(t.id || '').trim();
+      if (!id) return;
+      const rawStage = stripEmojis(
+        t.personalInfo?.stageName ||
+          t.stageName ||
+          t.name ||
+          t.personalInfo?.fullName ||
+          t.fullName ||
+          ''
+      ).trim();
+      const rawFull = stripEmojis(
+        t.personalInfo?.fullName || t.fullName || ''
+      ).trim();
+      const label = toBrazilianTitleCase(rawStage);
+      if (!label) return;
+
+      const normalizedNames = new Set();
+      [label, rawStage, rawFull, t.name].forEach((candidate) => {
+        const norm = normalizeCalendarText(stripEmojis(candidate || ''));
+        if (norm) normalizedNames.add(norm);
+      });
+
+      options.push({ id, label, normalizedNames });
+    });
+
+    return options.sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
+  }, [activeTalents]);
+
+  const selectedTalentOption = useMemo(() => {
+    if (talentFilter === 'Todos os talentos') return null;
+    return talentFilterOptions.find((opt) => opt.id === talentFilter) || null;
+  }, [talentFilter, talentFilterOptions]);
 
   const todayKey = useMemo(() => formatDateKeyFromDate(new Date()), []);
 
@@ -499,16 +545,25 @@ export default function CalendarView({ talents = [] }) {
   );
 
   const filteredEvents = useMemo(() => {
-    const normalizeSearch = (val) =>
-      String(val || '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .trim()
-        .toLowerCase();
-    const q = normalizeSearch(talentSearch);
+    const q = normalizeCalendarText(talentSearch);
     return allEvents.filter((ev) => {
+      if (selectedTalentOption) {
+        const evTalentId = String(ev.talentId || '').trim();
+        if (evTalentId) {
+          if (evTalentId !== selectedTalentOption.id) return false;
+        } else {
+          const candidateNames = [ev.talentName, ev.talentFullName, ev.talent]
+            .map((n) => normalizeCalendarText(stripEmojis(n || '')))
+            .filter(Boolean);
+          const matchesName = candidateNames.some((n) =>
+            selectedTalentOption.normalizedNames.has(n)
+          );
+          if (!matchesName) return false;
+        }
+      }
+
       if (q) {
-        const haystack = normalizeSearch(
+        const haystack = normalizeCalendarText(
           [
             ev.title,
             ev.talentName,
@@ -559,6 +614,7 @@ export default function CalendarView({ talents = [] }) {
     });
   }, [
     allEvents,
+    selectedTalentOption,
     talentSearch,
     userFilter,
     currentUserName,
@@ -566,6 +622,12 @@ export default function CalendarView({ talents = [] }) {
     activityFilter,
     divisionFilter,
   ]);
+
+  const hasActiveSidebarFilters =
+    talentFilter !== 'Todos os talentos' ||
+    userFilter !== 'Todos' ||
+    activityFilter !== 'Todas as atividades' ||
+    divisionFilter !== 'Todos selecionados';
 
   const eventsByDateKey = useMemo(() => {
     const map = new Map();
@@ -999,6 +1061,27 @@ export default function CalendarView({ talents = [] }) {
 
             <div className="space-y-1.5">
               <label className="block text-[11px] font-medium text-[#A1A1AA]">
+                Por talento
+              </label>
+              <div className="relative">
+                <select
+                  value={talentFilter}
+                  onChange={(e) => setTalentFilter(e.target.value)}
+                  className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
+                >
+                  <option value="Todos os talentos">Todos os talentos</option>
+                  {talentFilterOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-medium text-[#A1A1AA]">
                 Por usuário
               </label>
               <div className="relative">
@@ -1063,6 +1146,22 @@ export default function CalendarView({ talents = [] }) {
                 <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
             </div>
+
+            {hasActiveSidebarFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTalentFilter('Todos os talentos');
+                  setUserFilter('Todos');
+                  setActivityFilter('Todas as atividades');
+                  setDivisionFilter('Todos selecionados');
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                <span>Limpar filtros</span>
+              </button>
+            )}
 
             <div className="pt-1">
               <button
