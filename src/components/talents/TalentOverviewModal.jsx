@@ -284,6 +284,7 @@ export default function TalentOverviewModal({
     event: null,
   });
   const tabsScrollRef = useRef(null);
+  const tabsScrubberTrackRef = useRef(null);
   const tabsDragStateRef = useRef({
     isPointerDown: false,
     isDragging: false,
@@ -292,26 +293,61 @@ export default function TalentOverviewModal({
     pointerId: null,
     suppressClick: false,
   });
+  const tabsScrubberDragRef = useRef({
+    isDragging: false,
+    pointerId: null,
+    startX: 0,
+    startScrollLeft: 0,
+  });
   const [isTabsDragging, setIsTabsDragging] = useState(false);
+  const [isScrubberDragging, setIsScrubberDragging] = useState(false);
   const [tabsScrollState, setTabsScrollState] = useState({
     canScrollLeft: false,
     canScrollRight: false,
     isOverflowing: false,
+    thumbWidthPct: 100,
+    thumbLeftPct: 0,
+    scrollProgressPct: 0,
   });
 
   const updateTabsScrollState = useCallback(() => {
     const el = tabsScrollRef.current;
     if (!el) return;
-    const maxScroll = el.scrollWidth - el.clientWidth;
+    const { scrollWidth, clientWidth, scrollLeft } = el;
+    const maxScroll = Math.max(0, scrollWidth - clientWidth);
     const isOverflowing = maxScroll > 2;
-    const canScrollLeft = el.scrollLeft > 2;
-    const canScrollRight = el.scrollLeft < maxScroll - 2;
+    const canScrollLeft = scrollLeft > 2;
+    const canScrollRight = scrollLeft < maxScroll - 2;
+    const rawThumbWidthPct =
+      scrollWidth > 0 ? (clientWidth / scrollWidth) * 100 : 100;
+    const thumbWidthPct = isOverflowing
+      ? Math.min(100, Math.max(14, rawThumbWidthPct))
+      : 100;
+    const progress =
+      isOverflowing && maxScroll > 0
+        ? Math.min(1, Math.max(0, scrollLeft / maxScroll))
+        : 0;
+    const thumbLeftPct = isOverflowing
+      ? progress * (100 - thumbWidthPct)
+      : 0;
+    const scrollProgressPct = Math.round(progress * 100);
+
     setTabsScrollState((prev) =>
       prev.canScrollLeft === canScrollLeft &&
       prev.canScrollRight === canScrollRight &&
-      prev.isOverflowing === isOverflowing
+      prev.isOverflowing === isOverflowing &&
+      Math.abs(prev.thumbWidthPct - thumbWidthPct) < 0.05 &&
+      Math.abs(prev.thumbLeftPct - thumbLeftPct) < 0.05 &&
+      prev.scrollProgressPct === scrollProgressPct
         ? prev
-        : { canScrollLeft, canScrollRight, isOverflowing }
+        : {
+            canScrollLeft,
+            canScrollRight,
+            isOverflowing,
+            thumbWidthPct,
+            thumbLeftPct,
+            scrollProgressPct,
+          }
     );
   }, []);
 
@@ -435,6 +471,106 @@ export default function TalentOverviewModal({
       left: direction * 200,
       behavior: 'smooth',
     });
+  };
+
+  const handleScrubberTrackPointerDown = (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const el = tabsScrollRef.current;
+    const track = tabsScrubberTrackRef.current;
+    if (!el || !track) return;
+
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 0) return;
+
+    const rect = track.getBoundingClientRect();
+    const thumbWidthPx = (tabsScrollState.thumbWidthPct / 100) * rect.width;
+    const usableTrackWidth = Math.max(1, rect.width - thumbWidthPx);
+    const clickOffset = event.clientX - rect.left - thumbWidthPx / 2;
+    const progress = Math.min(1, Math.max(0, clickOffset / usableTrackWidth));
+    const nextScrollLeft = progress * maxScroll;
+
+    el.scrollLeft = nextScrollLeft;
+    tabsScrubberDragRef.current = {
+      isDragging: true,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startScrollLeft: nextScrollLeft,
+    };
+    setIsScrubberDragging(true);
+    try {
+      track.setPointerCapture?.(event.pointerId);
+    } catch {
+      // ignore if pointer capture is unavailable
+    }
+  };
+
+  const handleScrubberThumbPointerDown = (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const el = tabsScrollRef.current;
+    if (!el) return;
+
+    tabsScrubberDragRef.current = {
+      isDragging: true,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startScrollLeft: el.scrollLeft,
+    };
+    setIsScrubberDragging(true);
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // ignore if pointer capture is unavailable
+    }
+  };
+
+  const handleScrubberPointerMove = (event) => {
+    const drag = tabsScrubberDragRef.current;
+    if (!drag.isDragging) return;
+
+    const el = tabsScrollRef.current;
+    const track = tabsScrubberTrackRef.current;
+    if (!el || !track) return;
+
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 0) return;
+
+    const rect = track.getBoundingClientRect();
+    const thumbWidthPx = (tabsScrollState.thumbWidthPct / 100) * rect.width;
+    const usableTrackWidth = Math.max(1, rect.width - thumbWidthPx);
+    const deltaX = event.clientX - drag.startX;
+    const scrollDelta = (deltaX / usableTrackWidth) * maxScroll;
+
+    el.scrollLeft = Math.min(
+      maxScroll,
+      Math.max(0, drag.startScrollLeft + scrollDelta)
+    );
+  };
+
+  const handleScrubberPointerEnd = (event) => {
+    const drag = tabsScrubberDragRef.current;
+    if (!drag.isDragging) return;
+
+    try {
+      if (drag.pointerId !== null) {
+        event.currentTarget.releasePointerCapture?.(drag.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+
+    tabsScrubberDragRef.current = {
+      isDragging: false,
+      pointerId: null,
+      startX: 0,
+      startScrollLeft: 0,
+    };
+    setIsScrubberDragging(false);
   };
 
   useEffect(() => {
@@ -1146,94 +1282,136 @@ export default function TalentOverviewModal({
           data-drawer-tabs-bar="true"
           className="relative w-full min-w-0 shrink-0 bg-[#141417]/70 border-b border-[#27272A]"
         >
-          <div
-            ref={tabsScrollRef}
-            onPointerDown={handleTabsPointerDown}
-            onPointerMove={handleTabsPointerMove}
-            onPointerUp={handleTabsPointerEnd}
-            onPointerCancel={handleTabsPointerEnd}
-            onClickCapture={handleTabsClickCapture}
-            className={`px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full min-w-0 select-none ${
-              tabsScrollState.isOverflowing
-                ? isTabsDragging
-                  ? 'cursor-grabbing'
-                  : 'cursor-grab'
-                : ''
-            }`}
-          >
-            {OVERVIEW_SECTIONS.map((sec) => {
-              const Icon = sec.icon;
-              const isActive = sec.id === activeTab;
-              const badgeCount =
-                sec.id === 'Fotos'
-                  ? allTalentPhotos.length
-                  : sec.id === 'Polas'
-                  ? curatedPolasList.length
-                  : sec.id === 'Compo'
-                  ? compoItems.length
-                  : sec.id === 'Registro'
-                  ? allPolasFlat.length
-                  : sec.id === 'Agenda'
-                  ? mergedAgendaEvents.length
-                  : sec.id === 'Atividades'
-                  ? talentLogs.length
-                  : 0;
+          <div className="relative w-full min-w-0">
+            <div
+              ref={tabsScrollRef}
+              onScroll={updateTabsScrollState}
+              onPointerDown={handleTabsPointerDown}
+              onPointerMove={handleTabsPointerMove}
+              onPointerUp={handleTabsPointerEnd}
+              onPointerCancel={handleTabsPointerEnd}
+              onClickCapture={handleTabsClickCapture}
+              className={`px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full min-w-0 select-none ${
+                tabsScrollState.isOverflowing
+                  ? isTabsDragging
+                    ? 'cursor-grabbing'
+                    : 'cursor-grab'
+                  : ''
+              }`}
+            >
+              {OVERVIEW_SECTIONS.map((sec) => {
+                const Icon = sec.icon;
+                const isActive = sec.id === activeTab;
+                const badgeCount =
+                  sec.id === 'Fotos'
+                    ? allTalentPhotos.length
+                    : sec.id === 'Polas'
+                    ? curatedPolasList.length
+                    : sec.id === 'Compo'
+                    ? compoItems.length
+                    : sec.id === 'Registro'
+                    ? allPolasFlat.length
+                    : sec.id === 'Agenda'
+                    ? mergedAgendaEvents.length
+                    : sec.id === 'Atividades'
+                    ? talentLogs.length
+                    : 0;
 
-              return (
+                return (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    data-drawer-tab={isActive ? 'active' : 'inactive'}
+                    onClick={() => setActiveTab(sec.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                      isActive
+                        ? 'bg-[#27272A] border-[#27272A] text-white'
+                        : 'bg-[#09090B] border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{sec.label}</span>
+                    {badgeCount > 0 && (
+                      <span className="text-[10px] text-[#A1A1AA] tabular-nums">
+                        ({badgeCount})
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {tabsScrollState.canScrollLeft && (
+              <div
+                data-drawer-tabs-fade="left"
+                className="pointer-events-none absolute inset-y-0 left-0 w-10 flex items-center justify-start pl-1.5 z-10"
+              >
                 <button
-                  key={sec.id}
                   type="button"
-                  data-drawer-tab={isActive ? 'active' : 'inactive'}
-                  onClick={() => setActiveTab(sec.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
-                    isActive
-                      ? 'bg-[#27272A] border-[#27272A] text-white'
-                      : 'bg-[#09090B] border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417]'
-                  }`}
+                  data-drawer-tabs-cue="true"
+                  onClick={() => scrollTabsBy(-1)}
+                  aria-label="Rolar abas para a esquerda"
+                  className="pointer-events-auto w-6 h-6 rounded-full bg-[#141417] border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:border-zinc-500 shadow-sm flex items-center justify-center transition-colors cursor-pointer"
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{sec.label}</span>
-                  {badgeCount > 0 && (
-                    <span className="text-[10px] text-[#A1A1AA] tabular-nums">
-                      ({badgeCount})
-                    </span>
-                  )}
+                  <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-              );
-            })}
+              </div>
+            )}
+
+            {tabsScrollState.canScrollRight && (
+              <div
+                data-drawer-tabs-fade="right"
+                className="pointer-events-none absolute inset-y-0 right-0 w-10 flex items-center justify-end pr-1.5 z-10"
+              >
+                <button
+                  type="button"
+                  data-drawer-tabs-cue="true"
+                  onClick={() => scrollTabsBy(1)}
+                  aria-label="Rolar abas para a direita"
+                  className="pointer-events-auto w-6 h-6 rounded-full bg-[#141417] border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:border-zinc-500 shadow-sm flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
 
-          {tabsScrollState.canScrollLeft && (
-            <div
-              data-drawer-tabs-fade="left"
-              className="pointer-events-none absolute inset-y-0 left-0 w-10 flex items-center justify-start pl-1.5 z-10"
-            >
-              <button
-                type="button"
-                data-drawer-tabs-cue="true"
-                onClick={() => scrollTabsBy(-1)}
-                aria-label="Rolar abas para a esquerda"
-                className="pointer-events-auto w-6 h-6 rounded-full bg-[#141417] border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:border-zinc-500 shadow-sm flex items-center justify-center transition-colors cursor-pointer"
+          {tabsScrollState.isOverflowing && (
+            <div className="px-4 pb-2 pt-0.5">
+              <div
+                ref={tabsScrubberTrackRef}
+                data-drawer-tabs-scrubber-track="true"
+                role="scrollbar"
+                aria-orientation="horizontal"
+                aria-label="Barra de rolagem das abas"
+                aria-valuenow={tabsScrollState.scrollProgressPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                onPointerDown={handleScrubberTrackPointerDown}
+                onPointerMove={handleScrubberPointerMove}
+                onPointerUp={handleScrubberPointerEnd}
+                onPointerCancel={handleScrubberPointerEnd}
+                className="relative h-1.5 w-full rounded-full bg-[#27272A]/80 cursor-pointer touch-none select-none"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          {tabsScrollState.canScrollRight && (
-            <div
-              data-drawer-tabs-fade="right"
-              className="pointer-events-none absolute inset-y-0 right-0 w-10 flex items-center justify-end pr-1.5 z-10"
-            >
-              <button
-                type="button"
-                data-drawer-tabs-cue="true"
-                onClick={() => scrollTabsBy(1)}
-                aria-label="Rolar abas para a direita"
-                className="pointer-events-auto w-6 h-6 rounded-full bg-[#141417] border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:border-zinc-500 shadow-sm flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
+                <div
+                  data-drawer-tabs-scrubber-thumb={
+                    isScrubberDragging ? 'dragging' : 'idle'
+                  }
+                  onPointerDown={handleScrubberThumbPointerDown}
+                  onPointerMove={handleScrubberPointerMove}
+                  onPointerUp={handleScrubberPointerEnd}
+                  onPointerCancel={handleScrubberPointerEnd}
+                  style={{
+                    width: `${tabsScrollState.thumbWidthPct}%`,
+                    left: `${tabsScrollState.thumbLeftPct}%`,
+                  }}
+                  className={`absolute inset-y-0 rounded-full transition-colors ${
+                    isScrubberDragging
+                      ? 'bg-zinc-300 cursor-grabbing'
+                      : 'bg-zinc-500 hover:bg-zinc-400 cursor-grab'
+                  }`}
+                />
+              </div>
             </div>
           )}
         </div>
