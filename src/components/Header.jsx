@@ -18,6 +18,7 @@ import ContractsDropdown from './ContractsDropdown';
 import TasksDropdown from './TasksDropdown';
 import UserDropdown from './UserDropdown';
 import ThemeToggle from './ThemeToggle';
+import SlidingIndicator, { useSlidingIndicator } from './ui/SlidingIndicator';
 import { useAuth } from '../context/AuthContext';
 import { usePendingActions } from '../context/PendingActionsContext';
 import { useMediaTrash } from '../context/MediaTrashContext';
@@ -141,6 +142,16 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
     (label === 'Contabilidade' &&
       location.pathname.startsWith('/contabilidade'));
 
+  const activeNavLabel =
+    NAV_ITEMS.find(
+      (item) => LAUNCH_ENABLED_MODULES.has(item.label) && isNavActive(item.label)
+    )?.label || null;
+
+  const navIndicator = useSlidingIndicator(activeNavLabel, [
+    location.pathname,
+    totalPendingCount,
+  ]);
+
   return (
     <div className="sticky top-0 z-40 w-full bg-[#09090B]">
       <header className="flex justify-between items-center w-full bg-[#09090B] border-b border-[#27272A] px-4 md:px-8 h-16">
@@ -161,7 +172,14 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
             />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-1 overflow-x-auto no-scrollbar">
+          <nav
+            ref={navIndicator.containerRef}
+            className="hidden md:flex relative items-center gap-1 overflow-x-auto no-scrollbar"
+          >
+            <SlidingIndicator
+              style={navIndicator.indicatorStyle}
+              variant="pill"
+            />
             {NAV_ITEMS.map((item) => {
               const isEnabled = LAUNCH_ENABLED_MODULES.has(item.label);
               const active = isEnabled && isNavActive(item.label);
@@ -170,6 +188,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               return (
                 <button
                   key={item.label}
+                  ref={navIndicator.registerItem(item.label)}
                   type="button"
                   disabled={!isEnabled}
                   aria-disabled={!isEnabled || undefined}
@@ -178,12 +197,12 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                     if (!isEnabled) return;
                     navigateWithTransition(item.path);
                   }}
-                  className={`px-2.5 lg:px-3 py-1.5 rounded-lg text-xs lg:text-[13px] whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
+                  className={`relative z-10 px-2.5 lg:px-3 py-1.5 rounded-lg text-xs lg:text-[13px] whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
                     !isEnabled
                       ? 'opacity-45 text-[#71717A] cursor-not-allowed'
                       : active
-                      ? 'bg-[#27272A] text-white font-medium cursor-pointer'
-                      : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417] font-normal cursor-pointer'
+                      ? 'text-white font-medium cursor-pointer'
+                      : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417]/70 font-normal cursor-pointer'
                   }`}
                 >
                   <span>{item.label}</span>

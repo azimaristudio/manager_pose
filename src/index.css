@@ -118,6 +118,9 @@ html[data-theme-fallback-transition='true'] body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sliding-indicator {
+    transition: none !important;
+  }
   .theme-ripple-fallback {
     animation: none !important;
     display: none !important;
@@ -596,9 +599,14 @@ html[data-theme='light'] #root [data-media-selected='true'] {
 /* Talent Overview Drawer — Tabs, Header & Footer Contrast */
 html[data-theme='light'] #root [data-drawer-tab='active'],
 html[data-theme='light'] button[data-drawer-tab='active'] {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] #root [data-sliding-indicator='drawer-pill'] {
   background-color: #09090b !important;
   border-color: #09090b !important;
-  color: #ffffff !important;
 }
 
 html[data-theme='light'] #root [data-drawer-tab='active'] *,

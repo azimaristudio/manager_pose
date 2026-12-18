@@ -28,6 +28,7 @@ import AddTrabalhoModal from './modals/AddTrabalhoModal';
 import AddVisitaModal from './modals/AddVisitaModal';
 import EventDetailModal from './modals/EventDetailModal';
 import PageHeader from '../ui/PageHeader';
+import SlidingIndicator, { useSlidingIndicator } from '../ui/SlidingIndicator';
 import { useAuth } from '../../context/AuthContext';
 import {
   CALENDAR_EVENT_CATEGORIES,
@@ -283,6 +284,7 @@ export default function CalendarView({ talents = [] }) {
   const [divisionFilter, setDivisionFilter] = useState('Todos selecionados');
 
   const [activeViewMode, setActiveViewMode] = useState('MÊS');
+  const viewModeIndicator = useSlidingIndicator(activeViewMode);
   const [searchDateInput, setSearchDateInput] = useState('');
 
   const [isAddDropdownOpen, setIsAddDropdownOpen] = useState(false);
@@ -1221,7 +1223,15 @@ export default function CalendarView({ talents = [] }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="bg-[#09090B] border border-[#27272A] p-1 rounded-xl inline-flex flex-wrap items-center gap-0.5">
+              <div
+                ref={viewModeIndicator.containerRef}
+                className="relative bg-[#09090B] border border-[#27272A] p-1 rounded-xl inline-flex flex-wrap items-center gap-0.5"
+              >
+                <SlidingIndicator
+                  style={viewModeIndicator.indicatorStyle}
+                  variant="pill"
+                  className="border border-zinc-600/60"
+                />
                 {[
                   { key: 'LISTA MÊS', label: 'Lista Mês' },
                   { key: 'LISTA SEMANA', label: 'Lista Semana' },
@@ -1234,12 +1244,13 @@ export default function CalendarView({ talents = [] }) {
                   return (
                     <button
                       key={mode.key}
+                      ref={viewModeIndicator.registerItem(mode.key)}
                       type="button"
                       data-calendar-view-tab={isActive ? 'active' : 'inactive'}
                       onClick={() => setActiveViewMode(mode.key)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] transition-colors cursor-pointer ${
+                      className={`relative z-10 px-2.5 py-1 rounded-lg text-[11px] transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-[#27272A] text-white border border-zinc-600/60 font-medium'
+                          ? 'text-white border border-transparent font-medium'
                           : 'text-[#A1A1AA] hover:text-[#F4F4F5] border border-transparent'
                       }`}
                     >

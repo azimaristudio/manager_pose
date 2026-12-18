@@ -42,6 +42,9 @@ import {
 } from '../services/packagesService';
 import { stripEmojis } from '../utils/fichaValidation';
 import SmartImage from '../components/ui/SmartImage';
+import SlidingIndicator, {
+  useSlidingIndicator,
+} from '../components/ui/SlidingIndicator';
 import CreateOrAddPackageModal from '../components/packages/CreateOrAddPackageModal';
 import PackageEvaluationModal from '../components/packages/PackageEvaluationModal';
 
@@ -167,6 +170,19 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
     () => activePackages.length - closedPackagesCount,
     [activePackages.length, closedPackagesCount]
   );
+
+  const viewModeIndicator = useSlidingIndicator(viewMode, [
+    activePackages.length,
+    trashedPackages.length,
+  ]);
+  const typeFilterIndicator = useSlidingIndicator(typeFilter);
+  const statusFilterIndicator = useSlidingIndicator(statusFilter, [viewMode]);
+  const closedFilterIndicator = useSlidingIndicator(closedFilter, [
+    viewMode,
+    activePackages.length,
+    openPackagesCount,
+    closedPackagesCount,
+  ]);
 
   const selectedTokenSet = useMemo(
     () => new Set(selectedTokens),
@@ -456,8 +472,8 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
 
         {/* Filters */}
         <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-4 space-y-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="relative flex-1 min-w-0">
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div className="relative w-full xl:flex-1 xl:min-w-[240px] xl:max-w-sm shrink-0">
               <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -468,9 +484,22 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]">
+            <div
+              className="hidden xl:block h-6 w-px bg-[#27272A] shrink-0"
+              aria-hidden="true"
+            />
+
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <div
+                ref={viewModeIndicator.containerRef}
+                className="relative inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]"
+              >
+                <SlidingIndicator
+                  style={viewModeIndicator.indicatorStyle}
+                  variant="pill"
+                />
                 <button
+                  ref={viewModeIndicator.registerItem('active')}
                   type="button"
                   onClick={() => {
                     setViewMode('active');
@@ -480,20 +509,21 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                       setSearchParams(nextParams, { replace: true });
                     }
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  className={`relative z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                     viewMode === 'active'
-                      ? 'bg-[#27272A] text-white'
+                      ? 'text-white'
                       : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                   }`}
                 >
                   <span>Ativos ({activePackages.length})</span>
                 </button>
                 <button
+                  ref={viewModeIndicator.registerItem('trash')}
                   type="button"
                   onClick={() => setViewMode('trash')}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  className={`relative z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                     viewMode === 'trash'
-                      ? 'bg-[#27272A] text-white'
+                      ? 'text-white'
                       : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                   }`}
                 >
@@ -502,7 +532,14 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                 </button>
               </div>
 
-              <div className="inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]">
+              <div
+                ref={typeFilterIndicator.containerRef}
+                className="relative inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]"
+              >
+                <SlidingIndicator
+                  style={typeFilterIndicator.indicatorStyle}
+                  variant="pill"
+                />
                 {[
                   { id: 'ALL', label: 'Todos' },
                   { id: 'COMPO', label: 'COMPO' },
@@ -511,11 +548,12 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                 ].map((opt) => (
                   <button
                     key={opt.id}
+                    ref={typeFilterIndicator.registerItem(opt.id)}
                     type="button"
                     onClick={() => setTypeFilter(opt.id)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                    className={`relative z-10 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                       typeFilter === opt.id
-                        ? 'bg-[#27272A] text-white'
+                        ? 'text-white'
                         : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                     }`}
                   >
@@ -525,7 +563,14 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
               </div>
 
               {viewMode === 'active' && (
-                <div className="inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]">
+                <div
+                  ref={statusFilterIndicator.containerRef}
+                  className="relative inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]"
+                >
+                  <SlidingIndicator
+                    style={statusFilterIndicator.indicatorStyle}
+                    variant="pill"
+                  />
                   {[
                     { id: 'ALL', label: 'Todos status' },
                     { id: 'awaiting_client', label: 'Aguardando cliente' },
@@ -534,11 +579,12 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                   ].map((opt) => (
                     <button
                       key={opt.id}
+                      ref={statusFilterIndicator.registerItem(opt.id)}
                       type="button"
                       onClick={() => setStatusFilter(opt.id)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                      className={`relative z-10 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                         statusFilter === opt.id
-                          ? 'bg-[#27272A] text-white'
+                          ? 'text-white'
                           : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                       }`}
                     >
@@ -549,7 +595,14 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
               )}
 
               {viewMode === 'active' && (
-                <div className="inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]">
+                <div
+                  ref={closedFilterIndicator.containerRef}
+                  className="relative inline-flex flex-wrap items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#27272A]"
+                >
+                  <SlidingIndicator
+                    style={closedFilterIndicator.indicatorStyle}
+                    variant="pill"
+                  />
                   {[
                     { id: 'ALL', label: `Todos (${activePackages.length})` },
                     {
@@ -563,11 +616,12 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                   ].map((opt) => (
                     <button
                       key={opt.id}
+                      ref={closedFilterIndicator.registerItem(opt.id)}
                       type="button"
                       onClick={() => setClosedFilter(opt.id)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                      className={`relative z-10 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                         closedFilter === opt.id
-                          ? 'bg-[#27272A] text-white'
+                          ? 'text-white'
                           : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                       }`}
                     >

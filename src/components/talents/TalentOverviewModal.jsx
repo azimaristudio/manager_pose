@@ -50,6 +50,7 @@ import TalentPolasTab from './TalentPolasTab';
 import TalentVideosTab, { extractTalentVideos } from './TalentVideosTab';
 import { POLA_SLOT_DEFS } from '../../services/talentUpdatesService';
 import SmartImage from '../ui/SmartImage';
+import SlidingIndicator, { useSlidingIndicator } from '../ui/SlidingIndicator';
 import {
   formatActivityDateTime,
   subscribeToTalentActivityLogs,
@@ -809,6 +810,16 @@ export default function TalentOverviewModal({
     return list.filter((item) => !locallyDeletedCompoUrls.has(item.url));
   }, [talent, locallyDeletedCompoUrls, locallyRenamedCompos]);
 
+  const tabsIndicator = useSlidingIndicator(activeTab, [
+    allTalentPhotos.length,
+    curatedPolasList.length,
+    compoItems.length,
+    allPolasFlat.length,
+    mergedAgendaEvents.length,
+    talentLogs.length,
+    talentVideos.length,
+  ]);
+
   const openLightbox = (items, index = 0) => {
     if (!Array.isArray(items) || items.length === 0) return;
     setCompoLightboxView('spread');
@@ -1309,7 +1320,7 @@ export default function TalentOverviewModal({
               onPointerUp={handleTabsPointerEnd}
               onPointerCancel={handleTabsPointerEnd}
               onClickCapture={handleTabsClickCapture}
-              className={`px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full min-w-0 select-none ${
+              className={`px-4 py-2.5 overflow-x-auto no-scrollbar w-full min-w-0 select-none ${
                 tabsScrollState.isOverflowing
                   ? isTabsDragging
                     ? 'cursor-grabbing'
@@ -1317,48 +1328,58 @@ export default function TalentOverviewModal({
                   : ''
               }`}
             >
-              {OVERVIEW_SECTIONS.map((sec) => {
-                const Icon = sec.icon;
-                const isActive = sec.id === activeTab;
-                const badgeCount =
-                  sec.id === 'Fotos'
-                    ? allTalentPhotos.length
-                    : sec.id === 'Polas'
-                    ? curatedPolasList.length
-                    : sec.id === 'Compo'
-                    ? compoItems.length
-                    : sec.id === 'Registro'
-                    ? allPolasFlat.length
-                    : sec.id === 'Agenda'
-                    ? mergedAgendaEvents.length
-                    : sec.id === 'Atividades'
-                    ? talentLogs.length
-                    : sec.id === 'Video'
-                    ? talentVideos.length
-                    : 0;
+              <div
+                ref={tabsIndicator.containerRef}
+                className="relative inline-flex items-center gap-1.5 min-w-max"
+              >
+                <SlidingIndicator
+                  style={tabsIndicator.indicatorStyle}
+                  variant="drawer-pill"
+                />
+                {OVERVIEW_SECTIONS.map((sec) => {
+                  const Icon = sec.icon;
+                  const isActive = sec.id === activeTab;
+                  const badgeCount =
+                    sec.id === 'Fotos'
+                      ? allTalentPhotos.length
+                      : sec.id === 'Polas'
+                      ? curatedPolasList.length
+                      : sec.id === 'Compo'
+                      ? compoItems.length
+                      : sec.id === 'Registro'
+                      ? allPolasFlat.length
+                      : sec.id === 'Agenda'
+                      ? mergedAgendaEvents.length
+                      : sec.id === 'Atividades'
+                      ? talentLogs.length
+                      : sec.id === 'Video'
+                      ? talentVideos.length
+                      : 0;
 
-                return (
-                  <button
-                    key={sec.id}
-                    type="button"
-                    data-drawer-tab={isActive ? 'active' : 'inactive'}
-                    onClick={() => setActiveTab(sec.id)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
-                      isActive
-                        ? 'bg-[#27272A] border-[#27272A] text-white'
-                        : 'bg-[#09090B] border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417]'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
-                    <span>{sec.label}</span>
-                    {badgeCount > 0 && (
-                      <span className="text-[10px] text-[#A1A1AA] tabular-nums">
-                        ({badgeCount})
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                  return (
+                    <button
+                      key={sec.id}
+                      ref={tabsIndicator.registerItem(sec.id)}
+                      type="button"
+                      data-drawer-tab={isActive ? 'active' : 'inactive'}
+                      onClick={() => setActiveTab(sec.id)}
+                      className={`relative z-10 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                        isActive
+                          ? 'bg-transparent border-transparent text-white'
+                          : 'bg-[#09090B] border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417]'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{sec.label}</span>
+                      {badgeCount > 0 && (
+                        <span className="text-[10px] text-[#A1A1AA] tabular-nums">
+                          ({badgeCount})
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {tabsScrollState.canScrollLeft && (
