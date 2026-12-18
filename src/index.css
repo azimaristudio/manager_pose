@@ -105,7 +105,7 @@ html[data-theme-transitioning='true']::view-transition-new(root) {
 }
 
 .theme-ripple-fallback[data-ripple-target='light'] {
-  background-color: #eee5d4;
+  background-color: #f8f9fa;
 }
 
 .theme-ripple-fallback[data-ripple-target='dark'] {
@@ -1055,7 +1055,7 @@ html[data-theme='light'] #root button[data-category-pill='inactive']:hover {
 }
 
 html[data-theme='light'] #root [data-calendar-drop-target='active'] {
-  background-color: color-mix(in srgb, var(--cal-drop-accent, #71717a) 16%, #f4ede0) !important;
+  background-color: color-mix(in srgb, var(--cal-drop-accent, #71717a) 16%, #f8f9fa) !important;
   box-shadow: inset 0 0 0 2px var(--cal-drop-accent, #71717a) !important;
 }
 
@@ -1066,9 +1066,9 @@ html[data-theme='light'] #root [data-calendar-drop-target='active'] {
 }
 
 html[data-theme='light'] #root [data-calendar-drop-hint='true'] {
-  background-color: color-mix(in srgb, var(--cal-drop-accent, #71717a) 18%, #f4ede0) !important;
+  background-color: color-mix(in srgb, var(--cal-drop-accent, #71717a) 18%, #f8f9fa) !important;
   border-color: color-mix(in srgb, var(--cal-drop-accent, #71717a) 60%, transparent) !important;
-  color: #18181b !important;
+  color: #111827 !important;
 }
 
 [data-calendar-drag-preview='true'] {
@@ -1079,180 +1079,186 @@ html[data-theme='light'] #root [data-calendar-drop-hint='true'] {
 }
 
 html[data-theme='light'] #root [data-calendar-drag-preview='true'] {
-  background-color: #f4ede0 !important;
+  background-color: #f8f9fa !important;
   border-color: var(--cal-drop-accent, #71717a) !important;
-  color: #18181b !important;
-  box-shadow: 0 12px 30px rgba(24, 24, 27, 0.16), 0 0 0 1px color-mix(in srgb, var(--cal-drop-accent, #71717a) 35%, transparent) !important;
+  color: #111827 !important;
+  box-shadow: 0 12px 30px rgba(17, 24, 39, 0.14), 0 0 0 1px color-mix(in srgb, var(--cal-drop-accent, #71717a) 35%, transparent) !important;
 }
 
 /* ============================================================================
-   Calendário — Warm Oat Milk (#EEE5D4) Light Mode Palette
+   Calendário — Soft Neutral (#F8F9FA) Light Mode Palette
    ============================================================================ */
-html[data-theme='light']:has([data-calendar-oat-milk='true']),
-html[data-theme='light']:has([data-calendar-oat-milk='true']) body,
+html[data-theme='light']:has([data-calendar-light-surface='true']),
+html[data-theme='light']:has([data-calendar-light-surface='true']) body,
 html[data-theme='light'] #root [data-calendar-page='true'] {
-  background-color: #eee5d4 !important;
-  color: #18181b !important;
+  background-color: #f8f9fa !important;
+  color: #111827 !important;
 }
 
 html[data-theme='light'] #root [data-calendar-page='true'] header {
-  background-color: #f4ede0 !important;
-  border-color: #d3c5ac !important;
+  background-color: #f8f9fa !important;
+  border-color: #e2e8f0 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .bg-\[\#141417\],
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-popover='true'] {
-  background-color: #f4ede0 !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .border-white {
+  border-color: #111827 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-popover='true'] {
-  box-shadow: 0 18px 40px rgba(24, 24, 27, 0.14) !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .bg-\[\#141417\],
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-popover='true'] {
+  background-color: #f8f9fa !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .bg-\[\#09090B\],
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .bg-\[\#09090B\]\/50 {
-  background-color: #ebe1ce !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-popover='true'] {
+  box-shadow: 0 18px 40px rgba(17, 24, 39, 0.12) !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] input,
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] select,
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] textarea,
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-event-chip='true'] {
-  background-color: #f8f3ea !important;
-  border-color: #d3c5ac !important;
-  color: #18181b !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .bg-\[\#09090B\],
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .bg-\[\#09090B\]\/50,
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .bg-\[\#09090B\]\/40 {
+  background-color: #eff1f5 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] input:focus,
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] select:focus,
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] textarea:focus {
-  border-color: #8c7d65 !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] input,
+html[data-theme='light'] #root [data-calendar-light-surface='true'] select,
+html[data-theme='light'] #root [data-calendar-light-surface='true'] textarea,
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-event-chip='true'] {
+  background-color: #ffffff !important;
+  border-color: #d1d5db !important;
+  color: #111827 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-event-chip='true']:hover {
-  background-color: #e3d8c3 !important;
-  border-color: #c4b499 !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] input:focus,
+html[data-theme='light'] #root [data-calendar-light-surface='true'] select:focus,
+html[data-theme='light'] #root [data-calendar-light-surface='true'] textarea:focus {
+  border-color: #4b5563 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-grid-header='true'] {
-  background-color: #e8dec9 !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-event-chip='true']:hover {
+  background-color: #eff1f5 !important;
+  border-color: #cbd5e1 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-cell='current']:not([data-calendar-drop-target='active']) {
-  background-color: #f4ede0 !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-grid-header='true'] {
+  background-color: #eff1f5 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-cell='current']:not([data-calendar-drop-target='active']):hover {
-  background-color: #ebe1ce !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-cell='current']:not([data-calendar-drop-target='active']) {
+  background-color: #f8f9fa !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-cell='muted']:not([data-calendar-drop-target='active']) {
-  background-color: #e3d8c3 !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-cell='current']:not([data-calendar-drop-target='active']):hover {
+  background-color: #eff1f5 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-cell='muted']:not([data-calendar-drop-target='active']):hover {
-  background-color: #ddd0b7 !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-cell='muted']:not([data-calendar-drop-target='active']) {
+  background-color: #eff1f5 !important;
+}
+
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-cell='muted']:not([data-calendar-drop-target='active']):hover {
+  background-color: #e5e9f0 !important;
 }
 
 /* Borders & Dividers */
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .border-\[\#27272A\],
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .border-b-\[\#27272A\],
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .border-t-\[\#27272A\],
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .border-r-\[\#27272A\],
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .border-l-\[\#27272A\],
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .divide-\[\#27272A\] > :not(:last-child) {
-  border-color: #d3c5ac !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .border-\[\#27272A\],
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .border-b-\[\#27272A\],
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .border-t-\[\#27272A\],
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .border-r-\[\#27272A\],
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .border-l-\[\#27272A\],
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .divide-\[\#27272A\] > :not(:last-child) {
+  border-color: #e2e8f0 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .hover\:border-zinc-500:hover {
-  border-color: #c4b499 !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .hover\:border-zinc-500:hover {
+  border-color: #d1d5db !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .hover\:bg-\[\#27272A\]\/60:hover,
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .hover\:bg-white\/\[0\.03\]:hover,
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .hover\:bg-white\/\[0\.02\]:hover {
-  background-color: #e3d8c3 !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .hover\:bg-\[\#27272A\]\/60:hover,
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .hover\:bg-white\/\[0\.03\]:hover,
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .hover\:bg-white\/\[0\.02\]:hover {
+  background-color: #eff1f5 !important;
 }
 
 /* High-Contrast Ink */
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .text-\[\#F4F4F5\],
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .text-\[\#FAFAFA\],
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .text-white,
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .text-zinc-200 {
-  color: #18181b !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .text-\[\#F4F4F5\],
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .text-\[\#FAFAFA\],
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .text-white,
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .text-zinc-200 {
+  color: #111827 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .text-\[\#A1A1AA\],
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .text-zinc-400 {
-  color: #52525b !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .text-\[\#A1A1AA\],
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .text-zinc-400 {
+  color: #4b5563 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .text-zinc-600,
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .text-\[\#71717A\] {
-  color: #71717a !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .text-zinc-600,
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .text-zinc-500,
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .text-\[\#71717A\] {
+  color: #6b7280 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] input::placeholder,
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] textarea::placeholder {
-  color: #78716c !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] input::placeholder,
+html[data-theme='light'] #root [data-calendar-light-surface='true'] textarea::placeholder {
+  color: #6b7280 !important;
 }
 
 /* Activity Filter Pills */
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-pill='inactive'] {
-  background-color: #f4ede0 !important;
-  border-color: #d3c5ac !important;
-  color: #18181b !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-pill='inactive'] {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #111827 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-pill='inactive'] svg {
-  color: #78716c !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-pill='inactive'] svg {
+  color: #4b5563 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-pill='inactive']:hover {
-  background-color: #e3d8c3 !important;
-  border-color: #c4b499 !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-pill='inactive']:hover {
+  background-color: #eff1f5 !important;
+  border-color: #d1d5db !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-pill='active'] {
-  background-color: #18181b !important;
-  border-color: #18181b !important;
-  color: #faf6ee !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-pill='active'] {
+  background-color: #111827 !important;
+  border-color: #111827 !important;
+  color: #f8f9fa !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-pill='active'] * {
-  color: #faf6ee !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-pill='active'] * {
+  color: #f8f9fa !important;
 }
 
 /* View Mode Tabs */
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-view-tab='active'] {
-  background-color: #18181b !important;
-  border-color: #18181b !important;
-  color: #faf6ee !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-view-tab='active'] {
+  background-color: #111827 !important;
+  border-color: #111827 !important;
+  color: #f8f9fa !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-view-tab='inactive'] {
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-view-tab='inactive'] {
   background-color: transparent !important;
   border-color: transparent !important;
-  color: #52525b !important;
+  color: #4b5563 !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-view-tab='inactive']:hover {
-  background-color: #e3d8c3 !important;
-  color: #18181b !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-view-tab='inactive']:hover {
+  background-color: #e2e8f0 !important;
+  color: #111827 !important;
 }
 
 /* Today Badge & Primary CTAs */
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-today='true'],
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .bg-\[\#FAFAFA\] {
-  background-color: #18181b !important;
-  color: #faf6ee !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-today='true'],
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .bg-\[\#FAFAFA\] {
+  background-color: #111827 !important;
+  color: #f8f9fa !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] [data-calendar-today='true'] *,
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .bg-\[\#FAFAFA\] * {
-  color: #faf6ee !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-calendar-today='true'] *,
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .bg-\[\#FAFAFA\] * {
+  color: #f8f9fa !important;
 }
 
-html[data-theme='light'] #root [data-calendar-oat-milk='true'] .bg-\[\#FAFAFA\]:hover {
-  background-color: #27272a !important;
+html[data-theme='light'] #root [data-calendar-light-surface='true'] .bg-\[\#FAFAFA\]:hover {
+  background-color: #1f2937 !important;
 }

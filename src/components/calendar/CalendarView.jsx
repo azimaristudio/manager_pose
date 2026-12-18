@@ -770,7 +770,7 @@ export default function CalendarView({ talents = [] }) {
 
   return (
     <div
-      data-calendar-oat-milk="true"
+      data-calendar-light-surface="true"
       className="w-full space-y-6 pb-12 select-none"
     >
       {/* Toast Feedback */}
