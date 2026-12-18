@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
   Plus,
   LayoutList,
@@ -16,6 +16,7 @@ import {
   Briefcase,
   CheckCircle2,
   AlertTriangle,
+  GripVertical,
 } from 'lucide-react';
 import AddForaModal from './modals/AddForaModal';
 import AddFeriasModal from './modals/AddFeriasModal';
@@ -57,6 +58,23 @@ const EVENT_MODAL_OPTIONS = [
   { key: 'trabalho', label: 'Trabalho', dotColor: 'bg-blue-400' },
   { key: 'visita', label: 'Visita', dotColor: 'bg-teal-400' },
 ];
+
+const ACTIVITY_ACCENT_HEX = {
+  casting: '#fbbf24',
+  callback: '#a78bfa',
+  opcao: '#fb923c',
+  proupa: '#34d399',
+  trabalho: '#60a5fa',
+  ensaio: '#c084fc',
+  fora: '#fb7185',
+  ferias: '#38bdf8',
+  compromisso: '#818cf8',
+  visita: '#2dd4bf',
+  evento: '#f87171',
+  voo: '#22d3ee',
+  contrato_internacional: '#a3e635',
+  default: '#a1a1aa',
+};
 
 const WEEKDAY_HEADERS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 const WEEKDAY_FULL_PT = [
@@ -267,7 +285,15 @@ export default function CalendarView({ talents = [] }) {
   const [eventsError, setEventsError] = useState('');
   const [toast, setToast] = useState(null);
 
+  const [draggedActivity, setDraggedActivity] = useState(null);
+  const [dragOverDateKey, setDragOverDateKey] = useState('');
+  const [touchDragging, setTouchDragging] = useState(false);
+
   const dropdownRef = useRef(null);
+  const dragBadgeRef = useRef(null);
+  const transparentDragImgRef = useRef(null);
+  const pointerStartRef = useRef(null);
+  const suppressNextClickRef = useRef(false);
 
   const activeTalents = useMemo(
     () =>
@@ -318,6 +344,29 @@ export default function CalendarView({ talents = [] }) {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    const img = new Image();
+    img.src = canvas.toDataURL('image/png');
+    transparentDragImgRef.current = img;
+  }, []);
+
+  useEffect(() => {
+    if (!draggedActivity) return undefined;
+    const handleWindowDragOver = (e) => {
+      if (dragBadgeRef.current && (e.clientX || e.clientY)) {
+        dragBadgeRef.current.style.transform = `translate3d(${e.clientX + 14}px, ${
+          e.clientY + 14
+        }px, 0)`;
+      }
+    };
+    window.addEventListener('dragover', handleWindowDragOver);
+    return () => window.removeEventListener('dragover', handleWindowDragOver);
+  }, [draggedActivity]);
 
   const legacyAgendaEvents = useMemo(
     () => extractLegacyTalentAgendaEvents(activeTalents),
@@ -529,14 +578,14 @@ export default function CalendarView({ talents = [] }) {
     [currentWeekDays, eventsByDateKey]
   );
 
-  const handleSelectEventModal = (modalKey, explicitDateKey = '') => {
+  const handleSelectEventModal = useCallback((modalKey, explicitDateKey = '') => {
     setIsAddDropdownOpen(false);
     setIsCategoryPopupOpen(false);
     if (explicitDateKey) {
       setSelectedDateKey(explicitDateKey);
     }
     setActiveModalKey(modalKey);
-  };
+  }, []);
 
   const handleSaveNewEvent = async (eventPayload) => {
     try {
@@ -599,17 +648,111 @@ export default function CalendarView({ talents = [] }) {
     });
   };
 
-  const openQuickCreate = (dateKeyOverride = '') => {
-    setIsAddDropdownOpen(false);
-    setIsCategoryPopupOpen(false);
-    const iso = dateKeyToIso(dateKeyOverride || selectedDateKey || currentDayKey);
-    setDetailModalState({
-      isOpen: true,
-      mode: 'create',
-      event: null,
-      defaultDateIso: iso,
-    });
-  };
+  const openQuickCreate = useCallback(
+    (dateKeyOverride = '', categoryKeyOverride = '') => {
+      setIsAddDropdownOpen(false);
+      setIsCategoryPopupOpen(false);
+      const targetDateKey = dateKeyOverride || selectedDateKey || currentDayKey;
+      if (dateKeyOverride) {
+        setSelectedDateKey(dateKeyOverride);
+      }
+      const iso = dateKeyToIso(targetDateKey);
+      setDetailModalState({
+        isOpen: true,
+        mode: 'create',
+        event: null,
+        defaultDateIso: iso,
+        defaultCategoryKey: categoryKeyOverride || 'compromisso',
+      });
+    },
+    [selectedDateKey, currentDayKey]
+  );
+
+  const handleDropActivityOnDate = useCallback(
+    (activity, dateKey) => {
+      setDraggedActivity(null);
+      setDragOverDateKey('');
+      setTouchDragging(false);
+      if (!activity || !dateKey) return;
+
+      if (activity.modalKey) {
+        handleSelectEventModal(activity.modalKey, dateKey);
+      } else {
+        openQuickCreate(dateKey, activity.key);
+      }
+    },
+    [handleSelectEventModal, openQuickCreate]
+  );
+
+  useEffect(() => {
+    if (!touchDragging) return undefined;
+
+    const handlePointerMove = (e) => {
+      const start = pointerStartRef.current;
+      if (!start) return;
+
+      const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+      if (!start.moved && dist >= 6) {
+        start.moved = true;
+        suppressNextClickRef.current = true;
+        setDraggedActivity(start.item);
+      }
+
+      if (!start.moved) return;
+
+      if (dragBadgeRef.current) {
+        dragBadgeRef.current.style.transform = `translate3d(${e.clientX + 14}px, ${
+          e.clientY + 14
+        }px, 0)`;
+      }
+
+      const elements = document.elementsFromPoint(e.clientX, e.clientY);
+      const targetCell = elements.find((el) =>
+        el?.hasAttribute?.('data-calendar-date-key')
+      );
+      const hoveredKey = targetCell
+        ? targetCell.getAttribute('data-calendar-date-key') || ''
+        : '';
+      setDragOverDateKey((prev) => (prev === hoveredKey ? prev : hoveredKey));
+    };
+
+    const handlePointerUp = (e) => {
+      const start = pointerStartRef.current;
+      pointerStartRef.current = null;
+      setTouchDragging(false);
+
+      if (start?.moved && start.item) {
+        const elements = document.elementsFromPoint(e.clientX, e.clientY);
+        const targetCell = elements.find((el) =>
+          el?.hasAttribute?.('data-calendar-date-key')
+        );
+        const dropKey = targetCell
+          ? targetCell.getAttribute('data-calendar-date-key') || ''
+          : '';
+        if (dropKey) {
+          handleDropActivityOnDate(start.item, dropKey);
+        } else {
+          setDraggedActivity(null);
+          setDragOverDateKey('');
+        }
+        setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 120);
+      } else {
+        setDraggedActivity(null);
+        setDragOverDateKey('');
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [touchDragging, handleDropActivityOnDate]);
 
   const activeListGroups =
     activeViewMode === 'LISTA SEMANA'
@@ -938,30 +1081,87 @@ export default function CalendarView({ talents = [] }) {
               {EVENT_LEGEND_ROW_1.map((item) => {
                 const isSelected =
                   activityFilter.toLowerCase() === item.label.toLowerCase();
+                const isDraggingThis = draggedActivity?.key === item.key;
                 return (
                   <button
                     key={item.label}
                     type="button"
-                    onClick={() => {
-                      if (item.modalKey) {
-                        handleSelectEventModal(item.modalKey, currentDayKey);
-                      } else {
-                        setActivityFilter((prev) =>
-                          prev === item.label ? 'Todas as atividades' : item.label
-                        );
+                    draggable
+                    onPointerDown={(e) => {
+                      suppressNextClickRef.current = false;
+                      pointerStartRef.current = {
+                        x: e.clientX,
+                        y: e.clientY,
+                        item,
+                        pointerType: e.pointerType,
+                        moved: false,
+                      };
+                      if (e.pointerType !== 'mouse') {
+                        setTouchDragging(true);
                       }
                     }}
-                    title={
-                      item.modalKey
-                        ? `Clique para criar ${item.label}`
-                        : `Filtrar por ${item.label}`
-                    }
-                    className={`border text-[11px] font-medium px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    onPointerMove={(e) => {
+                      if (e.pointerType !== 'mouse') return;
+                      const start = pointerStartRef.current;
+                      if (!start || start.moved) return;
+                      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) >= 6) {
+                        start.moved = true;
+                        suppressNextClickRef.current = true;
+                      }
+                    }}
+                    onDragStart={(e) => {
+                      suppressNextClickRef.current = true;
+                      setDraggedActivity(item);
+                      if (e.dataTransfer) {
+                        e.dataTransfer.effectAllowed = 'copy';
+                        e.dataTransfer.setData(
+                          'application/x-pose-activity',
+                          JSON.stringify(item)
+                        );
+                        e.dataTransfer.setData('text/plain', item.label);
+                        if (transparentDragImgRef.current) {
+                          e.dataTransfer.setDragImage(
+                            transparentDragImgRef.current,
+                            0,
+                            0
+                          );
+                        }
+                      }
+                      if (dragBadgeRef.current) {
+                        dragBadgeRef.current.style.transform = `translate3d(${
+                          e.clientX + 14
+                        }px, ${e.clientY + 14}px, 0)`;
+                      }
+                    }}
+                    onDragEnd={() => {
+                      pointerStartRef.current = null;
+                      setDraggedActivity(null);
+                      setDragOverDateKey('');
+                      setTimeout(() => {
+                        suppressNextClickRef.current = false;
+                      }, 120);
+                    }}
+                    onClick={() => {
+                      if (suppressNextClickRef.current) {
+                        suppressNextClickRef.current = false;
+                        return;
+                      }
+                      setActivityFilter((prev) =>
+                        prev === item.label ? 'Todas as atividades' : item.label
+                      );
+                    }}
+                    title={`Clique para filtrar ou arraste para uma data para criar ${item.label}`}
+                    className={`border text-[11px] font-medium px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 transition-all cursor-grab active:cursor-grabbing ${
+                      isDraggingThis
+                        ? 'opacity-50 ring-1 ring-zinc-400 scale-[0.98]'
+                        : ''
+                    } ${
                       isSelected
                         ? 'bg-[#27272A] border-zinc-500 text-white'
                         : 'bg-[#141417] border-[#27272A] text-[#F4F4F5] hover:border-zinc-500 hover:bg-[#27272A]/60'
                     }`}
                   >
+                    <GripVertical className="w-3 h-3 text-[#71717A] shrink-0" />
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${item.dotColor}`}
                     />
@@ -984,6 +1184,7 @@ export default function CalendarView({ talents = [] }) {
                         prev === item.label ? 'Todas as atividades' : item.label
                       )
                     }
+                    title="Filtrar por Aniversário (sincronizado automaticamente do cadastro)"
                     className={`border text-[11px] font-medium px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-[#27272A] border-zinc-500 text-white'
@@ -1021,16 +1222,66 @@ export default function CalendarView({ talents = [] }) {
                       <div key={weekIdx} className="grid grid-cols-7">
                         {week.map((cell) => {
                           const dayEvents = eventsByDateKey.get(cell.dateKey) || [];
+                          const isDropTarget =
+                            Boolean(draggedActivity) && dragOverDateKey === cell.dateKey;
+                          const accentHex = draggedActivity
+                            ? ACTIVITY_ACCENT_HEX[draggedActivity.key] ||
+                              ACTIVITY_ACCENT_HEX.default
+                            : ACTIVITY_ACCENT_HEX.default;
 
                           return (
                             <div
                               key={cell.dateKey}
+                              data-calendar-date-key={cell.dateKey}
+                              data-calendar-drop-target={isDropTarget ? 'active' : undefined}
+                              style={
+                                isDropTarget
+                                  ? { '--cal-drop-accent': accentHex }
+                                  : undefined
+                              }
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                if (e.dataTransfer) {
+                                  e.dataTransfer.dropEffect = 'copy';
+                                }
+                                if (dragOverDateKey !== cell.dateKey) {
+                                  setDragOverDateKey(cell.dateKey);
+                                }
+                              }}
+                              onDragEnter={(e) => {
+                                e.preventDefault();
+                                setDragOverDateKey(cell.dateKey);
+                              }}
+                              onDragLeave={(e) => {
+                                if (e.currentTarget.contains(e.relatedTarget)) return;
+                                setDragOverDateKey((prev) =>
+                                  prev === cell.dateKey ? '' : prev
+                                );
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                let dropped = draggedActivity;
+                                if (!dropped && e.dataTransfer) {
+                                  try {
+                                    const raw = e.dataTransfer.getData(
+                                      'application/x-pose-activity'
+                                    );
+                                    if (raw) dropped = JSON.parse(raw);
+                                  } catch {
+                                    // ignore parse error
+                                  }
+                                }
+                                handleDropActivityOnDate(dropped, cell.dateKey);
+                              }}
                               onClick={() => {
                                 setSelectedDateKey(cell.dateKey);
                                 setIsCategoryPopupOpen(true);
                               }}
                               className={`min-h-[110px] p-2 border-r last:border-r-0 border-[#27272A] flex flex-col justify-between transition-colors cursor-pointer ${
-                                cell.isCurrentMonth
+                                isDropTarget
+                                  ? ''
+                                  : cell.isCurrentMonth
                                   ? 'bg-[#141417] hover:bg-white/[0.03]'
                                   : 'bg-[#09090B]/40 hover:bg-white/[0.02]'
                               }`}
@@ -1048,6 +1299,21 @@ export default function CalendarView({ talents = [] }) {
                                   {cell.day}
                                 </span>
                               </div>
+
+                              {isDropTarget && draggedActivity && (
+                                <div
+                                  data-calendar-drop-hint="true"
+                                  className="my-1 px-2 py-1 rounded-md border text-[10px] font-medium leading-tight flex items-center gap-1.5 pointer-events-none"
+                                >
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${draggedActivity.dotColor}`}
+                                  />
+                                  <span className="truncate">
+                                    Soltar para criar {draggedActivity.label} em{' '}
+                                    {cell.dateKey}
+                                  </span>
+                                </div>
+                              )}
 
                               {dayEvents.length > 0 && (
                                 <div
@@ -1105,14 +1371,64 @@ export default function CalendarView({ talents = [] }) {
                 <div className="min-w-[680px] grid grid-cols-7 divide-x divide-[#27272A]">
                   {currentWeekDays.map((dayObj) => {
                     const dayEvents = eventsByDateKey.get(dayObj.dateKey) || [];
+                    const isDropTarget =
+                      Boolean(draggedActivity) && dragOverDateKey === dayObj.dateKey;
+                    const accentHex = draggedActivity
+                      ? ACTIVITY_ACCENT_HEX[draggedActivity.key] ||
+                        ACTIVITY_ACCENT_HEX.default
+                      : ACTIVITY_ACCENT_HEX.default;
                     return (
                       <div
                         key={dayObj.dateKey}
+                        data-calendar-date-key={dayObj.dateKey}
+                        data-calendar-drop-target={isDropTarget ? 'active' : undefined}
+                        style={
+                          isDropTarget
+                            ? { '--cal-drop-accent': accentHex }
+                            : undefined
+                        }
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          if (e.dataTransfer) {
+                            e.dataTransfer.dropEffect = 'copy';
+                          }
+                          if (dragOverDateKey !== dayObj.dateKey) {
+                            setDragOverDateKey(dayObj.dateKey);
+                          }
+                        }}
+                        onDragEnter={(e) => {
+                          e.preventDefault();
+                          setDragOverDateKey(dayObj.dateKey);
+                        }}
+                        onDragLeave={(e) => {
+                          if (e.currentTarget.contains(e.relatedTarget)) return;
+                          setDragOverDateKey((prev) =>
+                            prev === dayObj.dateKey ? '' : prev
+                          );
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          let dropped = draggedActivity;
+                          if (!dropped && e.dataTransfer) {
+                            try {
+                              const raw = e.dataTransfer.getData(
+                                'application/x-pose-activity'
+                              );
+                              if (raw) dropped = JSON.parse(raw);
+                            } catch {
+                              // ignore parse error
+                            }
+                          }
+                          handleDropActivityOnDate(dropped, dayObj.dateKey);
+                        }}
                         onClick={() => {
                           setSelectedDateKey(dayObj.dateKey);
                           setIsCategoryPopupOpen(true);
                         }}
-                        className="min-h-[340px] flex flex-col cursor-pointer hover:bg-white/[0.02] transition-colors"
+                        className={`min-h-[340px] flex flex-col cursor-pointer transition-colors ${
+                          isDropTarget ? '' : 'hover:bg-white/[0.02]'
+                        }`}
                       >
                         <div className="px-2 py-2.5 border-b border-[#27272A] bg-[#09090B]/70 flex items-center justify-between">
                           <span className="text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
@@ -1132,6 +1448,20 @@ export default function CalendarView({ talents = [] }) {
                           className="p-2 space-y-1.5 flex-1"
                           onClick={(e) => e.stopPropagation()}
                         >
+                          {isDropTarget && draggedActivity && (
+                            <div
+                              data-calendar-drop-hint="true"
+                              className="px-2 py-1.5 rounded-lg border text-[10px] font-medium leading-tight flex items-center gap-1.5 pointer-events-none"
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${draggedActivity.dotColor}`}
+                              />
+                              <span className="truncate">
+                                Soltar para criar {draggedActivity.label} em{' '}
+                                {dayObj.dateKey}
+                              </span>
+                            </div>
+                          )}
                           {dayEvents.map((ev) => (
                             <button
                               key={`${dayObj.dateKey}-${ev.id}`}
@@ -1165,8 +1495,72 @@ export default function CalendarView({ talents = [] }) {
             </div>
           )}
 
-          {activeViewMode === 'DIA' && (
-            <div className="border border-[#27272A] rounded-2xl bg-[#141417] p-5 space-y-4">
+          {activeViewMode === 'DIA' && (() => {
+            const isDayDropTarget =
+              Boolean(draggedActivity) && dragOverDateKey === currentDayKey;
+            const dayAccentHex = draggedActivity
+              ? ACTIVITY_ACCENT_HEX[draggedActivity.key] ||
+                ACTIVITY_ACCENT_HEX.default
+              : ACTIVITY_ACCENT_HEX.default;
+            return (
+            <div
+              data-calendar-date-key={currentDayKey}
+              data-calendar-drop-target={isDayDropTarget ? 'active' : undefined}
+              style={
+                isDayDropTarget ? { '--cal-drop-accent': dayAccentHex } : undefined
+              }
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (e.dataTransfer) {
+                  e.dataTransfer.dropEffect = 'copy';
+                }
+                if (dragOverDateKey !== currentDayKey) {
+                  setDragOverDateKey(currentDayKey);
+                }
+              }}
+              onDragEnter={(e) => {
+                e.preventDefault();
+                setDragOverDateKey(currentDayKey);
+              }}
+              onDragLeave={(e) => {
+                if (e.currentTarget.contains(e.relatedTarget)) return;
+                setDragOverDateKey((prev) =>
+                  prev === currentDayKey ? '' : prev
+                );
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                let dropped = draggedActivity;
+                if (!dropped && e.dataTransfer) {
+                  try {
+                    const raw = e.dataTransfer.getData(
+                      'application/x-pose-activity'
+                    );
+                    if (raw) dropped = JSON.parse(raw);
+                  } catch {
+                    // ignore parse error
+                  }
+                }
+                handleDropActivityOnDate(dropped, currentDayKey);
+              }}
+              className={`border border-[#27272A] rounded-2xl p-5 space-y-4 transition-colors ${
+                isDayDropTarget ? '' : 'bg-[#141417]'
+              }`}
+            >
+              {isDayDropTarget && draggedActivity && (
+                <div
+                  data-calendar-drop-hint="true"
+                  className="px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-2 pointer-events-none"
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${draggedActivity.dotColor}`}
+                  />
+                  <span>
+                    Soltar para criar {draggedActivity.label} em {currentDayKey}
+                  </span>
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#27272A] pb-3">
                 <div>
                   <p className="text-xs text-[#A1A1AA]">
@@ -1252,7 +1646,8 @@ export default function CalendarView({ talents = [] }) {
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {(activeViewMode === 'LISTA MÊS' ||
             activeViewMode === 'LISTA SEMANA' ||
@@ -1459,6 +1854,28 @@ export default function CalendarView({ talents = [] }) {
         talents={activeTalents}
       />
 
+      {/* Floating Drag Preview Badge */}
+      {draggedActivity && (
+        <div
+          ref={dragBadgeRef}
+          data-calendar-drag-preview="true"
+          style={{
+            '--cal-drop-accent':
+              ACTIVITY_ACCENT_HEX[draggedActivity.key] ||
+              ACTIVITY_ACCENT_HEX.default,
+          }}
+          className="fixed top-0 left-0 z-50 pointer-events-none px-3 py-1.5 rounded-full border shadow-2xl inline-flex items-center gap-2 text-xs font-medium will-change-transform"
+        >
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${draggedActivity.dotColor}`}
+          />
+          <span>{draggedActivity.label}</span>
+          <span className="text-[11px] opacity-75 tabular-nums">
+            {dragOverDateKey ? `→ ${dragOverDateKey}` : 'Arraste até uma data'}
+          </span>
+        </div>
+      )}
+
       {/* Event Detail / Edit / Delete / Quick Create Modal */}
       <EventDetailModal
         isOpen={detailModalState.isOpen}
@@ -1466,6 +1883,7 @@ export default function CalendarView({ talents = [] }) {
         event={detailModalState.event}
         talents={activeTalents}
         defaultDateIso={detailModalState.defaultDateIso || ''}
+        defaultCategoryKey={detailModalState.defaultCategoryKey || ''}
         onClose={() =>
           setDetailModalState({ isOpen: false, mode: 'view', event: null })
         }

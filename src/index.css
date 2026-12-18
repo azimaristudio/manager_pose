@@ -987,3 +987,40 @@ html[data-theme='light'] #root button[data-category-pill='inactive']:hover {
   border-color: #71717a !important;
   color: #09090b !important;
 }
+
+/* Calendar Drag-and-Drop Drop Target, Hint & Preview Badge (Dark & Light Mode) */
+[data-calendar-drop-target='active'] {
+  background-color: color-mix(in srgb, var(--cal-drop-accent, #a1a1aa) 14%, #141417);
+  box-shadow: inset 0 0 0 2px var(--cal-drop-accent, #a1a1aa);
+}
+
+html[data-theme='light'] #root [data-calendar-drop-target='active'] {
+  background-color: color-mix(in srgb, var(--cal-drop-accent, #71717a) 16%, #ffffff) !important;
+  box-shadow: inset 0 0 0 2px var(--cal-drop-accent, #71717a) !important;
+}
+
+[data-calendar-drop-hint='true'] {
+  background-color: color-mix(in srgb, var(--cal-drop-accent, #a1a1aa) 18%, #09090b);
+  border-color: color-mix(in srgb, var(--cal-drop-accent, #a1a1aa) 55%, transparent);
+  color: #fafafa;
+}
+
+html[data-theme='light'] #root [data-calendar-drop-hint='true'] {
+  background-color: color-mix(in srgb, var(--cal-drop-accent, #71717a) 18%, #ffffff) !important;
+  border-color: color-mix(in srgb, var(--cal-drop-accent, #71717a) 60%, transparent) !important;
+  color: #09090b !important;
+}
+
+[data-calendar-drag-preview='true'] {
+  background-color: #141417;
+  border-color: var(--cal-drop-accent, #52525b);
+  color: #fafafa;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--cal-drop-accent, #a1a1aa) 35%, transparent);
+}
+
+html[data-theme='light'] #root [data-calendar-drag-preview='true'] {
+  background-color: #ffffff !important;
+  border-color: var(--cal-drop-accent, #71717a) !important;
+  color: #09090b !important;
+  box-shadow: 0 12px 30px rgba(9, 9, 11, 0.16), 0 0 0 1px color-mix(in srgb, var(--cal-drop-accent, #71717a) 35%, transparent) !important;
+}

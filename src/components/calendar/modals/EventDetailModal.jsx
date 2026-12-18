@@ -31,6 +31,7 @@ export default function EventDetailModal({
   talents = [],
   defaultTalent = null,
   defaultDateIso = '',
+  defaultCategoryKey = '',
   onClose,
   onCreate,
   onUpdate,
@@ -87,8 +88,11 @@ export default function EventDetailModal({
 
     if (mode === 'create') {
       const todayIso = defaultDateIso || formatDateIsoFromDate(new Date());
+      const resolvedCategory = defaultCategoryKey
+        ? resolveCategoryMeta(defaultCategoryKey).key
+        : 'compromisso';
       setIsEditing(true);
-      setCategoryKey('compromisso');
+      setCategoryKey(resolvedCategory);
       setTitle('');
       setDateIso(todayIso);
       setEndDateIso(todayIso);
@@ -125,7 +129,7 @@ export default function EventDetailModal({
     setLocation(event?.location || event?.address || '');
     setDivision(event?.division || event?.department || '');
     setNotes(event?.notes || '');
-  }, [isOpen, mode, event, defaultTalent, defaultDateIso]);
+  }, [isOpen, mode, event, defaultTalent, defaultDateIso, defaultCategoryKey]);
 
   if (!isOpen) return null;
   if (mode !== 'create' && !event) return null;
