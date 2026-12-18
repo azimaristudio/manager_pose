@@ -81,6 +81,7 @@ export const OVERVIEW_SECTIONS = [
   { id: 'Fotos', key: 'fotos', label: 'Fotos', icon: ImageIcon },
   { id: 'Polas', key: 'polas', label: 'Polas', icon: Camera },
   { id: 'Compo', key: 'compo', label: 'Compo', icon: LayoutGrid },
+  { id: 'Video', key: 'video', label: 'Video', icon: Video },
   { id: 'Registro', key: 'registro', label: 'Registro', icon: ClipboardList },
   { id: 'Agenda', key: 'agenda', label: 'Agenda', icon: Calendar },
   { id: 'Atividades', key: 'atividades', label: 'Atividades', icon: Activity },
@@ -88,7 +89,6 @@ export const OVERVIEW_SECTIONS = [
   { id: 'Vôos', key: 'voos', label: 'Vôos', icon: Plane },
   { id: 'Book', key: 'book', label: 'Book', icon: BookOpen },
   { id: 'Snaps', key: 'snaps', label: 'Snaps', icon: Camera },
-  { id: 'Video', key: 'video', label: 'Video', icon: Video },
   { id: 'Docs', key: 'docs', label: 'Docs', icon: FileText },
 ];
 
