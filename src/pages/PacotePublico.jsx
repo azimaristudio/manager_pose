@@ -70,7 +70,9 @@ function formatTalentDisplayName(rawName, fallback = 'Talent') {
 }
 
 function buildPublicCastingSpecs(talentSnapshot, language = 'en-US') {
-  const unitConfig = UNIT_PRESETS.dual;
+  const normalizedLanguage = normalizePackageLanguage(language, 'en-US');
+  const unitConfig =
+    normalizedLanguage === 'pt-BR' ? UNIT_PRESETS.metric : UNIT_PRESETS.dual;
   const measurements = talentSnapshot?.measurements || {};
   const adaptedTalent = {
     overview: { info: measurements },
@@ -79,7 +81,7 @@ function buildPublicCastingSpecs(talentSnapshot, language = 'en-US') {
     },
     category: measurements.categoria || '',
   };
-  const { allSpecs } = buildCompositeSpecs(adaptedTalent, unitConfig, language);
+  const { allSpecs } = buildCompositeSpecs(adaptedTalent, unitConfig, normalizedLanguage);
   return allSpecs.filter((spec) => CASTING_SPEC_IDS.has(spec.id));
 }
 
