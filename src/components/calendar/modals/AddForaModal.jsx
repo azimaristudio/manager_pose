@@ -1,16 +1,46 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { X, Clock } from 'lucide-react';
 import RichTextField from './RichTextField';
+import {
+  getActiveTalentOptions,
+  resolveDefaultDateKey,
+  resolveTalentIdByName,
+} from './talentOptionUtils';
 
-export default function AddForaModal({ isOpen, onClose, onSave }) {
-  const [startDate, setStartDate] = useState('30/10/2026');
+export default function AddForaModal({
+  isOpen,
+  onClose,
+  onSave,
+  defaultDate = '',
+  talents = [],
+}) {
+  const [startDate, setStartDate] = useState(() =>
+    resolveDefaultDateKey(defaultDate)
+  );
   const [startTime, setStartTime] = useState('');
-  const [endDate, setEndDate] = useState('30/10/2026');
+  const [endDate, setEndDate] = useState(() =>
+    resolveDefaultDateKey(defaultDate)
+  );
   const [endTime, setEndTime] = useState('');
   const [notes, setNotes] = useState('');
   const [talent, setTalent] = useState('');
   const [country, setCountry] = useState('');
   const [city, setCity] = useState('');
+
+  const talentOptions = useMemo(() => getActiveTalentOptions(talents), [talents]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const initialDate = resolveDefaultDateKey(defaultDate);
+    setStartDate(initialDate);
+    setEndDate(initialDate);
+    setStartTime('');
+    setEndTime('');
+    setNotes('');
+    setTalent('');
+    setCountry('');
+    setCity('');
+  }, [isOpen, defaultDate]);
 
   if (!isOpen) return null;
 
@@ -28,6 +58,7 @@ export default function AddForaModal({ isOpen, onClose, onSave }) {
         endTime,
         notes,
         talent,
+        talentId: resolveTalentIdByName(talents, talent),
         country,
         city,
       });
@@ -121,11 +152,17 @@ export default function AddForaModal({ isOpen, onClose, onSave }) {
               <div className="sm:col-span-10">
                 <input
                   type="text"
+                  list="fora-talents-list"
                   value={talent}
                   onChange={(e) => setTalent(e.target.value)}
                   placeholder="Pesquisar Talento..."
-                  className="w-full h-8 px-2.5 border border-[#27272A] rounded-xs text-white placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#FAFAFA]/45"
+                  className="w-full h-8 px-2.5 bg-[#09090B] border border-[#27272A] rounded-xs text-white placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#FAFAFA]/45"
                 />
+                <datalist id="fora-talents-list">
+                  {talentOptions.map((t) => (
+                    <option key={t.id} value={t.name} />
+                  ))}
+                </datalist>
               </div>
             </div>
 

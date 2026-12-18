@@ -1,10 +1,23 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { X, Clock, Folder, ChevronDown } from 'lucide-react';
+import {
+  getActiveTalentOptions,
+  resolveDefaultDateKey,
+  resolveTalentIdByName,
+} from './talentOptionUtils';
 
-export default function AddVooModal({ isOpen, onClose, onSave }) {
+export default function AddVooModal({
+  isOpen,
+  onClose,
+  onSave,
+  defaultDate = '',
+  talents = [],
+}) {
   const [flightType, setFlightType] = useState('Ida e volta');
   const [talent, setTalent] = useState('');
-  const [departureDate, setDepartureDate] = useState('');
+  const [departureDate, setDepartureDate] = useState(() =>
+    resolveDefaultDateKey(defaultDate)
+  );
   const [departureTime, setDepartureTime] = useState('');
   const [returnDate, setReturnDate] = useState('');
   const [returnTime, setReturnTime] = useState('');
@@ -14,20 +27,37 @@ export default function AddVooModal({ isOpen, onClose, onSave }) {
   const [eTicketFileName, setETicketFileName] = useState('');
 
   const fileInputRef = useRef(null);
+  const talentOptions = useMemo(() => getActiveTalentOptions(talents), [talents]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setFlightType('Ida e volta');
+    setTalent('');
+    setDepartureDate(resolveDefaultDateKey(defaultDate));
+    setDepartureTime('');
+    setReturnDate('');
+    setReturnTime('');
+    setDepartureFrom('');
+    setDestination('');
+    setCreateFora(false);
+    setETicketFileName('');
+  }, [isOpen, defaultDate]);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    const resolvedDate = departureDate || resolveDefaultDateKey(defaultDate);
     if (onSave) {
       onSave({
         type: 'Vôo',
         color: 'bg-[#512da8]',
         title: destination ? `Vôo -> ${destination}` : 'Vôo',
-        date: departureDate || '30/10/2026',
+        date: resolvedDate,
         flightType,
         talent,
-        departureDate,
+        talentId: resolveTalentIdByName(talents, talent),
+        departureDate: resolvedDate,
         departureTime,
         returnDate,
         returnTime,
@@ -95,11 +125,17 @@ export default function AddVooModal({ isOpen, onClose, onSave }) {
               <div className="col-span-8">
                 <input
                   type="text"
+                  list="voo-talents-list"
                   value={talent}
                   onChange={(e) => setTalent(e.target.value)}
                   placeholder="Pesquisar Talento..."
-                  className="w-full h-8 px-2.5 border border-[#27272A] rounded-xs text-white placeholder:text-[#A1A1AA] text-xs focus:outline-none focus:border-[#FAFAFA]/45"
+                  className="w-full h-8 px-2.5 bg-[#09090B] border border-[#27272A] rounded-xs text-white placeholder:text-[#A1A1AA] text-xs focus:outline-none focus:border-[#FAFAFA]/45"
                 />
+                <datalist id="voo-talents-list">
+                  {talentOptions.map((t) => (
+                    <option key={t.id} value={t.name} />
+                  ))}
+                </datalist>
               </div>
             </div>
 
@@ -195,7 +231,7 @@ export default function AddVooModal({ isOpen, onClose, onSave }) {
                     className="w-3.5 h-3.5 rounded-xs border-[#27272A] text-[#F4F4F5] focus:ring-[#FAFAFA]/30"
                   />
                   <span>
-                    Marque para cirar um evento Fora no mesmo período do vôo
+                    Marque para criar um evento Fora no mesmo período do vôo
                   </span>
                 </label>
               </div>

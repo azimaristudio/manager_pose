@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   X,
   User,
@@ -28,6 +29,9 @@ import {
   RotateCcw,
   Lock,
   Package,
+  Plus,
+  MapPin,
+  Briefcase,
 } from 'lucide-react';
 import {
   STATUS_BADGE_MAP,
@@ -62,6 +66,14 @@ import { resolveCompositeName } from '../../utils/compositeNaming';
 import { Skeleton } from '../ui/Skeleton';
 import LightboxZoomControls from '../ui/LightboxZoomControls';
 import { useImageZoom } from '../../hooks/useImageZoom';
+import EventDetailModal from '../calendar/modals/EventDetailModal';
+import {
+  createCalendarEvent,
+  deleteCalendarEvent,
+  extractLegacyTalentAgendaEvents,
+  subscribeToTalentCalendarEvents,
+  updateCalendarEvent,
+} from '../../services/calendarEventsService';
 
 export const OVERVIEW_SECTIONS = [
   { id: 'Info', key: 'info', label: 'Info', icon: User },
@@ -236,7 +248,8 @@ export default function TalentOverviewModal({
   onCancelDeletion,
   onConfirmDeletion,
 }) {
-  const { isAdmin } = useAuth();
+  const navigate = useNavigate();
+  const { user, isAdmin } = useAuth();
   const [activeTab, setActiveTab] = useState(initialTab || 'Info');
   const [lightboxState, setLightboxState] = useState(null);
   const [compoLightboxView, setCompoLightboxView] = useState('spread');
@@ -263,6 +276,13 @@ export default function TalentOverviewModal({
   const [locallyRenamedCompos, setLocallyRenamedCompos] = useState({});
   const [talentLogs, setTalentLogs] = useState([]);
   const [talentLogsLoading, setTalentLogsLoading] = useState(false);
+  const [talentCalendarEvents, setTalentCalendarEvents] = useState([]);
+  const [talentCalendarLoading, setTalentCalendarLoading] = useState(false);
+  const [agendaModalState, setAgendaModalState] = useState({
+    isOpen: false,
+    mode: 'view',
+    event: null,
+  });
 
   useEffect(() => {
     setActiveTab(initialTab || 'Info');
@@ -319,6 +339,39 @@ export default function TalentOverviewModal({
 
     return () => unsub();
   }, [talent?.id]);
+
+  useEffect(() => {
+    if (!talent?.id) {
+      setTalentCalendarEvents([]);
+      setTalentCalendarLoading(false);
+      return undefined;
+    }
+
+    setTalentCalendarLoading(true);
+    const unsub = subscribeToTalentCalendarEvents(
+      talent.id,
+      (items) => {
+        setTalentCalendarEvents(Array.isArray(items) ? items : []);
+        setTalentCalendarLoading(false);
+      },
+      () => {
+        setTalentCalendarLoading(false);
+      }
+    );
+    return () => unsub();
+  }, [talent?.id]);
+
+  const mergedAgendaEvents = useMemo(() => {
+    if (!talent) return [];
+    const legacy = extractLegacyTalentAgendaEvents([talent]);
+    const combined = [...talentCalendarEvents, ...legacy];
+    return combined.sort((a, b) => {
+      const isoA = a.dateIso || '9999-99-99';
+      const isoB = b.dateIso || '9999-99-99';
+      if (isoA !== isoB) return isoA.localeCompare(isoB);
+      return String(a.startTime || '').localeCompare(String(b.startTime || ''));
+    });
+  }, [talent, talentCalendarEvents]);
 
   useEffect(() => {
     if (!talent) return;
@@ -949,6 +1002,8 @@ export default function TalentOverviewModal({
                 ? compoItems.length
                 : sec.id === 'Registro'
                 ? allPolasFlat.length
+                : sec.id === 'Agenda'
+                ? mergedAgendaEvents.length
                 : sec.id === 'Atividades'
                 ? talentLogs.length
                 : 0;
@@ -1091,6 +1146,189 @@ export default function TalentOverviewModal({
                 });
               }}
             />
+          ) : activeTab === 'Agenda' ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#F4F4F5]">
+                    Agenda do Talento
+                  </h3>
+                  <p className="text-xs text-[#A1A1AA]">
+                    Castings, provas, trabalhos e bloqueios sincronizados com o Calendário.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      navigate('/calendario');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#27272A] bg-[#141417] hover:bg-[#27272A]/60 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                    <span>Ver no Calendário</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAgendaModalState({
+                        isOpen: true,
+                        mode: 'create',
+                        event: null,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Novo compromisso</span>
+                  </button>
+                </div>
+              </div>
+
+              {talentCalendarLoading ? (
+                <div className="space-y-2.5">
+                  {Array.from({ length: 3 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="bg-[#141417] border border-[#27272A] rounded-xl p-4 space-y-2"
+                    >
+                      <Skeleton className="h-4 w-40" />
+                      <Skeleton className="h-3 w-2/3" />
+                    </div>
+                  ))}
+                </div>
+              ) : mergedAgendaEvents.length > 0 ? (
+                <div className="space-y-2.5">
+                  {mergedAgendaEvents.map((ev) => (
+                    <div
+                      key={ev.id}
+                      onClick={() =>
+                        setAgendaModalState({
+                          isOpen: true,
+                          mode: 'view',
+                          event: ev,
+                        })
+                      }
+                      className="bg-[#141417] border border-[#27272A] hover:border-zinc-500 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              ev.dotColor || 'bg-zinc-400'
+                            }`}
+                          />
+                          <h4 className="text-sm font-semibold text-[#F4F4F5] truncate">
+                            {ev.title}
+                          </h4>
+                          <span className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] text-[#A1A1AA]">
+                            {ev.type}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-[#A1A1AA] pl-4">
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <Calendar className="w-3.5 h-3.5" />
+                            {ev.dateKey}
+                            {ev.endDateKey && ev.endDateKey !== ev.dateKey
+                              ? ` — ${ev.endDateKey}`
+                              : ''}
+                          </span>
+                          {ev.startTime && (
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <Clock className="w-3.5 h-3.5" />
+                              {ev.startTime}
+                              {ev.endTime ? ` – ${ev.endTime}` : ''}
+                            </span>
+                          )}
+                          {ev.client && (
+                            <span className="inline-flex items-center gap-1">
+                              <Briefcase className="w-3.5 h-3.5" />
+                              {ev.client}
+                            </span>
+                          )}
+                          {ev.location && (
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="w-3.5 h-3.5" />
+                              {ev.location}
+                            </span>
+                          )}
+                        </div>
+                        {ev.notes && (
+                          <p className="text-xs text-[#71717A] pl-4 line-clamp-2">
+                            {ev.notes}
+                          </p>
+                        )}
+                      </div>
+
+                      {!ev.readOnly && (
+                        <div
+                          className="flex items-center gap-1.5 shrink-0 self-end sm:self-center"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAgendaModalState({
+                                isOpen: true,
+                                mode: 'edit',
+                                event: ev,
+                              })
+                            }
+                            title="Editar evento"
+                            className="p-2 rounded-lg bg-[#09090B] border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:border-zinc-500 transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAgendaModalState({
+                                isOpen: true,
+                                mode: 'view',
+                                event: ev,
+                              })
+                            }
+                            title="Detalhes / Excluir"
+                            className="p-2 rounded-lg bg-[#09090B] border border-[#27272A] text-[#A1A1AA] hover:text-red-400 hover:border-red-500/40 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="bg-[#141417] border border-[#27272A] rounded-xl p-8 text-center space-y-3">
+                  <div className="w-12 h-12 rounded-xl bg-[#09090B] border border-[#27272A] flex items-center justify-center mx-auto text-[#F4F4F5]">
+                    <Calendar className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1 max-w-sm mx-auto">
+                    <h3 className="text-sm font-semibold text-[#F4F4F5]">
+                      Agenda — Sem registros
+                    </h3>
+                    <p className="text-xs text-[#A1A1AA] leading-relaxed">
+                      {EMPTY_DESCRIPTIONS.agenda}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAgendaModalState({
+                        isOpen: true,
+                        mode: 'create',
+                        event: null,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Agendar compromisso</span>
+                  </button>
+                </div>
+              )}
+            </div>
           ) : activeTab === 'Atividades' ? (
             talentLogsLoading ? (
               <div className="space-y-2.5">
@@ -1620,6 +1858,23 @@ export default function TalentOverviewModal({
           </div>
         </div>
       )}
+
+      {/* Modal de Compromisso da Agenda do Talento */}
+      <EventDetailModal
+        isOpen={agendaModalState.isOpen}
+        mode={agendaModalState.mode}
+        event={agendaModalState.event}
+        talents={talent ? [talent] : []}
+        defaultTalent={
+          talent ? { id: String(talent.id), name: displayName } : null
+        }
+        onClose={() =>
+          setAgendaModalState({ isOpen: false, mode: 'view', event: null })
+        }
+        onCreate={(payload) => createCalendarEvent(payload, user)}
+        onUpdate={(eventId, updates) => updateCalendarEvent(eventId, updates, user)}
+        onDelete={(eventId) => deleteCalendarEvent(eventId)}
+      />
     </div>
   );
 }

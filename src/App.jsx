@@ -13,6 +13,7 @@ import AddTalent from './components/AddTalent';
 import CompoMakeEditor from './components/CompoMakeEditor';
 import BackgroundJobs from './components/BackgroundJobs';
 import ComingSoon from './components/ComingSoon';
+import CalendarView from './components/calendar/CalendarView';
 import ProjectsList from './components/projects/ProjectsList';
 import ProjectDetails from './components/projects/ProjectDetails';
 import MyAccount from './components/MyAccount';
@@ -577,7 +578,7 @@ function AppRoutes() {
           }
         />
 
-        {/* Rota (/calendario): Em desenvolvimento (ComingSoon) */}
+        {/* Rota (/calendario): Calendário Operacional */}
         <Route
           path="/calendario"
           element={
@@ -588,7 +589,7 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <ComingSoon moduleName="Calendário" />
+                <CalendarView talents={activeTalents} />
               </AppLayout>
             </ProtectedRoute>
           }

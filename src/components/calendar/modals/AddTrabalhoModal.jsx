@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   X,
   PlusCircle,
@@ -10,8 +10,19 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import RichTextField from './RichTextField';
+import {
+  getActiveTalentOptions,
+  resolveDefaultDateKey,
+  resolveTalentIdByName,
+} from './talentOptionUtils';
 
-export default function AddTrabalhoModal({ isOpen, onClose, onSave }) {
+export default function AddTrabalhoModal({
+  isOpen,
+  onClose,
+  onSave,
+  defaultDate = '',
+  talents = [],
+}) {
   // Coluna esquerda
   const [department, setDepartment] = useState('Todos departamentos');
   const [jobName, setJobName] = useState('');
@@ -33,8 +44,8 @@ export default function AddTrabalhoModal({ isOpen, onClose, onSave }) {
   // Coluna direita
   const [address, setAddress] = useState('');
   const [allDay, setAllDay] = useState(false);
-  const [workDates, setWorkDates] = useState([
-    { date: '30/10/2026', startTime: '08:00', endTime: '' },
+  const [workDates, setWorkDates] = useState(() => [
+    { date: resolveDefaultDateKey(defaultDate), startTime: '08:00', endTime: '' },
   ]);
   const [notesForTalents, setNotesForTalents] = useState('');
   const [internalNotes, setInternalNotes] = useState('');
@@ -45,6 +56,36 @@ export default function AddTrabalhoModal({ isOpen, onClose, onSave }) {
   const [checkSchedule, setCheckSchedule] = useState(true);
 
   const fileInputRef = useRef(null);
+  const talentOptions = useMemo(() => getActiveTalentOptions(talents), [talents]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const initialDate = resolveDefaultDateKey(defaultDate);
+    setDepartment('Todos departamentos');
+    setJobName('');
+    setCasting('');
+    setProjectName('');
+    setClient('');
+    setProducer('');
+    setDescription('');
+    setMedias('');
+    setType('');
+    setProducts('');
+    setExclusivity(false);
+    setPeriodCount('');
+    setPeriodUnit('dia(s)');
+    setStartDate('');
+    setEndDate('');
+    setTerritory('');
+    setAddress('');
+    setAllDay(false);
+    setWorkDates([{ date: initialDate, startTime: '08:00', endTime: '' }]);
+    setNotesForTalents('');
+    setInternalNotes('');
+    setAttachedFileName('');
+    setTalent('');
+    setCheckSchedule(true);
+  }, [isOpen, defaultDate]);
 
   if (!isOpen) return null;
 
@@ -59,7 +100,7 @@ export default function AddTrabalhoModal({ isOpen, onClose, onSave }) {
   const handleAddDateRow = () => {
     setWorkDates((prev) => [
       ...prev,
-      { date: '31/10/2026', startTime: '08:00', endTime: '' },
+      { date: resolveDefaultDateKey(defaultDate), startTime: '08:00', endTime: '' },
     ]);
   };
 
@@ -70,7 +111,7 @@ export default function AddTrabalhoModal({ isOpen, onClose, onSave }) {
         type: 'Trabalho',
         color: 'bg-[#2aa9d2]',
         title: jobName ? `Trabalho - ${jobName}` : 'Trabalho',
-        date: workDates[0]?.date || '30/10/2026',
+        date: workDates[0]?.date || resolveDefaultDateKey(defaultDate),
         department,
         jobName,
         casting,
@@ -94,6 +135,7 @@ export default function AddTrabalhoModal({ isOpen, onClose, onSave }) {
         internalNotes,
         attachedFileName,
         talent,
+        talentId: resolveTalentIdByName(talents, talent),
         checkSchedule,
         closed: shouldCloseProject,
       });
@@ -588,11 +630,17 @@ export default function AddTrabalhoModal({ isOpen, onClose, onSave }) {
               <div className="lg:col-span-11 space-y-2.5 pl-0 lg:pl-7">
                 <input
                   type="text"
+                  list="trabalho-talents-list"
                   value={talent}
                   onChange={(e) => setTalent(e.target.value)}
                   placeholder="Pesquisar Talento..."
-                  className="w-full h-8 px-2.5 border border-[#27272A] rounded-xs text-white placeholder:text-[#A1A1AA] text-xs focus:outline-none focus:border-[#FAFAFA]/45"
+                  className="w-full h-8 px-2.5 bg-[#09090B] border border-[#27272A] rounded-xs text-white placeholder:text-[#A1A1AA] text-xs focus:outline-none focus:border-[#FAFAFA]/45"
                 />
+                <datalist id="trabalho-talents-list">
+                  {talentOptions.map((t) => (
+                    <option key={t.id} value={t.name} />
+                  ))}
+                </datalist>
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <button

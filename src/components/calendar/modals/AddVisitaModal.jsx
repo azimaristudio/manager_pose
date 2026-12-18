@@ -1,16 +1,40 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { X, Calendar, Clock, PlusCircle, Plus } from 'lucide-react';
 import RichTextField from './RichTextField';
+import {
+  getActiveTalentOptions,
+  resolveDefaultDateKey,
+  resolveTalentIdByName,
+} from './talentOptionUtils';
 
-export default function AddVisitaModal({ isOpen, onClose, onSave }) {
+export default function AddVisitaModal({
+  isOpen,
+  onClose,
+  onSave,
+  defaultDate = '',
+  talents = [],
+}) {
   const [title, setTitle] = useState('');
   const [client, setClient] = useState('');
   const [address, setAddress] = useState('');
-  const [dates, setDates] = useState([
-    { date: '30/10/2026', startTime: '08:00', endTime: '' },
+  const [dates, setDates] = useState(() => [
+    { date: resolveDefaultDateKey(defaultDate), startTime: '08:00', endTime: '' },
   ]);
   const [notes, setNotes] = useState('');
   const [talent, setTalent] = useState('');
+
+  const talentOptions = useMemo(() => getActiveTalentOptions(talents), [talents]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const initialDate = resolveDefaultDateKey(defaultDate);
+    setTitle('');
+    setClient('');
+    setAddress('');
+    setDates([{ date: initialDate, startTime: '08:00', endTime: '' }]);
+    setNotes('');
+    setTalent('');
+  }, [isOpen, defaultDate]);
 
   if (!isOpen) return null;
 
@@ -25,7 +49,7 @@ export default function AddVisitaModal({ isOpen, onClose, onSave }) {
   const handleAddDateRow = () => {
     setDates((prev) => [
       ...prev,
-      { date: '31/10/2026', startTime: '08:00', endTime: '' },
+      { date: resolveDefaultDateKey(defaultDate), startTime: '08:00', endTime: '' },
     ]);
   };
 
@@ -36,13 +60,14 @@ export default function AddVisitaModal({ isOpen, onClose, onSave }) {
         type: 'Visita',
         color: 'bg-[#107c10]',
         title: title || client ? `Visita - ${title || client}` : 'Visita',
-        date: dates[0]?.date || '30/10/2026',
+        date: dates[0]?.date || resolveDefaultDateKey(defaultDate),
         visitTitle: title,
         client,
         address,
         dates,
         notes,
         talent,
+        talentId: resolveTalentIdByName(talents, talent),
       });
     }
     onClose();
@@ -203,11 +228,17 @@ export default function AddVisitaModal({ isOpen, onClose, onSave }) {
               <div className="col-span-10">
                 <input
                   type="text"
+                  list="visita-talents-list"
                   value={talent}
                   onChange={(e) => setTalent(e.target.value)}
                   placeholder="Pesquisar Talento..."
-                  className="w-full h-8 px-2.5 border border-[#27272A] rounded-xs text-white placeholder:text-[#A1A1AA] text-xs focus:outline-none focus:border-[#FAFAFA]/45"
+                  className="w-full h-8 px-2.5 bg-[#09090B] border border-[#27272A] rounded-xs text-white placeholder:text-[#A1A1AA] text-xs focus:outline-none focus:border-[#FAFAFA]/45"
                 />
+                <datalist id="visita-talents-list">
+                  {talentOptions.map((t) => (
+                    <option key={t.id} value={t.name} />
+                  ))}
+                </datalist>
               </div>
             </div>
           </div>
@@ -225,7 +256,7 @@ export default function AddVisitaModal({ isOpen, onClose, onSave }) {
               type="submit"
               className="bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-[11px] font-semibold uppercase px-4 py-2 rounded-xs transition-colors cursor-pointer"
             >
-              SAVE
+              SALVAR
             </button>
           </div>
         </form>

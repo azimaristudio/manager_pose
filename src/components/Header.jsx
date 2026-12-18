@@ -22,7 +22,12 @@ import { useAuth } from '../context/AuthContext';
 import { usePendingActions } from '../context/PendingActionsContext';
 import { useMediaTrash } from '../context/MediaTrashContext';
 
-const LAUNCH_ENABLED_MODULES = new Set(['Dashboard', 'Talentos', 'Pacotes']);
+const LAUNCH_ENABLED_MODULES = new Set([
+  'Dashboard',
+  'Talentos',
+  'Calendário',
+  'Pacotes',
+]);
 
 const NAV_ITEMS = [
   { label: 'Dashboard', path: '/dashboard' },

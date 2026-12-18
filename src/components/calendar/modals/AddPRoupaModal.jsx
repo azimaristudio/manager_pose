@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   X,
   PlusCircle,
@@ -10,16 +10,27 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import RichTextField from './RichTextField';
+import {
+  getActiveTalentOptions,
+  resolveDefaultDateKey,
+  resolveTalentIdByName,
+} from './talentOptionUtils';
 
-export default function AddPRoupaModal({ isOpen, onClose, onSave }) {
+export default function AddPRoupaModal({
+  isOpen,
+  onClose,
+  onSave,
+  defaultDate = '',
+  talents = [],
+}) {
   const [department, setDepartment] = useState('Todos departamentos');
   const [fittingName, setFittingName] = useState('');
   const [casting, setCasting] = useState('');
   const [projectName, setProjectName] = useState('');
   const [client, setClient] = useState('');
   const [address, setAddress] = useState('');
-  const [dates, setDates] = useState([
-    { date: '30/10/2026', startTime: '08:00', endTime: '' },
+  const [dates, setDates] = useState(() => [
+    { date: resolveDefaultDateKey(defaultDate), startTime: '08:00', endTime: '' },
   ]);
   const [notes, setNotes] = useState('');
   const [internalNotes, setInternalNotes] = useState('');
@@ -27,6 +38,23 @@ export default function AddPRoupaModal({ isOpen, onClose, onSave }) {
   const [talent, setTalent] = useState('');
 
   const fileInputRef = useRef(null);
+  const talentOptions = useMemo(() => getActiveTalentOptions(talents), [talents]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const initialDate = resolveDefaultDateKey(defaultDate);
+    setDepartment('Todos departamentos');
+    setFittingName('');
+    setCasting('');
+    setProjectName('');
+    setClient('');
+    setAddress('');
+    setDates([{ date: initialDate, startTime: '08:00', endTime: '' }]);
+    setNotes('');
+    setInternalNotes('');
+    setAttachedFileName('');
+    setTalent('');
+  }, [isOpen, defaultDate]);
 
   if (!isOpen) return null;
 
@@ -41,7 +69,7 @@ export default function AddPRoupaModal({ isOpen, onClose, onSave }) {
   const handleAddDateRow = () => {
     setDates((prev) => [
       ...prev,
-      { date: '31/10/2026', startTime: '08:00', endTime: '' },
+      { date: resolveDefaultDateKey(defaultDate), startTime: '08:00', endTime: '' },
     ]);
   };
 
@@ -52,7 +80,7 @@ export default function AddPRoupaModal({ isOpen, onClose, onSave }) {
         type: 'P. Roupa',
         color: 'bg-[#3ab565]',
         title: fittingName ? `P. Roupa - ${fittingName}` : 'P. Roupa',
-        date: dates[0]?.date || '30/10/2026',
+        date: dates[0]?.date || resolveDefaultDateKey(defaultDate),
         department,
         fittingName,
         casting,
@@ -64,6 +92,7 @@ export default function AddPRoupaModal({ isOpen, onClose, onSave }) {
         internalNotes,
         attachedFileName,
         talent,
+        talentId: resolveTalentIdByName(talents, talent),
       });
     }
     onClose();
@@ -326,11 +355,17 @@ export default function AddPRoupaModal({ isOpen, onClose, onSave }) {
               <div className="sm:col-span-9 space-y-2.5">
                 <input
                   type="text"
+                  list="proupa-talents-list"
                   value={talent}
                   onChange={(e) => setTalent(e.target.value)}
                   placeholder="Pesquisar Talento..."
-                  className="w-full sm:w-96 h-8 px-2.5 border border-[#27272A] rounded-xs text-white placeholder:text-[#A1A1AA] text-xs focus:outline-none focus:border-[#FAFAFA]/45"
+                  className="w-full sm:w-96 h-8 px-2.5 bg-[#09090B] border border-[#27272A] rounded-xs text-white placeholder:text-[#A1A1AA] text-xs focus:outline-none focus:border-[#FAFAFA]/45"
                 />
+                <datalist id="proupa-talents-list">
+                  {talentOptions.map((t) => (
+                    <option key={t.id} value={t.name} />
+                  ))}
+                </datalist>
                 <div>
                   <button
                     type="button"
