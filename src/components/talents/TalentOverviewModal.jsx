@@ -449,6 +449,60 @@ export default function TalentOverviewModal({
     return list.filter((item) => !locallyDeletedCompoUrls.has(item.url));
   }, [talent, locallyDeletedCompoUrls, locallyRenamedCompos]);
 
+  const openLightbox = (items, index = 0) => {
+    if (!Array.isArray(items) || items.length === 0) return;
+    setCompoLightboxView('spread');
+    setCompoExportError('');
+    setLightboxState({ items, index });
+  };
+
+  const navigateLightbox = (direction) => {
+    setCompoLightboxView('spread');
+    setCompoExportError('');
+    setLightboxState((prev) =>
+      prev && prev.items.length > 1
+        ? {
+            ...prev,
+            index: (prev.index + direction + prev.items.length) % prev.items.length,
+          }
+        : prev
+    );
+  };
+
+  const activeLightboxItem = lightboxState
+    ? lightboxState.items[lightboxState.index] || null
+    : null;
+
+  const activeLightboxDisplayUrl = activeLightboxItem
+    ? compoLightboxView === 'front' && activeLightboxItem.frontUrl
+      ? activeLightboxItem.frontUrl
+      : compoLightboxView === 'back' && activeLightboxItem.backUrl
+      ? activeLightboxItem.backUrl
+      : activeLightboxItem.url
+    : null;
+
+  const {
+    scale: lightboxScale,
+    zoomPercent: lightboxZoomPercent,
+    isZoomed: isLightboxZoomed,
+    isDragging: isLightboxDragging,
+    containerRef: lightboxContainerRef,
+    contentRef: lightboxContentRef,
+    zoomIn: zoomInLightbox,
+    zoomOut: zoomOutLightbox,
+    resetZoom: resetLightboxZoom,
+    viewportProps: lightboxViewportProps,
+    contentStyle: lightboxContentStyle,
+  } = useImageZoom({
+    enabled: Boolean(talent && activeLightboxItem),
+    resetKey: activeLightboxItem
+      ? `${lightboxState.index}|${compoLightboxView}|${activeLightboxDisplayUrl}`
+      : 'closed',
+    canSwipe: Boolean(lightboxState && lightboxState.items.length > 1),
+    onSwipePrev: () => navigateLightbox(-1),
+    onSwipeNext: () => navigateLightbox(1),
+  });
+
   if (!talent) return null;
 
   const photoSrc = talent.photoUrl || talent.coverUrl || null;
@@ -578,60 +632,6 @@ export default function TalentOverviewModal({
   const isMediaSection = ['compo', 'book', 'snaps'].includes(
     currentSection.key
   );
-
-  const openLightbox = (items, index = 0) => {
-    if (!Array.isArray(items) || items.length === 0) return;
-    setCompoLightboxView('spread');
-    setCompoExportError('');
-    setLightboxState({ items, index });
-  };
-
-  const navigateLightbox = (direction) => {
-    setCompoLightboxView('spread');
-    setCompoExportError('');
-    setLightboxState((prev) =>
-      prev && prev.items.length > 1
-        ? {
-            ...prev,
-            index: (prev.index + direction + prev.items.length) % prev.items.length,
-          }
-        : prev
-    );
-  };
-
-  const activeLightboxItem = lightboxState
-    ? lightboxState.items[lightboxState.index] || null
-    : null;
-
-  const activeLightboxDisplayUrl = activeLightboxItem
-    ? compoLightboxView === 'front' && activeLightboxItem.frontUrl
-      ? activeLightboxItem.frontUrl
-      : compoLightboxView === 'back' && activeLightboxItem.backUrl
-      ? activeLightboxItem.backUrl
-      : activeLightboxItem.url
-    : null;
-
-  const {
-    scale: lightboxScale,
-    zoomPercent: lightboxZoomPercent,
-    isZoomed: isLightboxZoomed,
-    isDragging: isLightboxDragging,
-    containerRef: lightboxContainerRef,
-    contentRef: lightboxContentRef,
-    zoomIn: zoomInLightbox,
-    zoomOut: zoomOutLightbox,
-    resetZoom: resetLightboxZoom,
-    viewportProps: lightboxViewportProps,
-    contentStyle: lightboxContentStyle,
-  } = useImageZoom({
-    enabled: Boolean(activeLightboxItem),
-    resetKey: activeLightboxItem
-      ? `${lightboxState.index}|${compoLightboxView}|${activeLightboxDisplayUrl}`
-      : 'closed',
-    canSwipe: Boolean(lightboxState && lightboxState.items.length > 1),
-    onSwipePrev: () => navigateLightbox(-1),
-    onSwipeNext: () => navigateLightbox(1),
-  });
 
   const handleCompositeLightboxExport = async (kind) => {
     if (!activeLightboxItem || compoExportBusy) return;
