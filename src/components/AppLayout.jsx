@@ -30,6 +30,7 @@ export default function AppLayout({
   onOpenAddTalent,
   hideSidebar = false,
   hideSubHeader = false,
+  oatMilkLightMode = false,
   customTalents,
   isLoading: externalLoading,
   children,
@@ -88,7 +89,10 @@ export default function AppLayout({
   };
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-white flex flex-col font-sans overflow-x-clip">
+    <div
+      data-calendar-page={oatMilkLightMode ? 'true' : undefined}
+      className="min-h-screen bg-[#09090B] text-white flex flex-col font-sans overflow-x-clip"
+    >
       {/* 1. CABEÇALHO SUPERIOR (Header.jsx com Link para "/" no logótipo Pose Manager) */}
       <Header
         onOpenCompoMake={() => setIsCompoMakeOpen(true)}

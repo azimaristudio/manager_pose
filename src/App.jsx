@@ -586,6 +586,7 @@ function AppRoutes() {
               <AppLayout
                 hideSidebar={true}
                 hideSubHeader={true}
+                oatMilkLightMode={true}
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >

@@ -769,7 +769,10 @@ export default function CalendarView({ talents = [] }) {
       : monthListGroups;
 
   return (
-    <div className="w-full space-y-6 pb-12 select-none">
+    <div
+      data-calendar-oat-milk="true"
+      className="w-full space-y-6 pb-12 select-none"
+    >
       {/* Toast Feedback */}
       {toast && (
         <div
@@ -811,7 +814,10 @@ export default function CalendarView({ talents = [] }) {
           </button>
 
           {isAddDropdownOpen && (
-            <div className="absolute right-0 mt-2 w-56 bg-[#141417] border border-[#27272A] rounded-xl shadow-2xl z-40 py-1.5">
+            <div
+              data-calendar-popover="true"
+              className="absolute right-0 mt-2 w-56 bg-[#141417] border border-[#27272A] rounded-xl shadow-2xl z-40 py-1.5"
+            >
               <div className="px-3.5 py-2 border-b border-[#27272A] text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
                 Selecione o tipo de evento
               </div>
@@ -1038,6 +1044,7 @@ export default function CalendarView({ talents = [] }) {
                     <button
                       key={mode.key}
                       type="button"
+                      data-calendar-view-tab={isActive ? 'active' : 'inactive'}
                       onClick={() => setActiveViewMode(mode.key)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] transition-colors cursor-pointer ${
                         isActive
@@ -1086,6 +1093,7 @@ export default function CalendarView({ talents = [] }) {
                   <button
                     key={item.label}
                     type="button"
+                    data-calendar-pill={isSelected ? 'active' : 'inactive'}
                     draggable
                     onPointerDown={(e) => {
                       suppressNextClickRef.current = false;
@@ -1179,6 +1187,7 @@ export default function CalendarView({ talents = [] }) {
                   <button
                     key={item.label}
                     type="button"
+                    data-calendar-pill={isSelected ? 'active' : 'inactive'}
                     onClick={() =>
                       setActivityFilter((prev) =>
                         prev === item.label ? 'Todas as atividades' : item.label
@@ -1206,7 +1215,10 @@ export default function CalendarView({ talents = [] }) {
             <div className="border border-[#27272A] rounded-2xl overflow-hidden bg-[#141417]">
               <div className="overflow-x-auto">
                 <div className="min-w-[680px]">
-                  <div className="grid grid-cols-7 border-b border-[#27272A] bg-[#09090B]/70">
+                  <div
+                    data-calendar-grid-header="true"
+                    className="grid grid-cols-7 border-b border-[#27272A] bg-[#09090B]/70"
+                  >
                     {WEEKDAY_HEADERS.map((weekday) => (
                       <div
                         key={weekday}
@@ -1233,6 +1245,7 @@ export default function CalendarView({ talents = [] }) {
                             <div
                               key={cell.dateKey}
                               data-calendar-date-key={cell.dateKey}
+                              data-calendar-cell={cell.isCurrentMonth ? 'current' : 'muted'}
                               data-calendar-drop-target={isDropTarget ? 'active' : undefined}
                               style={
                                 isDropTarget
@@ -1288,6 +1301,7 @@ export default function CalendarView({ talents = [] }) {
                             >
                               <div className="flex justify-end">
                                 <span
+                                  data-calendar-today={cell.isToday ? 'true' : undefined}
                                   className={`text-xs leading-none tabular-nums flex items-center justify-center ${
                                     cell.isToday
                                       ? 'w-6 h-6 rounded-full bg-[#FAFAFA] text-[#09090B] font-semibold shadow-sm'
@@ -1324,6 +1338,7 @@ export default function CalendarView({ talents = [] }) {
                                     <button
                                       key={`${cell.dateKey}-${ev.id}`}
                                       type="button"
+                                      data-calendar-event-chip="true"
                                       onClick={() => openEventDetails(ev)}
                                       className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[#F4F4F5] text-[10px] px-2 py-1 rounded-md truncate font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
                                     >
@@ -1430,11 +1445,15 @@ export default function CalendarView({ talents = [] }) {
                           isDropTarget ? '' : 'hover:bg-white/[0.02]'
                         }`}
                       >
-                        <div className="px-2 py-2.5 border-b border-[#27272A] bg-[#09090B]/70 flex items-center justify-between">
+                        <div
+                          data-calendar-grid-header="true"
+                          className="px-2 py-2.5 border-b border-[#27272A] bg-[#09090B]/70 flex items-center justify-between"
+                        >
                           <span className="text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
                             {dayObj.weekdayShort}
                           </span>
                           <span
+                            data-calendar-today={dayObj.isToday ? 'true' : undefined}
                             className={`text-xs tabular-nums flex items-center justify-center ${
                               dayObj.isToday
                                 ? 'w-6 h-6 rounded-full bg-[#FAFAFA] text-[#09090B] font-semibold'
@@ -1466,6 +1485,7 @@ export default function CalendarView({ talents = [] }) {
                             <button
                               key={`${dayObj.dateKey}-${ev.id}`}
                               type="button"
+                              data-calendar-event-chip="true"
                               onClick={() => openEventDetails(ev)}
                               className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[#F4F4F5] text-[11px] p-2 rounded-lg space-y-0.5 cursor-pointer transition-colors"
                             >
@@ -1596,6 +1616,7 @@ export default function CalendarView({ talents = [] }) {
                     <button
                       key={`day-${ev.id}`}
                       type="button"
+                      data-calendar-event-chip="true"
                       onClick={() => openEventDetails(ev)}
                       className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors cursor-pointer"
                     >
@@ -1679,7 +1700,10 @@ export default function CalendarView({ talents = [] }) {
                         {group.label}
                       </span>
                       {group.isToday && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#FAFAFA] text-[#09090B] text-[10px] font-semibold">
+                        <span
+                          data-calendar-today="true"
+                          className="px-2 py-0.5 rounded-full bg-[#FAFAFA] text-[#09090B] text-[10px] font-semibold"
+                        >
                           Hoje
                         </span>
                       )}
@@ -1689,6 +1713,7 @@ export default function CalendarView({ talents = [] }) {
                         <button
                           key={`list-${group.dateKey}-${ev.id}`}
                           type="button"
+                          data-calendar-event-chip="true"
                           onClick={() => openEventDetails(ev)}
                           className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors cursor-pointer"
                         >
@@ -1740,6 +1765,7 @@ export default function CalendarView({ talents = [] }) {
           aria-modal="true"
         >
           <div
+            data-calendar-popover="true"
             className="bg-[#141417] w-full max-w-sm rounded-2xl shadow-2xl border border-[#27272A] ring-1 ring-inset ring-white/[0.06] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >

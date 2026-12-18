@@ -17,6 +17,26 @@ export default function ThemeToggle({ className = '', locale = 'pt-BR' }) {
     ? 'Alternar para modo claro'
     : 'Alternar para modo escuro';
 
+  const handleToggleClick = (event) => {
+    let origin = null;
+    if (event) {
+      const hasPointerCoords =
+        typeof event.clientX === 'number' &&
+        typeof event.clientY === 'number' &&
+        (event.clientX !== 0 || event.clientY !== 0);
+      if (hasPointerCoords) {
+        origin = { x: event.clientX, y: event.clientY };
+      } else if (event.currentTarget?.getBoundingClientRect) {
+        const rect = event.currentTarget.getBoundingClientRect();
+        origin = {
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2,
+        };
+      }
+    }
+    toggleTheme(origin);
+  };
+
   return (
     <button
       type="button"
@@ -25,7 +45,7 @@ export default function ThemeToggle({ className = '', locale = 'pt-BR' }) {
       aria-label={label}
       title={label}
       data-theme-control="true"
-      onClick={toggleTheme}
+      onClick={handleToggleClick}
       className={`w-14 h-7 rounded-full p-1 transition-colors duration-300 relative flex items-center cursor-pointer shrink-0 ${
         isDark
           ? 'bg-[#27272A] border border-zinc-700 hover:border-zinc-500'
