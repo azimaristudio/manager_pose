@@ -33,17 +33,19 @@ import {
   deleteCalendarEvent,
   expandEventDateKeys,
   extractLegacyTalentAgendaEvents,
+  extractTalentBirthdayEvents,
   formatDateIsoFromDate,
   formatDateKeyFromDate,
   parseDateToLocal,
   subscribeToCalendarEvents,
   updateCalendarEvent,
 } from '../../services/calendarEventsService';
+import { stripEmojis } from '../../utils/fichaValidation';
 
 const EVENT_LEGEND_ROW_1 = CALENDAR_EVENT_CATEGORIES;
 
 const EVENT_LEGEND_ROW_2 = [
-  { key: 'aniversario', label: 'Aniversário', dotColor: 'bg-zinc-300', modalKey: null },
+  { key: 'aniversario', label: 'Aniversário', dotColor: 'bg-pink-400', modalKey: null },
 ];
 
 const EVENT_MODAL_OPTIONS = [
@@ -176,60 +178,6 @@ function buildWeekDays(currentDate, todayKey) {
   return days;
 }
 
-function extractBirthdayEventsForYear(talents = [], year) {
-  if (!Array.isArray(talents) || !year) return [];
-  const results = [];
-
-  talents.forEach((talent) => {
-    if (!talent || talent.isDeleted === true) return;
-    const rawBirth =
-      talent.birthDate ||
-      talent.overview?.info?.dataNascimento ||
-      talent.dataNascimento ||
-      '';
-    if (!rawBirth) return;
-
-    const parsed = parseDateToLocal(rawBirth);
-    if (!parsed) return;
-
-    const birthdayThisYear = new Date(
-      year,
-      parsed.getMonth(),
-      parsed.getDate()
-    );
-    const dateKey = formatDateKeyFromDate(birthdayThisYear);
-    const dateIso = formatDateIsoFromDate(birthdayThisYear);
-    const talentName =
-      talent.stageName ||
-      talent.nomeArtistico ||
-      talent.fullName ||
-      talent.nomeCompleto ||
-      'Talento';
-
-    results.push({
-      id: `bday-${talent.id}-${year}`,
-      type: 'Aniversário',
-      categoryKey: 'aniversario',
-      dotColor: 'bg-zinc-300',
-      title: `Aniversário — ${talentName}`,
-      dateKey,
-      dateIso,
-      endDateKey: dateKey,
-      endDateIso: dateIso,
-      startTime: '',
-      endTime: '',
-      talentId: String(talent.id),
-      talentName,
-      division: talent.division || '',
-      notes: `Aniversário de ${talentName}`,
-      source: 'birthday',
-      readOnly: true,
-    });
-  });
-
-  return results;
-}
-
 function escapeIcsText(val) {
   return String(val || '')
     .replace(/\\/g, '\\\\')
@@ -322,7 +270,16 @@ export default function CalendarView({ talents = [] }) {
   const dropdownRef = useRef(null);
 
   const activeTalents = useMemo(
-    () => (Array.isArray(talents) ? talents.filter((t) => t && t.isDeleted !== true) : []),
+    () =>
+      Array.isArray(talents)
+        ? talents.filter(
+            (t) =>
+              t &&
+              t.isDeleted !== true &&
+              t.trashed !== true &&
+              t.deleted !== true
+          )
+        : [],
     [talents]
   );
 
@@ -368,7 +325,10 @@ export default function CalendarView({ talents = [] }) {
   );
 
   const birthdayEvents = useMemo(
-    () => extractBirthdayEventsForYear(activeTalents, currentDate.getFullYear()),
+    () =>
+      extractTalentBirthdayEvents(activeTalents, currentDate.getFullYear(), {
+        includeAdjacentMonthsForMonth: currentDate.getMonth(),
+      }),
     [activeTalents, currentDate]
   );
 
@@ -395,20 +355,28 @@ export default function CalendarView({ talents = [] }) {
   );
 
   const filteredEvents = useMemo(() => {
-    const q = talentSearch.trim().toLowerCase();
+    const normalizeSearch = (val) =>
+      String(val || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
+    const q = normalizeSearch(talentSearch);
     return allEvents.filter((ev) => {
       if (q) {
-        const haystack = [
-          ev.title,
-          ev.talentName,
-          ev.client,
-          ev.location,
-          ev.type,
-          ev.notes,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
+        const haystack = normalizeSearch(
+          [
+            ev.title,
+            ev.talentName,
+            ev.talentFullName,
+            ev.client,
+            ev.location,
+            ev.type,
+            ev.notes,
+          ]
+            .filter(Boolean)
+            .join(' ')
+        );
         if (!haystack.includes(q)) return false;
       }
 
@@ -573,10 +541,43 @@ export default function CalendarView({ talents = [] }) {
   const handleSaveNewEvent = async (eventPayload) => {
     try {
       await createCalendarEvent(eventPayload, user);
+      if (eventPayload?.type === 'Vôo' && eventPayload?.createFora) {
+        const foraStartIso =
+          eventPayload.dateIso || dateKeyToIso(eventPayload.departureDate);
+        const foraEndIso =
+          eventPayload.endDateIso ||
+          dateKeyToIso(eventPayload.returnDate) ||
+          foraStartIso;
+        await createCalendarEvent(
+          {
+            type: 'Fora',
+            categoryKey: 'fora',
+            dotColor: 'bg-rose-400',
+            title: eventPayload.talentName
+              ? `Fora - ${eventPayload.talentName}`
+              : 'Fora',
+            dateIso: foraStartIso,
+            dateKey: eventPayload.dateKey || eventPayload.departureDate,
+            endDateIso: foraEndIso,
+            endDateKey:
+              eventPayload.endDateKey ||
+              eventPayload.returnDate ||
+              eventPayload.departureDate,
+            startTime: eventPayload.departureTime || '',
+            endTime: eventPayload.returnTime || '',
+            talentId: eventPayload.talentId || '',
+            talentName: eventPayload.talentName || '',
+            location: eventPayload.destination || '',
+            notes: `Criado automaticamente a partir do vôo (${eventPayload.departureFrom || ''} → ${eventPayload.destination || ''})`,
+          },
+          user
+        );
+      }
       showToast('Evento salvo no calendário.');
     } catch (err) {
       console.error('Erro ao salvar evento:', err);
       showToast(err?.message || 'Erro ao salvar evento no calendário.', 'error');
+      throw err;
     }
   };
 
@@ -725,7 +726,7 @@ export default function CalendarView({ talents = [] }) {
             <input
               type="text"
               value={talentSearch}
-              onChange={(e) => setTalentSearch(e.target.value)}
+              onChange={(e) => setTalentSearch(stripEmojis(e.target.value))}
               placeholder="Talento, cliente ou título..."
               className="w-full px-3 py-2 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] placeholder:text-zinc-500 outline-none"
             />
