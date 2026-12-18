@@ -39,6 +39,7 @@ import ActivityLogModal from '../components/dashboard/ActivityLogModal';
 import ActivityActionBadge from '../components/dashboard/ActivityActionBadge';
 import TalentOverviewModal from '../components/talents/TalentOverviewModal';
 import PackageEvaluationModal from '../components/packages/PackageEvaluationModal';
+import DashboardCalendarWidget from '../components/dashboard/DashboardCalendarWidget';
 import {
   formatPackageTypesLabel,
   subscribePackages,
@@ -490,6 +491,15 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
     });
     return map;
   }, [talents]);
+
+  const activeTalentsFull = useMemo(
+    () =>
+      talents
+        .filter((t) => t && t.isDeleted !== true)
+        .map((t) => t.fullTalent)
+        .filter(Boolean),
+    [talents]
+  );
 
   const allPackagesByToken = useMemo(() => {
     const map = new Map();
@@ -1310,8 +1320,13 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
             </div>
           </div>
 
-          {/* Right Column — Elenco & Distribuição */}
+          {/* Right Column — Agenda, Elenco & Distribuição */}
           <div className="lg:col-span-5 space-y-5 min-w-0">
+            <DashboardCalendarWidget
+              talents={activeTalentsFull}
+              isParentLoading={talentsLoading}
+            />
+
             {/* Distribuição por Categoria */}
             <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#27272A]">

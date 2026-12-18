@@ -1303,3 +1303,33 @@ html[data-theme='light'] #root [data-calendar-light-surface='true'] .bg-\[\#FAFA
 html[data-theme='light'] #root [data-calendar-light-surface='true'] .bg-\[\#FAFAFA\]:hover {
   background-color: #1f2937 !important;
 }
+
+/* ============================================================================
+   Dashboard Calendar Widget — Light Mode (#F8F9FA) Parity
+   ============================================================================ */
+html[data-theme='light'] #root [data-dashboard-calendar-widget='true'] [data-dashboard-calendar-day='idle'],
+html[data-theme='light'] #root [data-dashboard-calendar-widget='true'] [data-dashboard-calendar-row='true'] {
+  background-color: #f8f9fa !important;
+  border-color: #e4e4e7 !important;
+  color: #09090b !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-calendar-widget='true'] [data-dashboard-calendar-day='idle']:hover,
+html[data-theme='light'] #root [data-dashboard-calendar-widget='true'] [data-dashboard-calendar-row='true']:hover {
+  background-color: #eff1f5 !important;
+  border-color: #d4d4d8 !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-calendar-widget='true'] [data-dashboard-calendar-day='today'] {
+  background-color: #09090b !important;
+  border-color: #09090b !important;
+  color: #fafafa !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-calendar-widget='true'] [data-dashboard-calendar-day='today'] > span:not([data-calendar-dot='true']) {
+  color: #fafafa !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-calendar-widget='true'] [data-dashboard-calendar-row='true'] .text-\[\#71717A\] {
+  color: #52525b !important;
+}

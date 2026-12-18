@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus,
   LayoutList,
@@ -260,6 +261,9 @@ function exportEventsToIcs(events, filename = 'calendario-evora.ics') {
 
 export default function CalendarView({ talents = [] }) {
   const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [currentDate, setCurrentDate] = useState(() => new Date());
 
   const [talentSearch, setTalentSearch] = useState('');
@@ -295,6 +299,28 @@ export default function CalendarView({ talents = [] }) {
   const transparentDragImgRef = useRef(null);
   const pointerStartRef = useRef(null);
   const suppressNextClickRef = useRef(false);
+  const handledDeepLinkRef = useRef('');
+
+  const deepLinkTarget = useMemo(() => {
+    const stateObj =
+      location.state && typeof location.state === 'object' ? location.state : {};
+    const eventId = String(
+      stateObj.openEventId ||
+        stateObj.focusEventId ||
+        searchParams.get('event') ||
+        searchParams.get('openEventId') ||
+        searchParams.get('focusEventId') ||
+        ''
+    ).trim();
+    const focusDateIso = String(
+      stateObj.focusDateIso || searchParams.get('date') || ''
+    ).trim();
+    const requestKey =
+      eventId || focusDateIso
+        ? `${location.key || 'default'}:${eventId}:${focusDateIso}`
+        : '';
+    return { eventId, focusDateIso, requestKey };
+  }, [location.key, location.state, searchParams]);
 
   const activeTalents = useMemo(
     () =>
@@ -386,6 +412,74 @@ export default function CalendarView({ talents = [] }) {
     () => [...firestoreEvents, ...legacyAgendaEvents, ...birthdayEvents],
     [firestoreEvents, legacyAgendaEvents, birthdayEvents]
   );
+
+  useEffect(() => {
+    if (!deepLinkTarget.requestKey) return;
+    if (handledDeepLinkRef.current === deepLinkTarget.requestKey) return;
+
+    if (!deepLinkTarget.eventId && deepLinkTarget.focusDateIso) {
+      const parsedDate = parseDateToLocal(deepLinkTarget.focusDateIso);
+      if (parsedDate) {
+        setCurrentDate(parsedDate);
+      }
+      handledDeepLinkRef.current = deepLinkTarget.requestKey;
+      navigate('/calendario', { replace: true, state: null });
+      return;
+    }
+
+    if (!deepLinkTarget.eventId) return;
+
+    const targetDate = deepLinkTarget.focusDateIso
+      ? parseDateToLocal(deepLinkTarget.focusDateIso)
+      : null;
+
+    if (
+      targetDate &&
+      (currentDate.getFullYear() !== targetDate.getFullYear() ||
+        currentDate.getMonth() !== targetDate.getMonth())
+    ) {
+      setCurrentDate(targetDate);
+      return;
+    }
+
+    const bdayYearMatch = /^bday-.+-(\d{4})$/.exec(deepLinkTarget.eventId);
+    const bdayTargetYear = bdayYearMatch ? Number(bdayYearMatch[1]) : null;
+    if (
+      !targetDate &&
+      bdayTargetYear &&
+      currentDate.getFullYear() !== bdayTargetYear
+    ) {
+      setCurrentDate(new Date(bdayTargetYear, currentDate.getMonth(), 1));
+      return;
+    }
+
+    const foundEvent = allEvents.find(
+      (ev) => ev && String(ev.id) === deepLinkTarget.eventId
+    );
+
+    if (foundEvent) {
+      handledDeepLinkRef.current = deepLinkTarget.requestKey;
+      const eventDate = parseDateToLocal(
+        foundEvent.dateIso || foundEvent.dateKey
+      );
+      if (eventDate) {
+        setCurrentDate(eventDate);
+      }
+      setDetailModalState({
+        isOpen: true,
+        mode: 'view',
+        event: foundEvent,
+      });
+      navigate('/calendario', { replace: true, state: null });
+      return;
+    }
+
+    if (!eventsLoading) {
+      handledDeepLinkRef.current = deepLinkTarget.requestKey;
+      showToast('Evento não encontrado ou já removido do calendário.', 'error');
+      navigate('/calendario', { replace: true, state: null });
+    }
+  }, [deepLinkTarget, allEvents, eventsLoading, currentDate, navigate]);
 
   const uniqueBookers = useMemo(() => {
     const names = new Set();
