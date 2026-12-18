@@ -1333,3 +1333,8 @@ html[data-theme='light'] #root [data-dashboard-calendar-widget='true'] [data-das
 html[data-theme='light'] #root [data-dashboard-calendar-widget='true'] [data-dashboard-calendar-row='true'] .text-\[\#71717A\] {
   color: #52525b !important;
 }
+
+html[data-theme='light'] [data-page-header-bar='true'],
+html[data-theme='light'] #root [data-calendar-light-surface='true'] [data-page-header-bar='true'] {
+  background-color: #18181b !important;
+}

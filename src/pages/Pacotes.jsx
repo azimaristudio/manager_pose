@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import PageHeader from '../components/ui/PageHeader';
 import {
   PACKAGE_STATUS_META,
   PACKAGE_TYPES,
@@ -437,15 +438,11 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
     <div className="min-h-screen bg-[#09090B] text-[#F4F4F5] pb-14 overflow-x-clip">
       <div className="max-w-[1600px] mx-auto px-4 md:px-6 lg:px-8 py-6 space-y-6">
         {/* Header */}
-        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-2">
-          <div className="space-y-1 min-w-0">
-            <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[#FAFAFA]">
-              Pacotes
-            </h1>
-            <p className="text-xs sm:text-sm text-[#A1A1AA]">
-              Curadoria de castings para clientes e recebimento de seleções
-            </p>
-          </div>
+        <PageHeader
+          title="Pacotes"
+          subtitle="Curadoria de castings para clientes e recebimento de seleções"
+          headerClassName="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2"
+        >
 
           <button
             type="button"
@@ -455,7 +452,7 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
             <Plus className="w-4 h-4" />
             <span>Novo pacote</span>
           </button>
-        </header>
+        </PageHeader>
 
         {/* Filters */}
         <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-4 space-y-3">

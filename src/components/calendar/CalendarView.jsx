@@ -27,6 +27,7 @@ import AddPRoupaModal from './modals/AddPRoupaModal';
 import AddTrabalhoModal from './modals/AddTrabalhoModal';
 import AddVisitaModal from './modals/AddVisitaModal';
 import EventDetailModal from './modals/EventDetailModal';
+import PageHeader from '../ui/PageHeader';
 import { useAuth } from '../../context/AuthContext';
 import {
   CALENDAR_EVENT_CATEGORIES,
@@ -950,15 +951,10 @@ export default function CalendarView({ talents = [] }) {
       )}
 
       {/* Editorial Header */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="border-l-2 border-white pl-4">
-          <h1 className="font-serif text-3xl text-[#F4F4F5] tracking-tight">
-            Calendário
-          </h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            Agenda integrada de castings, provas e trabalhos
-          </p>
-        </div>
+      <PageHeader
+        title="Calendário"
+        subtitle="Agenda integrada de castings, provas e trabalhos"
+      >
 
         <div ref={dropdownRef} className="relative self-start sm:self-auto">
           <button
@@ -1017,7 +1013,7 @@ export default function CalendarView({ talents = [] }) {
             </div>
           )}
         </div>
-      </header>
+      </PageHeader>
 
       {/* Main Two-Column Layout */}
       <div className="flex flex-col lg:flex-row items-start gap-6">

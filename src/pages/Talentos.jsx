@@ -28,6 +28,7 @@ import {
   Camera,
 } from 'lucide-react';
 import FilterSidebar, { cloneFilters } from '../components/FilterSidebar';
+import PageHeader from '../components/ui/PageHeader';
 import TalentCard, {
   TalentActionMenuItems,
   formatTitleCase,
@@ -983,18 +984,11 @@ export default function Talentos({
 
       <div className="max-w-[1600px] w-full mx-auto px-4 md:px-6 lg:px-8 py-6 space-y-5 min-w-0">
         {/* 1. Header & KPI Strip */}
-        <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-1 self-stretch min-h-[48px] bg-[#FAFAFA] rounded-full shrink-0" />
-            <div>
-              <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[#F4F4F5]">
-                Talentos
-              </h1>
-              <p className="text-xs sm:text-sm text-[#A1A1AA] mt-0.5">
-                Gestão de talentos da agência
-              </p>
-            </div>
-          </div>
+        <PageHeader
+          title="Talentos"
+          subtitle="Gestão de talentos da agência"
+          headerClassName="flex flex-col xl:flex-row xl:items-center justify-between gap-4"
+        >
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 min-w-0">
             <button
@@ -1110,7 +1104,7 @@ export default function Talentos({
               </div>
             </div>
           </div>
-        </header>
+        </PageHeader>
 
         {/* Banner Dedicado de Pendências */}
         {(standByCount > 0 || pendingPolasCount > 0) && (
