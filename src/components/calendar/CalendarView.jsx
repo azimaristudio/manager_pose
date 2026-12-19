@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   GripVertical,
+  Smartphone,
 } from 'lucide-react';
 import AddForaModal from './modals/AddForaModal';
 import AddFeriasModal from './modals/AddFeriasModal';
@@ -27,6 +28,7 @@ import AddPRoupaModal from './modals/AddPRoupaModal';
 import AddTrabalhoModal from './modals/AddTrabalhoModal';
 import AddVisitaModal from './modals/AddVisitaModal';
 import EventDetailModal from './modals/EventDetailModal';
+import DeviceSyncModal from './modals/DeviceSyncModal';
 import PageHeader from '../ui/PageHeader';
 import SlidingIndicator, { useSlidingIndicator } from '../ui/SlidingIndicator';
 import { useAuth } from '../../context/AuthContext';
@@ -46,6 +48,10 @@ import {
 } from '../../services/calendarEventsService';
 import { stripEmojis } from '../../utils/fichaValidation';
 import { toBrazilianTitleCase } from '../../utils/textFormatters';
+import {
+  buildIcsCalendar,
+  downloadIcsFile,
+} from '../../utils/calendarDeviceSync';
 
 function normalizeCalendarText(val) {
   return String(val || '')
@@ -208,68 +214,6 @@ function buildWeekDays(currentDate, todayKey) {
   return days;
 }
 
-function escapeIcsText(val) {
-  return String(val || '')
-    .replace(/\\/g, '\\\\')
-    .replace(/\r?\n/g, '\\n')
-    .replace(/,/g, '\\,')
-    .replace(/;/g, '\\;');
-}
-
-function exportEventsToIcs(events, filename = 'calendario-evora.ics') {
-  const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Evora Models//Pose Manager//PT-BR',
-    'CALSCALE:GREGORIAN',
-  ];
-
-  events.forEach((ev) => {
-    if (!ev) return;
-    const iso = (ev.dateIso || dateKeyToIso(ev.dateKey) || '').replace(/-/g, '');
-    if (!iso || iso.length !== 8) return;
-    const endIsoRaw = (ev.endDateIso || dateKeyToIso(ev.endDateKey) || ev.dateIso || '').replace(/-/g, '');
-    const dtEnd = endIsoRaw && endIsoRaw.length === 8 ? endIsoRaw : iso;
-
-    lines.push('BEGIN:VEVENT');
-    lines.push(`UID:${ev.id || Date.now()}@posemanager`);
-    lines.push(`DTSTART;VALUE=DATE:${iso}`);
-    lines.push(`DTEND;VALUE=DATE:${dtEnd}`);
-    lines.push(`SUMMARY:${escapeIcsText(ev.title || ev?.type || 'Compromisso')}`);
-    if (ev.location) {
-      lines.push(`LOCATION:${escapeIcsText(ev.location)}`);
-    }
-    const descParts = [];
-    if (ev.talentName) descParts.push(`Talento: ${ev.talentName}`);
-    if (ev.client) descParts.push(`Cliente: ${ev.client}`);
-    if (ev.notes) descParts.push(ev.notes);
-    if (descParts.length > 0) {
-      lines.push(`DESCRIPTION:${escapeIcsText(descParts.join(' | '))}`);
-    }
-    lines.push('END:VEVENT');
-  });
-
-  lines.push('END:VCALENDAR');
-
-  const blob = new Blob([lines.join('\r\n')], {
-    type: 'text/calendar;charset=utf-8',
-  });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  setTimeout(() => {
-    try {
-      URL.revokeObjectURL(url);
-    } catch {
-      // ignore
-    }
-  }, 1000);
-}
-
 export default function CalendarView({ talents = [] }) {
   const { user } = useAuth();
   const location = useLocation();
@@ -289,6 +233,7 @@ export default function CalendarView({ talents = [] }) {
 
   const [isAddDropdownOpen, setIsAddDropdownOpen] = useState(false);
   const [isCategoryPopupOpen, setIsCategoryPopupOpen] = useState(false);
+  const [isDeviceSyncModalOpen, setIsDeviceSyncModalOpen] = useState(false);
   const [activeModalKey, setActiveModalKey] = useState(null);
   const [selectedDateKey, setSelectedDateKey] = useState('');
 
@@ -1161,17 +1106,35 @@ export default function CalendarView({ talents = [] }) {
               </button>
             )}
 
-            <div className="pt-1">
+            <div className="pt-1 space-y-2">
               <button
                 type="button"
                 onClick={() => {
-                  exportEventsToIcs(filteredEvents);
+                  const { icsContent, validCount } =
+                    buildIcsCalendar(filteredEvents);
+                  if (validCount === 0) {
+                    showToast(
+                      'Nenhum evento nos filtros atuais para exportar.',
+                      'error'
+                    );
+                    return;
+                  }
+                  downloadIcsFile(icsContent, 'calendario-evora.ics');
                   showToast('Calendário exportado (.ics).');
                 }}
                 className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
                 <span>Exportar calendário</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsDeviceSyncModalOpen(true)}
+                className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
+              >
+                <Smartphone className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                <span>Sincronizar com dispositivo</span>
               </button>
             </div>
           </div>
@@ -2118,6 +2081,33 @@ export default function CalendarView({ talents = [] }) {
         onCreate={handleSaveNewEvent}
         onUpdate={handleUpdateEvent}
         onDelete={handleDeleteEvent}
+      />
+
+      {/* Device Sync Modal */}
+      <DeviceSyncModal
+        isOpen={isDeviceSyncModalOpen}
+        onClose={() => setIsDeviceSyncModalOpen(false)}
+        events={filteredEvents}
+        activeFilters={{
+          talent: selectedTalentOption?.label || '',
+          user: userFilter !== 'Todos' ? userFilter : '',
+          activity:
+            activityFilter !== 'Todas as atividades' ? activityFilter : '',
+          division:
+            divisionFilter !== 'Todos selecionados' ? divisionFilter : '',
+          search: talentSearch.trim(),
+        }}
+        hasActiveFilters={
+          hasActiveSidebarFilters || Boolean(talentSearch.trim())
+        }
+        onClearFilters={() => {
+          setTalentFilter('Todos os talentos');
+          setUserFilter('Todos');
+          setActivityFilter('Todas as atividades');
+          setDivisionFilter('Todos selecionados');
+          setTalentSearch('');
+        }}
+        onNotify={showToast}
       />
     </div>
   );
