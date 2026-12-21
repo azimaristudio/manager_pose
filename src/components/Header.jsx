@@ -26,6 +26,7 @@ import { useMediaTrash } from '../context/MediaTrashContext';
 const LAUNCH_ENABLED_MODULES = new Set([
   'Dashboard',
   'Talentos',
+  'Contatos',
   'Calendário',
   'Pacotes',
 ]);

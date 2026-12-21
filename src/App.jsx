@@ -13,6 +13,8 @@ import AddTalent from './components/AddTalent';
 import CompoMakeEditor from './components/CompoMakeEditor';
 import BackgroundJobs from './components/BackgroundJobs';
 import ComingSoon from './components/ComingSoon';
+import Contacts from './components/Contacts';
+import AddContact from './components/AddContact';
 import CalendarView from './components/calendar/CalendarView';
 import ProjectsList from './components/projects/ProjectsList';
 import ProjectDetails from './components/projects/ProjectDetails';
@@ -467,7 +469,7 @@ function AppRoutes() {
           }
         />
 
-        {/* Rota (/contatos): Em desenvolvimento (ComingSoon) */}
+        {/* Rota (/contatos): Módulo de Contatos */}
         <Route
           path="/contatos"
           element={
@@ -478,13 +480,16 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <ComingSoon moduleName="Contatos" />
+                <Contacts
+                  contactsData={contactsData}
+                  onUpdateContactBooker={handleUpdateContactBooker}
+                />
               </AppLayout>
             </ProtectedRoute>
           }
         />
 
-        {/* Rota (/contatos/novo): Em desenvolvimento (ComingSoon) */}
+        {/* Rota (/contatos/novo): Cadastro e Edição de Contatos */}
         <Route
           path="/contatos/novo"
           element={
@@ -495,7 +500,10 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <ComingSoon moduleName="Contatos" />
+                <AddContact
+                  onSaveContact={handleSaveContact}
+                  onDeleteContact={handleDeleteContact}
+                />
               </AppLayout>
             </ProtectedRoute>
           }
