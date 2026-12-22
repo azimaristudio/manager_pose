@@ -86,7 +86,7 @@ export default function AddForaModal({
         await onSave({
           type: 'Fora',
           categoryKey: 'fora',
-          dotColor: 'bg-rose-400',
+          dotColor: 'bg-[#EF4444]',
           title: cleanTalent ? `Fora - ${cleanTalent}` : 'Fora',
           dateIso: startDateIso,
           dateKey: isoToDateKey(startDateIso),
@@ -116,7 +116,7 @@ export default function AddForaModal({
       onClose={onClose}
       title="Fora"
       subtitle="Novo"
-      dotColor="bg-rose-400"
+      dotColor="bg-[#EF4444]"
       maxWidth="max-w-lg"
       errorMsg={errorMsg}
       busy={busy}

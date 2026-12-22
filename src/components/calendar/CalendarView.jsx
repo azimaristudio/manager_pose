@@ -64,11 +64,11 @@ function normalizeCalendarText(val) {
 const EVENT_LEGEND_ROW_1 = CALENDAR_EVENT_CATEGORIES;
 
 const EVENT_LEGEND_ROW_2 = [
-  { key: 'aniversario', label: 'Aniversário', dotColor: 'bg-pink-400', modalKey: null },
+  { key: 'aniversario', label: 'Aniversário', dotColor: 'bg-[#EC4899]', modalKey: null },
 ];
 
 const EVENT_MODAL_OPTIONS = [
-  { key: 'fora', label: 'Fora', dotColor: 'bg-rose-400' },
+  { key: 'fora', label: 'Fora', dotColor: 'bg-[#EF4444]' },
   { key: 'ferias', label: 'Férias', dotColor: 'bg-sky-400' },
   { key: 'voo', label: 'Vôo', dotColor: 'bg-cyan-400' },
   { key: 'opcao', label: 'Opção', dotColor: 'bg-orange-400' },
@@ -79,18 +79,19 @@ const EVENT_MODAL_OPTIONS = [
 
 const ACTIVITY_ACCENT_HEX = {
   casting: '#fbbf24',
-  callback: '#a78bfa',
+  callback: '#A855F7',
   opcao: '#fb923c',
   proupa: '#34d399',
   trabalho: '#60a5fa',
-  ensaio: '#c084fc',
-  fora: '#fb7185',
+  ensaio: '#D97706',
+  fora: '#EF4444',
   ferias: '#38bdf8',
-  compromisso: '#818cf8',
+  compromisso: 'var(--calendar-compromisso-accent)',
   visita: '#2dd4bf',
-  evento: '#f87171',
+  evento: '#FB7185',
   voo: '#22d3ee',
   contrato_internacional: '#a3e635',
+  aniversario: '#EC4899',
   default: '#a1a1aa',
 };
 
@@ -830,7 +831,7 @@ export default function CalendarView({ talents = [] }) {
           {
             type: 'Fora',
             categoryKey: 'fora',
-            dotColor: 'bg-rose-400',
+            dotColor: 'bg-[#EF4444]',
             title: eventPayload.talentName
               ? `Fora - ${eventPayload.talentName}`
               : 'Fora',

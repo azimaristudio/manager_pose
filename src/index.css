@@ -14,6 +14,7 @@
   --action-primary-bg: #FAFAFA;
   --action-primary-text: #09090B;
   --agency-accent: #FAFAFA;
+  --calendar-compromisso-accent: #CBD5E1;
 }
 
 html {
@@ -189,6 +190,7 @@ html[data-theme='light'] {
   --action-primary-bg: #09090b;
   --action-primary-text: #fafafa;
   --agency-accent: #09090b;
+  --calendar-compromisso-accent: #475569;
   color-scheme: light;
 }
 
@@ -1132,6 +1134,14 @@ html[data-theme='light'] #root [data-calendar-drag-preview='true'] {
   border-color: var(--cal-drop-accent, #71717a) !important;
   color: #111827 !important;
   box-shadow: 0 12px 30px rgba(17, 24, 39, 0.14), 0 0 0 1px color-mix(in srgb, var(--cal-drop-accent, #71717a) 35%, transparent) !important;
+}
+
+.calendar-dot-compromisso {
+  background-color: #CBD5E1;
+}
+
+html[data-theme='light'] .calendar-dot-compromisso {
+  background-color: #475569;
 }
 
 /* ============================================================================

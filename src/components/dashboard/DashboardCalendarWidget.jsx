@@ -151,7 +151,7 @@ export default function DashboardCalendarWidget({
       const dots = [];
       dayEvents.forEach((ev) => {
         const meta = resolveCategoryMeta(ev?.categoryKey || ev?.type);
-        const dotColor = ev?.dotColor || meta.dotColor || 'bg-zinc-400';
+        const dotColor = meta.dotColor || ev?.dotColor || 'bg-zinc-400';
         if (!seenDotColors.has(dotColor) && dots.length < 3) {
           seenDotColors.add(dotColor);
           dots.push(dotColor);
@@ -346,7 +346,7 @@ export default function DashboardCalendarWidget({
         <div className="space-y-2">
           {visibleUpcomingEvents.map((ev) => {
             const meta = resolveCategoryMeta(ev.categoryKey || ev.type);
-            const dotColor = ev.dotColor || meta.dotColor || 'bg-zinc-400';
+            const dotColor = meta.dotColor || ev.dotColor || 'bg-zinc-400';
             const badgeLabel = stripEmojis(ev.type || meta.label || 'Evento');
             const cleanTalentName = toBrazilianTitleCase(
               stripEmojis(ev.talentName || '')

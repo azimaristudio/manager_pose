@@ -17,26 +17,26 @@ export const CALENDAR_COLLECTION = 'calendar_events';
 
 export const CALENDAR_EVENT_CATEGORIES = [
   { key: 'casting', label: 'Casting', dotColor: 'bg-amber-400', modalKey: null },
-  { key: 'callback', label: 'Callback', dotColor: 'bg-violet-400', modalKey: null },
+  { key: 'callback', label: 'Callback', dotColor: 'bg-[#A855F7]', modalKey: null },
   { key: 'opcao', label: 'Opção', dotColor: 'bg-orange-400', modalKey: 'opcao' },
   { key: 'proupa', label: 'P. Roupa', dotColor: 'bg-emerald-400', modalKey: 'proupa' },
   { key: 'trabalho', label: 'Trabalho', dotColor: 'bg-blue-400', modalKey: 'trabalho' },
   {
     key: 'ensaio',
     label: 'Ensaio fotográfico',
-    dotColor: 'bg-purple-400',
+    dotColor: 'bg-[#D97706]',
     modalKey: null,
   },
-  { key: 'fora', label: 'Fora', dotColor: 'bg-rose-400', modalKey: 'fora' },
+  { key: 'fora', label: 'Fora', dotColor: 'bg-[#EF4444]', modalKey: 'fora' },
   { key: 'ferias', label: 'Férias', dotColor: 'bg-sky-400', modalKey: 'ferias' },
   {
     key: 'compromisso',
     label: 'Compromisso',
-    dotColor: 'bg-indigo-400',
+    dotColor: 'calendar-dot-compromisso',
     modalKey: null,
   },
   { key: 'visita', label: 'Visita', dotColor: 'bg-teal-400', modalKey: 'visita' },
-  { key: 'evento', label: 'Evento', dotColor: 'bg-red-400', modalKey: null },
+  { key: 'evento', label: 'Evento', dotColor: 'bg-[#FB7185]', modalKey: null },
   { key: 'voo', label: 'Vôo', dotColor: 'bg-cyan-400', modalKey: 'voo' },
   {
     key: 'contrato_internacional',
@@ -63,7 +63,7 @@ export function resolveCategoryMeta(typeOrKey) {
     return {
       key: 'aniversario',
       label: 'Aniversário',
-      dotColor: 'bg-pink-400',
+      dotColor: 'bg-[#EC4899]',
       modalKey: null,
     };
   }
@@ -330,7 +330,7 @@ export function extractTalentBirthdayEvents(
         id: `bday-${talent.id}-${targetYear}`,
         type: 'Aniversário',
         categoryKey: 'aniversario',
-        dotColor: 'bg-pink-400',
+        dotColor: 'bg-[#EC4899]',
         title: `Aniversário — ${talentName}`,
         dateKey,
         dateIso,
@@ -481,7 +481,7 @@ function normalizeCalendarDoc(docSnap) {
     ...data,
     type: data.type || category.label,
     categoryKey: data.categoryKey || category.key,
-    dotColor: data.dotColor || category.dotColor,
+    dotColor: category.dotColor || data.dotColor,
     dateKey,
     dateIso,
     endDateKey,

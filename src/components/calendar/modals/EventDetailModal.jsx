@@ -665,7 +665,7 @@ export default function EventDetailModal({
                   </h3>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5]">
-                      <span className="w-2 h-2 rounded-full bg-pink-400 shrink-0" />
+                      <span className="w-2 h-2 rounded-full bg-[#EC4899] shrink-0" />
                       Aniversário
                     </span>
                     <span className="px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[11px] text-[#A1A1AA]">
