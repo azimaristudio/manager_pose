@@ -37,7 +37,7 @@ import {
   createCalendarEvent,
   dateKeyToIso,
   deleteCalendarEvent,
-  expandEventDateKeys,
+  expandEventIsoDates,
   extractLegacyTalentAgendaEvents,
   extractTalentBirthdayEvents,
   formatDateIsoFromDate,
@@ -139,24 +139,30 @@ function buildMonthGrid(currentDate, todayKey) {
     const dayNum = daysInPrevMonth - i;
     const m = prevMonthDate.getMonth();
     const y = prevMonthDate.getFullYear();
-    const dateKey = formatDateKeyFromDate(new Date(y, m, dayNum));
+    const d = new Date(y, m, dayNum);
+    const dateKey = formatDateKeyFromDate(d);
+    const isoDate = formatDateIsoFromDate(d);
     cells.push({
       day: dayNum,
       month: m,
       year: y,
       dateKey,
+      isoDate,
       isCurrentMonth: false,
       isToday: dateKey === todayKey,
     });
   }
 
   for (let dayNum = 1; dayNum <= daysInCurrentMonth; dayNum += 1) {
-    const dateKey = formatDateKeyFromDate(new Date(year, month, dayNum));
+    const d = new Date(year, month, dayNum);
+    const dateKey = formatDateKeyFromDate(d);
+    const isoDate = formatDateIsoFromDate(d);
     cells.push({
       day: dayNum,
       month,
       year,
       dateKey,
+      isoDate,
       isCurrentMonth: true,
       isToday: dateKey === todayKey,
     });
@@ -166,12 +172,15 @@ function buildMonthGrid(currentDate, todayKey) {
   for (let dayNum = 1; dayNum <= remainingCells; dayNum += 1) {
     const m = nextMonthDate.getMonth();
     const y = nextMonthDate.getFullYear();
-    const dateKey = formatDateKeyFromDate(new Date(y, m, dayNum));
+    const d = new Date(y, m, dayNum);
+    const dateKey = formatDateKeyFromDate(d);
+    const isoDate = formatDateIsoFromDate(d);
     cells.push({
       day: dayNum,
       month: m,
       year: y,
       dateKey,
+      isoDate,
       isCurrentMonth: false,
       isToday: dateKey === todayKey,
     });
@@ -200,6 +209,7 @@ function buildWeekDays(currentDate, todayKey) {
     const d = new Date(monday);
     d.setDate(monday.getDate() + i);
     const dateKey = formatDateKeyFromDate(d);
+    const isoDate = formatDateIsoFromDate(d);
     days.push({
       date: d,
       day: d.getDate(),
@@ -208,10 +218,44 @@ function buildWeekDays(currentDate, todayKey) {
       weekdayShort: WEEKDAY_HEADERS[i],
       weekdayFull: WEEKDAY_FULL_PT[d.getDay()],
       dateKey,
+      isoDate,
       isToday: dateKey === todayKey,
     });
   }
   return days;
+}
+
+function getEventChipMeta(ev) {
+  const type = String(ev?.type || '').trim();
+  const title = String(ev?.title || '').trim();
+  const talentName = String(ev?.talentName || '').trim();
+  const startTime = String(ev?.startTime || '').trim();
+  const endTime = String(ev?.endTime || '').trim();
+  const client = String(ev?.client || '').trim();
+  const location = String(ev?.location || '').trim();
+  const isBirthday = ev?.source === 'birthday' || type === 'Aniversário';
+
+  let label = title || type || 'Compromisso';
+  if (isBirthday) {
+    label = talentName ? `Aniversário · ${talentName}` : title || 'Aniversário';
+  } else if (
+    talentName &&
+    !normalizeCalendarText(title).includes(normalizeCalendarText(talentName))
+  ) {
+    label = `${label} — ${talentName}`;
+  }
+
+  const timeRange = startTime
+    ? endTime
+      ? `${startTime} – ${endTime}`
+      : startTime
+    : '';
+  const sublabel = [timeRange, talentName, client].filter(Boolean).join(' • ');
+  const tooltip = [type, title, talentName, timeRange, client, location]
+    .filter(Boolean)
+    .join(' • ');
+
+  return { label, sublabel, tooltip };
 }
 
 export default function CalendarView({ talents = [] }) {
@@ -234,6 +278,7 @@ export default function CalendarView({ talents = [] }) {
   const [isAddDropdownOpen, setIsAddDropdownOpen] = useState(false);
   const [isCategoryPopupOpen, setIsCategoryPopupOpen] = useState(false);
   const [isDeviceSyncModalOpen, setIsDeviceSyncModalOpen] = useState(false);
+  const [isLegendOpen, setIsLegendOpen] = useState(true);
   const [activeModalKey, setActiveModalKey] = useState(null);
   const [selectedDateKey, setSelectedDateKey] = useState('');
 
@@ -577,13 +622,84 @@ export default function CalendarView({ talents = [] }) {
     activityFilter !== 'Todas as atividades' ||
     divisionFilter !== 'Todos selecionados';
 
-  const eventsByDateKey = useMemo(() => {
+  const activeFilterChips = useMemo(() => {
+    const chips = [];
+    const trimmedSearch = talentSearch.trim();
+    if (trimmedSearch) {
+      chips.push({
+        key: 'search',
+        label: `Busca: "${trimmedSearch}"`,
+        onRemove: () => setTalentSearch(''),
+      });
+    }
+    if (selectedTalentOption) {
+      chips.push({
+        key: 'talent',
+        label: `Talento: ${selectedTalentOption.label}`,
+        onRemove: () => setTalentFilter('Todos os talentos'),
+      });
+    }
+    if (userFilter !== 'Todos') {
+      chips.push({
+        key: 'user',
+        label: `Usuário: ${userFilter}`,
+        onRemove: () => setUserFilter('Todos'),
+      });
+    }
+    if (activityFilter !== 'Todas as atividades') {
+      chips.push({
+        key: 'activity',
+        label: `Atividade: ${activityFilter}`,
+        onRemove: () => setActivityFilter('Todas as atividades'),
+      });
+    }
+    if (divisionFilter !== 'Todos selecionados') {
+      chips.push({
+        key: 'division',
+        label: `Divisão: ${divisionFilter}`,
+        onRemove: () => setDivisionFilter('Todos selecionados'),
+      });
+    }
+    return chips;
+  }, [
+    talentSearch,
+    selectedTalentOption,
+    userFilter,
+    activityFilter,
+    divisionFilter,
+  ]);
+
+  const hasAnyActiveFilter = activeFilterChips.length > 0;
+
+  const handleClearAllFilters = useCallback(() => {
+    setTalentSearch('');
+    setTalentFilter('Todos os talentos');
+    setUserFilter('Todos');
+    setActivityFilter('Todas as atividades');
+    setDivisionFilter('Todos selecionados');
+  }, []);
+
+  const allEventsByIsoDate = useMemo(() => {
+    const map = new Map();
+    allEvents.forEach((ev) => {
+      if (!ev) return;
+      const isoDates = expandEventIsoDates(ev);
+      isoDates.forEach((iso) => {
+        if (!map.has(iso)) map.set(iso, []);
+        map.get(iso).push(ev);
+      });
+    });
+    return map;
+  }, [allEvents]);
+
+  const eventsByIsoDate = useMemo(() => {
     const map = new Map();
     filteredEvents.forEach((ev) => {
-      const keys = expandEventDateKeys(ev);
-      keys.forEach((key) => {
-        if (!map.has(key)) map.set(key, []);
-        map.get(key).push(ev);
+      if (!ev) return;
+      const isoDates = expandEventIsoDates(ev);
+      isoDates.forEach((iso) => {
+        if (!map.has(iso)) map.set(iso, []);
+        map.get(iso).push(ev);
       });
     });
     return map;
@@ -639,6 +755,11 @@ export default function CalendarView({ talents = [] }) {
     [currentDate]
   );
 
+  const currentDayIso = useMemo(
+    () => formatDateIsoFromDate(currentDate),
+    [currentDate]
+  );
+
   const formattedPeriodLabel = useMemo(() => {
     if (activeViewMode === 'DIA' || activeViewMode === 'LISTA DIA') {
       return `${currentDate.getDate()} de ${
@@ -657,10 +778,12 @@ export default function CalendarView({ talents = [] }) {
     for (let dayNum = 1; dayNum <= daysInMonth; dayNum += 1) {
       const d = new Date(year, month, dayNum);
       const dateKey = formatDateKeyFromDate(d);
-      const dayEvents = eventsByDateKey.get(dateKey) || [];
+      const isoDate = formatDateIsoFromDate(d);
+      const dayEvents = eventsByIsoDate.get(isoDate) || [];
       if (dayEvents.length > 0) {
         groups.push({
           dateKey,
+          isoDate,
           label: `${WEEKDAY_FULL_PT[d.getDay()]}, ${dateKey}`,
           isToday: dateKey === todayKey,
           events: dayEvents,
@@ -668,19 +791,20 @@ export default function CalendarView({ talents = [] }) {
       }
     }
     return groups;
-  }, [currentDate, eventsByDateKey, todayKey]);
+  }, [currentDate, eventsByIsoDate, todayKey]);
 
   const weekListGroups = useMemo(
     () =>
       currentWeekDays
         .map((dayObj) => ({
           dateKey: dayObj.dateKey,
+          isoDate: dayObj.isoDate,
           label: `${dayObj.weekdayFull}, ${dayObj.dateKey}`,
           isToday: dayObj.isToday,
-          events: eventsByDateKey.get(dayObj.dateKey) || [],
+          events: eventsByIsoDate.get(dayObj.isoDate) || [],
         }))
         .filter((g) => g.events.length > 0),
-    [currentWeekDays, eventsByDateKey]
+    [currentWeekDays, eventsByIsoDate]
   );
 
   const handleSelectEventModal = useCallback((modalKey, explicitDateKey = '') => {
@@ -867,9 +991,10 @@ export default function CalendarView({ talents = [] }) {
       ? [
           {
             dateKey: currentDayKey,
+            isoDate: currentDayIso,
             label: `${WEEKDAY_FULL_PT[currentDate.getDay()]}, ${currentDayKey}`,
             isToday: currentDayKey === todayKey,
-            events: eventsByDateKey.get(currentDayKey) || [],
+            events: eventsByIsoDate.get(currentDayIso) || [],
           },
         ].filter((g) => g.events.length > 0)
       : monthListGroups;
@@ -965,7 +1090,7 @@ export default function CalendarView({ talents = [] }) {
       {/* Main Two-Column Layout */}
       <div className="flex flex-col lg:flex-row items-start gap-6">
         {/* Left Sidebar */}
-        <aside className="w-full lg:w-[250px] shrink-0 bg-[#141417] border border-[#27272A] rounded-2xl p-5 space-y-5">
+        <aside className="w-full lg:w-[264px] shrink-0 bg-[#141417] border border-[#27272A] rounded-2xl p-5 space-y-5">
           {/* Multi Horário / Busca */}
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-[#F4F4F5]">
@@ -973,24 +1098,26 @@ export default function CalendarView({ talents = [] }) {
               <h2 className="text-sm font-medium">Buscar na Agenda</h2>
             </div>
 
-            <input
-              type="text"
-              value={talentSearch}
-              onChange={(e) => setTalentSearch(stripEmojis(e.target.value))}
-              placeholder="Talento, cliente ou título..."
-              className="w-full px-3 py-2 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] placeholder:text-zinc-500 outline-none"
-            />
-
-            {talentSearch && (
-              <button
-                type="button"
-                onClick={() => setTalentSearch('')}
-                className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5 text-[#A1A1AA]" />
-                <span>Limpar busca</span>
-              </button>
-            )}
+            <div className="relative">
+              <input
+                type="text"
+                value={talentSearch}
+                onChange={(e) => setTalentSearch(stripEmojis(e.target.value))}
+                placeholder="Talento, cliente ou título..."
+                className="w-full pl-3 pr-8 py-2 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] placeholder:text-zinc-500 outline-none"
+              />
+              {talentSearch && (
+                <button
+                  type="button"
+                  onClick={() => setTalentSearch('')}
+                  title="Limpar busca"
+                  aria-label="Limpar busca"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
           <hr className="border-[#27272A]" />
@@ -1090,20 +1217,36 @@ export default function CalendarView({ talents = [] }) {
               </div>
             </div>
 
-            {hasActiveSidebarFilters && (
-              <button
-                type="button"
-                onClick={() => {
-                  setTalentFilter('Todos os talentos');
-                  setUserFilter('Todos');
-                  setActivityFilter('Todas as atividades');
-                  setDivisionFilter('Todos selecionados');
-                }}
-                className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5 text-[#A1A1AA]" />
-                <span>Limpar filtros</span>
-              </button>
+            {hasAnyActiveFilter && (
+              <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[#A1A1AA]">
+                    Filtros ativos ({activeFilterChips.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClearAllFilters}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium text-[#F4F4F5] hover:bg-[#27272A]/70 transition-colors cursor-pointer"
+                  >
+                    <X className="w-3 h-3 text-[#A1A1AA]" />
+                    <span>Limpar</span>
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeFilterChips.map((chip) => (
+                    <button
+                      key={chip.key}
+                      type="button"
+                      onClick={chip.onRemove}
+                      title={`Remover filtro: ${chip.label}`}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#141417] border border-[#27272A] hover:border-zinc-500 text-[10px] text-[#F4F4F5] max-w-full transition-colors cursor-pointer"
+                    >
+                      <span className="truncate">{chip.label}</span>
+                      <X className="w-2.5 h-2.5 text-[#A1A1AA] shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
 
             <div className="pt-1 space-y-2">
@@ -1122,18 +1265,18 @@ export default function CalendarView({ talents = [] }) {
                   downloadIcsFile(icsContent, 'calendario-evora.ics');
                   showToast('Calendário exportado (.ics).');
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
+                className="w-full h-9 px-3 inline-flex items-center justify-center gap-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                <Download className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
                 <span>Exportar calendário</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setIsDeviceSyncModalOpen(true)}
-                className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
+                className="w-full h-9 px-3 inline-flex items-center justify-center gap-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer"
               >
-                <Smartphone className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                <Smartphone className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
                 <span>Sincronizar com dispositivo</span>
               </button>
             </div>
@@ -1247,132 +1390,158 @@ export default function CalendarView({ talents = [] }) {
             </div>
           </div>
 
-          {/* Refined Monochrome Semantic Dot Legend */}
-          <div className="space-y-1.5 flex flex-col items-center">
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
-              {EVENT_LEGEND_ROW_1.map((item) => {
-                const isSelected =
-                  activityFilter.toLowerCase() === item.label.toLowerCase();
-                const isDraggingThis = draggedActivity?.key === item.key;
-                return (
-                  <button
-                    key={item.label}
-                    type="button"
-                    data-calendar-pill={isSelected ? 'active' : 'inactive'}
-                    draggable
-                    onPointerDown={(e) => {
-                      suppressNextClickRef.current = false;
-                      pointerStartRef.current = {
-                        x: e.clientX,
-                        y: e.clientY,
-                        item,
-                        pointerType: e.pointerType,
-                        moved: false,
-                      };
-                      if (e.pointerType !== 'mouse') {
-                        setTouchDragging(true);
-                      }
-                    }}
-                    onPointerMove={(e) => {
-                      if (e.pointerType !== 'mouse') return;
-                      const start = pointerStartRef.current;
-                      if (!start || start.moved) return;
-                      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) >= 6) {
-                        start.moved = true;
-                        suppressNextClickRef.current = true;
-                      }
-                    }}
-                    onDragStart={(e) => {
-                      suppressNextClickRef.current = true;
-                      setDraggedActivity(item);
-                      if (e.dataTransfer) {
-                        e.dataTransfer.effectAllowed = 'copy';
-                        e.dataTransfer.setData(
-                          'application/x-pose-activity',
-                          JSON.stringify(item)
-                        );
-                        e.dataTransfer.setData('text/plain', item.label);
-                        if (transparentDragImgRef.current) {
-                          e.dataTransfer.setDragImage(
-                            transparentDragImgRef.current,
-                            0,
-                            0
-                          );
-                        }
-                      }
-                      if (dragBadgeRef.current) {
-                        dragBadgeRef.current.style.transform = `translate3d(${
-                          e.clientX + 14
-                        }px, ${e.clientY + 14}px, 0)`;
-                      }
-                    }}
-                    onDragEnd={() => {
-                      pointerStartRef.current = null;
-                      setDraggedActivity(null);
-                      setDragOverDateKey('');
-                      setTimeout(() => {
-                        suppressNextClickRef.current = false;
-                      }, 120);
-                    }}
-                    onClick={() => {
-                      if (suppressNextClickRef.current) {
-                        suppressNextClickRef.current = false;
-                        return;
-                      }
-                      setActivityFilter((prev) =>
-                        prev === item.label ? 'Todas as atividades' : item.label
-                      );
-                    }}
-                    title={`Clique para filtrar ou arraste para uma data para criar ${item.label}`}
-                    className={`border text-[11px] font-medium px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 transition-all cursor-grab active:cursor-grabbing ${
-                      isDraggingThis
-                        ? 'opacity-50 ring-1 ring-zinc-400 scale-[0.98]'
-                        : ''
-                    } ${
-                      isSelected
-                        ? 'bg-[#27272A] border-zinc-500 text-white'
-                        : 'bg-[#141417] border-[#27272A] text-[#F4F4F5] hover:border-zinc-500 hover:bg-[#27272A]/60'
-                    }`}
-                  >
-                    <GripVertical className="w-3 h-3 text-[#71717A] shrink-0" />
-                    <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${item.dotColor}`}
-                    />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+          {/* Refined Monochrome Semantic Dot Legend (Compact & Collapsible) */}
+          <div className="bg-[#141417] border border-[#27272A] rounded-xl px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[11px] font-medium text-[#A1A1AA]">
+                  Legenda de atividades
+                </span>
+                {activityFilter !== 'Todas as atividades' && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#27272A] text-[10px] font-medium text-white truncate">
+                    Filtro: {activityFilter}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsLegendOpen((prev) => !prev)}
+                aria-expanded={isLegendOpen}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer shrink-0"
+              >
+                <span>{isLegendOpen ? 'Recolher' : 'Expandir'}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                    isLegendOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
-              {EVENT_LEGEND_ROW_2.map((item) => {
-                const isSelected =
-                  activityFilter.toLowerCase() === item.label.toLowerCase();
-                return (
-                  <button
-                    key={item.label}
-                    type="button"
-                    data-calendar-pill={isSelected ? 'active' : 'inactive'}
-                    onClick={() =>
-                      setActivityFilter((prev) =>
-                        prev === item.label ? 'Todas as atividades' : item.label
-                      )
-                    }
-                    title="Filtrar por Aniversário (sincronizado automaticamente do cadastro)"
-                    className={`border text-[11px] font-medium px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#27272A] border-zinc-500 text-white'
-                        : 'bg-[#141417] border-[#27272A] text-[#A1A1AA] hover:border-zinc-500'
-                    }`}
-                  >
-                    <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${item.dotColor}`}
-                    />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            {isLegendOpen && (
+              <div className="mt-2 flex flex-wrap items-center gap-1">
+                {EVENT_LEGEND_ROW_1.map((item) => {
+                  const isSelected =
+                    activityFilter.toLowerCase() === item.label.toLowerCase();
+                  const isDraggingThis = draggedActivity?.key === item.key;
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      data-calendar-pill={isSelected ? 'active' : 'inactive'}
+                      draggable
+                      onPointerDown={(e) => {
+                        suppressNextClickRef.current = false;
+                        pointerStartRef.current = {
+                          x: e.clientX,
+                          y: e.clientY,
+                          item,
+                          pointerType: e.pointerType,
+                          moved: false,
+                        };
+                        if (e.pointerType !== 'mouse') {
+                          setTouchDragging(true);
+                        }
+                      }}
+                      onPointerMove={(e) => {
+                        if (e.pointerType !== 'mouse') return;
+                        const start = pointerStartRef.current;
+                        if (!start || start.moved) return;
+                        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) >= 6) {
+                          start.moved = true;
+                          suppressNextClickRef.current = true;
+                        }
+                      }}
+                      onDragStart={(e) => {
+                        suppressNextClickRef.current = true;
+                        setDraggedActivity(item);
+                        if (e.dataTransfer) {
+                          e.dataTransfer.effectAllowed = 'copy';
+                          e.dataTransfer.setData(
+                            'application/x-pose-activity',
+                            JSON.stringify(item)
+                          );
+                          e.dataTransfer.setData('text/plain', item.label);
+                          if (transparentDragImgRef.current) {
+                            e.dataTransfer.setDragImage(
+                              transparentDragImgRef.current,
+                              0,
+                              0
+                            );
+                          }
+                        }
+                        if (dragBadgeRef.current) {
+                          dragBadgeRef.current.style.transform = `translate3d(${
+                            e.clientX + 14
+                          }px, ${e.clientY + 14}px, 0)`;
+                        }
+                      }}
+                      onDragEnd={() => {
+                        pointerStartRef.current = null;
+                        setDraggedActivity(null);
+                        setDragOverDateKey('');
+                        setTimeout(() => {
+                          suppressNextClickRef.current = false;
+                        }, 120);
+                      }}
+                      onClick={() => {
+                        if (suppressNextClickRef.current) {
+                          suppressNextClickRef.current = false;
+                          return;
+                        }
+                        setActivityFilter((prev) =>
+                          prev === item.label ? 'Todas as atividades' : item.label
+                        );
+                      }}
+                      title={`Clique para filtrar ou arraste para uma data para criar ${item.label}`}
+                      className={`border text-[10px] font-medium px-2 py-0.5 rounded-full inline-flex items-center gap-1 transition-all cursor-grab active:cursor-grabbing ${
+                        isDraggingThis
+                          ? 'opacity-50 ring-1 ring-zinc-400 scale-[0.98]'
+                          : ''
+                      } ${
+                        isSelected
+                          ? 'bg-[#27272A] border-zinc-500 text-white'
+                          : 'bg-[#09090B] border-[#27272A] text-[#F4F4F5] hover:border-zinc-500 hover:bg-[#27272A]/60'
+                      }`}
+                    >
+                      <GripVertical className="w-2.5 h-2.5 text-[#71717A] shrink-0" />
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.dotColor}`}
+                      />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+
+                {EVENT_LEGEND_ROW_2.map((item) => {
+                  const isSelected =
+                    activityFilter.toLowerCase() === item.label.toLowerCase();
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      data-calendar-pill={isSelected ? 'active' : 'inactive'}
+                      onClick={() =>
+                        setActivityFilter((prev) =>
+                          prev === item.label ? 'Todas as atividades' : item.label
+                        )
+                      }
+                      title="Filtrar por Aniversário (sincronizado automaticamente do cadastro)"
+                      className={`border text-[10px] font-medium px-2 py-0.5 rounded-full inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#27272A] border-zinc-500 text-white'
+                          : 'bg-[#09090B] border-[#27272A] text-[#A1A1AA] hover:border-zinc-500'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.dotColor}`}
+                      />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* View Mode Content */}
@@ -1398,7 +1567,7 @@ export default function CalendarView({ talents = [] }) {
                     {dynamicWeeksGrid.map((week, weekIdx) => (
                       <div key={weekIdx} className="grid grid-cols-7">
                         {week.map((cell) => {
-                          const dayEvents = eventsByDateKey.get(cell.dateKey) || [];
+                          const dayEvents = eventsByIsoDate.get(cell.isoDate) || [];
                           const isDropTarget =
                             Boolean(draggedActivity) && dragOverDateKey === cell.dateKey;
                           const accentHex = draggedActivity
@@ -1499,25 +1668,29 @@ export default function CalendarView({ talents = [] }) {
                                   className="mt-1.5 space-y-1"
                                   onClick={(e) => e.stopPropagation()}
                                 >
-                                  {dayEvents.slice(0, 4).map((ev) => (
-                                    <button
-                                      key={`${cell.dateKey}-${ev.id}`}
-                                      type="button"
-                                      data-calendar-event-chip="true"
-                                      onClick={() => openEventDetails(ev)}
-                                      className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[#F4F4F5] text-[10px] px-2 py-1 rounded-md truncate font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
-                                    >
-                                      <span
-                                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                          ev.dotColor || 'bg-zinc-400'
-                                        }`}
-                                      />
-                                      <span className="truncate">
-                                        {ev.startTime ? `${ev.startTime} ` : ''}
-                                        {ev.title}
-                                      </span>
-                                    </button>
-                                  ))}
+                                  {dayEvents.slice(0, 4).map((ev) => {
+                                    const chipMeta = getEventChipMeta(ev);
+                                    return (
+                                      <button
+                                        key={`${cell.dateKey}-${ev?.id || chipMeta.label}`}
+                                        type="button"
+                                        title={chipMeta.tooltip}
+                                        data-calendar-event-chip="true"
+                                        onClick={() => openEventDetails(ev)}
+                                        className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[#F4F4F5] text-[10px] px-2 py-1 rounded-md font-medium flex items-center gap-1.5 min-w-0 cursor-pointer transition-colors"
+                                      >
+                                        <span
+                                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                            ev?.dotColor || 'bg-zinc-400'
+                                          }`}
+                                        />
+                                        <span className="truncate min-w-0">
+                                          {ev?.startTime ? `${ev.startTime} ` : ''}
+                                          {chipMeta.label}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
                                   {dayEvents.length > 4 && (
                                     <button
                                       type="button"
@@ -1550,7 +1723,7 @@ export default function CalendarView({ talents = [] }) {
               <div className="overflow-x-auto">
                 <div className="min-w-[680px] grid grid-cols-7 divide-x divide-[#27272A]">
                   {currentWeekDays.map((dayObj) => {
-                    const dayEvents = eventsByDateKey.get(dayObj.dateKey) || [];
+                    const dayEvents = eventsByIsoDate.get(dayObj.isoDate) || [];
                     const isDropTarget =
                       Boolean(draggedActivity) && dragOverDateKey === dayObj.dateKey;
                     const accentHex = draggedActivity
@@ -1646,31 +1819,33 @@ export default function CalendarView({ talents = [] }) {
                               </span>
                             </div>
                           )}
-                          {dayEvents.map((ev) => (
-                            <button
-                              key={`${dayObj.dateKey}-${ev.id}`}
-                              type="button"
-                              data-calendar-event-chip="true"
-                              onClick={() => openEventDetails(ev)}
-                              className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[#F4F4F5] text-[11px] p-2 rounded-lg space-y-0.5 cursor-pointer transition-colors"
-                            >
-                              <div className="flex items-center gap-1.5 font-medium truncate">
-                                <span
-                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                    ev.dotColor || 'bg-zinc-400'
-                                  }`}
-                                />
-                                <span className="truncate">{ev.title}</span>
-                              </div>
-                              {(ev.startTime || ev.talentName) && (
-                                <p className="text-[10px] text-[#A1A1AA] truncate pl-3">
-                                  {[ev.startTime, ev.talentName]
-                                    .filter(Boolean)
-                                    .join(' • ')}
-                                </p>
-                              )}
-                            </button>
-                          ))}
+                          {dayEvents.map((ev) => {
+                            const chipMeta = getEventChipMeta(ev);
+                            return (
+                              <button
+                                key={`${dayObj.dateKey}-${ev?.id || chipMeta.label}`}
+                                type="button"
+                                title={chipMeta.tooltip}
+                                data-calendar-event-chip="true"
+                                onClick={() => openEventDetails(ev)}
+                                className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[#F4F4F5] text-[11px] p-2 rounded-lg space-y-0.5 min-w-0 cursor-pointer transition-colors"
+                              >
+                                <div className="flex items-center gap-1.5 font-medium min-w-0">
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                      ev?.dotColor || 'bg-zinc-400'
+                                    }`}
+                                  />
+                                  <span className="truncate min-w-0">{chipMeta.label}</span>
+                                </div>
+                                {chipMeta.sublabel && (
+                                  <p className="text-[10px] text-[#A1A1AA] truncate pl-3">
+                                    {chipMeta.sublabel}
+                                  </p>
+                                )}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     );
@@ -1765,7 +1940,7 @@ export default function CalendarView({ talents = [] }) {
                 </button>
               </div>
 
-              {(eventsByDateKey.get(currentDayKey) || []).length === 0 ? (
+              {(eventsByIsoDate.get(currentDayIso) || []).length === 0 ? (
                 <div className="py-10 text-center space-y-2">
                   <CalendarIcon className="w-8 h-8 text-[#71717A] mx-auto" />
                   <p className="text-sm font-medium text-[#F4F4F5]">
@@ -1777,58 +1952,64 @@ export default function CalendarView({ talents = [] }) {
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  {(eventsByDateKey.get(currentDayKey) || []).map((ev) => (
-                    <button
-                      key={`day-${ev.id}`}
-                      type="button"
-                      data-calendar-event-chip="true"
-                      onClick={() => openEventDetails(ev)}
-                      className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors cursor-pointer"
-                    >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
-                              ev.dotColor || 'bg-zinc-400'
-                            }`}
-                          />
-                          <span className="text-sm font-semibold text-[#F4F4F5] truncate">
-                            {ev.title}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[10px] text-[#A1A1AA] shrink-0">
-                            {ev?.type}
-                          </span>
+                  {(eventsByIsoDate.get(currentDayIso) || []).map((ev) => {
+                    const chipMeta = getEventChipMeta(ev);
+                    return (
+                      <button
+                        key={`day-${ev?.id || chipMeta.label}`}
+                        type="button"
+                        title={chipMeta.tooltip}
+                        data-calendar-event-chip="true"
+                        onClick={() => openEventDetails(ev)}
+                        className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors cursor-pointer"
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                ev?.dotColor || 'bg-zinc-400'
+                              }`}
+                            />
+                            <span className="text-sm font-semibold text-[#F4F4F5] truncate min-w-0">
+                              {chipMeta.label}
+                            </span>
+                            {ev?.type && (
+                              <span className="px-2 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[10px] text-[#A1A1AA] shrink-0">
+                                {ev.type}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3 text-xs text-[#A1A1AA] pl-4">
+                            {ev?.startTime && (
+                              <span className="inline-flex items-center gap-1 tabular-nums">
+                                <Clock className="w-3.5 h-3.5" />
+                                {ev.startTime}
+                                {ev?.endTime ? ` – ${ev.endTime}` : ''}
+                              </span>
+                            )}
+                            {ev?.talentName && (
+                              <span className="inline-flex items-center gap-1">
+                                <User className="w-3.5 h-3.5" />
+                                {ev.talentName}
+                              </span>
+                            )}
+                            {ev?.client && (
+                              <span className="inline-flex items-center gap-1">
+                                <Briefcase className="w-3.5 h-3.5" />
+                                {ev.client}
+                              </span>
+                            )}
+                            {ev?.location && (
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3.5 h-3.5" />
+                                {ev.location}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div className="flex flex-wrap items-center gap-3 text-xs text-[#A1A1AA] pl-4">
-                          {ev.startTime && (
-                            <span className="inline-flex items-center gap-1 tabular-nums">
-                              <Clock className="w-3.5 h-3.5" />
-                              {ev.startTime}
-                              {ev.endTime ? ` – ${ev.endTime}` : ''}
-                            </span>
-                          )}
-                          {ev.talentName && (
-                            <span className="inline-flex items-center gap-1">
-                              <User className="w-3.5 h-3.5" />
-                              {ev.talentName}
-                            </span>
-                          )}
-                          {ev.client && (
-                            <span className="inline-flex items-center gap-1">
-                              <Briefcase className="w-3.5 h-3.5" />
-                              {ev.client}
-                            </span>
-                          )}
-                          {ev.location && (
-                            <span className="inline-flex items-center gap-1">
-                              <MapPin className="w-3.5 h-3.5" />
-                              {ev.location}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1874,44 +2055,48 @@ export default function CalendarView({ talents = [] }) {
                       )}
                     </div>
                     <div className="space-y-2">
-                      {group.events.map((ev) => (
-                        <button
-                          key={`list-${group.dateKey}-${ev.id}`}
-                          type="button"
-                          data-calendar-event-chip="true"
-                          onClick={() => openEventDetails(ev)}
-                          className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span
-                              className={`w-2 h-2 rounded-full shrink-0 ${
-                                ev.dotColor || 'bg-zinc-400'
-                              }`}
-                            />
-                            <div className="min-w-0">
-                              <p className="text-xs font-semibold text-[#F4F4F5] truncate">
-                                {ev.title}
-                              </p>
-                              <p className="text-[11px] text-[#A1A1AA] truncate">
-                                {[
-                                  ev?.type,
-                                  ev?.talentName,
-                                  ev?.client,
-                                  ev?.location,
-                                ]
-                                  .filter(Boolean)
-                                  .join(' • ')}
-                              </p>
+                      {group.events.map((ev) => {
+                        const chipMeta = getEventChipMeta(ev);
+                        return (
+                          <button
+                            key={`list-${group.dateKey}-${ev?.id || chipMeta.label}`}
+                            type="button"
+                            title={chipMeta.tooltip}
+                            data-calendar-event-chip="true"
+                            onClick={() => openEventDetails(ev)}
+                            className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`w-2 h-2 rounded-full shrink-0 ${
+                                  ev?.dotColor || 'bg-zinc-400'
+                                }`}
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-[#F4F4F5] truncate">
+                                  {chipMeta.label}
+                                </p>
+                                <p className="text-[11px] text-[#A1A1AA] truncate">
+                                  {[
+                                    ev?.type,
+                                    ev?.talentName,
+                                    ev?.client,
+                                    ev?.location,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' • ')}
+                                </p>
+                              </div>
                             </div>
-                          </div>
-                          {ev.startTime && (
-                            <span className="text-[11px] font-medium text-[#A1A1AA] tabular-nums shrink-0 pl-4 sm:pl-0">
-                              {ev.startTime}
-                              {ev.endTime ? ` – ${ev.endTime}` : ''}
-                            </span>
-                          )}
-                        </button>
-                      ))}
+                            {ev?.startTime && (
+                              <span className="text-[11px] font-medium text-[#A1A1AA] tabular-nums shrink-0 pl-4 sm:pl-0">
+                                {ev.startTime}
+                                {ev?.endTime ? ` – ${ev.endTime}` : ''}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 ))
@@ -2073,6 +2258,7 @@ export default function CalendarView({ talents = [] }) {
         mode={detailModalState.mode}
         event={detailModalState.event}
         talents={activeTalents}
+        eventsByIsoDate={allEventsByIsoDate}
         defaultDateIso={detailModalState.defaultDateIso || ''}
         defaultCategoryKey={detailModalState.defaultCategoryKey || ''}
         onClose={() =>

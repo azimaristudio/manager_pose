@@ -18,17 +18,47 @@ import {
   dateKeyToIso,
   formatDateIsoFromDate,
   isoToDateKey,
+  parseDateToLocal,
   resolveCategoryMeta,
 } from '../../../services/calendarEventsService';
 import { stripEmojis } from '../../../utils/fichaValidation';
 import { toBrazilianTitleCase } from '../../../utils/textFormatters';
 import SmartImage from '../../ui/SmartImage';
 
+function normalizeMatchText(val) {
+  return String(val || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+}
+
+function parseTimeMinutes(timeStr) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(String(timeStr || '').trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+function timesOverlap(startA, endA, startB, endB) {
+  const sA = parseTimeMinutes(startA);
+  const sB = parseTimeMinutes(startB);
+  if (sA === null || sB === null) return true;
+  const eA = parseTimeMinutes(endA);
+  const eB = parseTimeMinutes(endB);
+  const endMinutesA = eA !== null && eA > sA ? eA : sA + 60;
+  const endMinutesB = eB !== null && eB > sB ? eB : sB + 60;
+  return sA < endMinutesB && sB < endMinutesA;
+}
+
 export default function EventDetailModal({
   isOpen,
   mode = 'view', // 'view' | 'edit' | 'create'
   event = null,
   talents = [],
+  eventsByIsoDate = null,
   defaultTalent = null,
   defaultDateIso = '',
   defaultCategoryKey = '',
@@ -130,6 +160,105 @@ export default function EventDetailModal({
     setDivision(event?.division || event?.department || '');
     setNotes(event?.notes || '');
   }, [isOpen, mode, event, defaultTalent, defaultDateIso, defaultCategoryKey]);
+
+  const conflictingEvents = useMemo(() => {
+    if (!isOpen || !eventsByIsoDate || !(eventsByIsoDate instanceof Map)) {
+      return [];
+    }
+    const isFormActive = mode === 'create' || isEditing;
+    if (!isFormActive && event?.source === 'birthday') {
+      return [];
+    }
+
+    const activeTalentId = String(
+      isFormActive ? talentId : event?.talentId || ''
+    ).trim();
+    const activeTalentName = normalizeMatchText(
+      stripEmojis(
+        isFormActive ? talentName : event?.talentName || event?.talent || ''
+      )
+    );
+    if (!activeTalentId && !activeTalentName) {
+      return [];
+    }
+
+    const rawStartIso = isFormActive
+      ? dateIso
+      : event?.dateIso || dateKeyToIso(event?.dateKey);
+    const rawEndIso = isFormActive
+      ? endDateIso || rawStartIso
+      : event?.endDateIso || dateKeyToIso(event?.endDateKey) || rawStartIso;
+
+    const startDate = parseDateToLocal(rawStartIso);
+    const endDate = parseDateToLocal(rawEndIso) || startDate;
+    if (!startDate) return [];
+
+    const activeStartTime = isFormActive ? startTime : event?.startTime || '';
+    const activeEndTime = isFormActive ? endTime : event?.endTime || '';
+    const currentEventId = event?.id ? String(event.id) : '';
+
+    const seenIds = new Set();
+    const conflicts = [];
+    const cursor = new Date(startDate);
+    const limitDate = endDate >= startDate ? endDate : startDate;
+    let dayCount = 0;
+
+    while (cursor <= limitDate && dayCount < 62) {
+      const iso = formatDateIsoFromDate(cursor);
+      const dayList = eventsByIsoDate.get(iso) || [];
+      dayList.forEach((other) => {
+        if (!other || typeof other !== 'object') return;
+        const otherId = other.id ? String(other.id) : '';
+        if (currentEventId && otherId === currentEventId) return;
+        if (other.source === 'birthday') return;
+
+        const otherTalentId = String(other.talentId || '').trim();
+        const otherTalentName = normalizeMatchText(
+          stripEmojis(other.talentName || other.talent || '')
+        );
+
+        const sameTalent =
+          activeTalentId && otherTalentId
+            ? activeTalentId === otherTalentId
+            : Boolean(activeTalentName && otherTalentName === activeTalentName);
+
+        if (!sameTalent) return;
+        if (
+          !timesOverlap(
+            activeStartTime,
+            activeEndTime,
+            other.startTime,
+            other.endTime
+          )
+        ) {
+          return;
+        }
+
+        const dedupKey = otherId || `${other.title}-${other.dateKey}`;
+        if (!seenIds.has(dedupKey)) {
+          seenIds.add(dedupKey);
+          conflicts.push(other);
+        }
+      });
+
+      cursor.setDate(cursor.getDate() + 1);
+      dayCount += 1;
+    }
+
+    return conflicts;
+  }, [
+    isOpen,
+    eventsByIsoDate,
+    mode,
+    isEditing,
+    event,
+    talentId,
+    talentName,
+    dateIso,
+    endDateIso,
+    startTime,
+    endTime,
+  ]);
 
   if (!isOpen) return null;
   if (mode !== 'create' && !event) return null;
@@ -272,6 +401,40 @@ export default function EventDetailModal({
                 <div className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{errorMsg}</span>
+                </div>
+              )}
+
+              {conflictingEvents.length > 0 && (
+                <div className="px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs space-y-1">
+                  <div className="flex items-start gap-2 font-medium">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      Conflito de agenda:{' '}
+                      {toBrazilianTitleCase(talentName) || 'Este talento'} já
+                      possui {conflictingEvents.length}{' '}
+                      {conflictingEvents.length === 1
+                        ? 'compromisso'
+                        : 'compromissos'}{' '}
+                      nesta data.
+                    </span>
+                  </div>
+                  <ul className="pl-6 space-y-0.5 text-[11px] text-amber-300/90 list-disc">
+                    {conflictingEvents.slice(0, 2).map((c) => (
+                      <li key={c?.id || `${c?.title}-${c?.dateKey}`}>
+                        <span className="font-medium">
+                          {c?.title || c?.type || 'Compromisso'}
+                        </span>
+                        {c?.type ? ` (${c.type})` : ''}
+                        {c?.dateKey ? ` • ${c.dateKey}` : ''}
+                        {c?.startTime
+                          ? ` • ${c.startTime}${c?.endTime ? `–${c.endTime}` : ''}`
+                          : ''}
+                      </li>
+                    ))}
+                    {conflictingEvents.length > 2 && (
+                      <li>+{conflictingEvents.length - 2} outro(s)...</li>
+                    )}
+                  </ul>
                 </div>
               )}
 
@@ -578,6 +741,40 @@ export default function EventDetailModal({
                 <div className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{errorMsg}</span>
+                </div>
+              )}
+
+              {conflictingEvents.length > 0 && (
+                <div className="px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs space-y-1">
+                  <div className="flex items-start gap-2 font-medium">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      Conflito de agenda:{' '}
+                      {displayTalentName || 'Este talento'} já possui{' '}
+                      {conflictingEvents.length}{' '}
+                      {conflictingEvents.length === 1
+                        ? 'compromisso'
+                        : 'compromissos'}{' '}
+                      nesta data.
+                    </span>
+                  </div>
+                  <ul className="pl-6 space-y-0.5 text-[11px] text-amber-300/90 list-disc">
+                    {conflictingEvents.slice(0, 2).map((c) => (
+                      <li key={c?.id || `${c?.title}-${c?.dateKey}`}>
+                        <span className="font-medium">
+                          {c?.title || c?.type || 'Compromisso'}
+                        </span>
+                        {c?.type ? ` (${c.type})` : ''}
+                        {c?.dateKey ? ` • ${c.dateKey}` : ''}
+                        {c?.startTime
+                          ? ` • ${c.startTime}${c?.endTime ? `–${c.endTime}` : ''}`
+                          : ''}
+                      </li>
+                    ))}
+                    {conflictingEvents.length > 2 && (
+                      <li>+{conflictingEvents.length - 2} outro(s)...</li>
+                    )}
+                  </ul>
                 </div>
               )}
 

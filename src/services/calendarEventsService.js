@@ -409,6 +409,48 @@ export function expandEventDateKeys(event) {
   return Array.from(keys);
 }
 
+export function expandEventIsoDates(event) {
+  const keys = new Set();
+  if (!event || typeof event !== 'object') return [];
+
+  const startRaw =
+    event.dateIso || event.dateKey || event.startDate || event.date;
+  const endRaw = event.endDateIso || event.endDateKey || event.endDate;
+
+  const startDate = parseDateToLocal(startRaw);
+  const endDate = parseDateToLocal(endRaw);
+
+  if (startDate && endDate && endDate >= startDate) {
+    const maxDays = 62;
+    const cursor = new Date(startDate);
+    let count = 0;
+    while (cursor <= endDate && count < maxDays) {
+      keys.add(formatDateIsoFromDate(cursor));
+      cursor.setDate(cursor.getDate() + 1);
+      count += 1;
+    }
+  } else if (startDate) {
+    keys.add(formatDateIsoFromDate(startDate));
+  } else if (typeof event.dateKey === 'string' && event.dateKey.trim()) {
+    const fallbackIso = dateKeyToIso(event.dateKey.trim());
+    if (fallbackIso) keys.add(fallbackIso);
+  }
+
+  const extraRows = Array.isArray(event.workDates)
+    ? event.workDates
+    : Array.isArray(event.dates)
+    ? event.dates
+    : [];
+  extraRows.forEach((row) => {
+    const parsed = parseDateToLocal(row?.date);
+    if (parsed) {
+      keys.add(formatDateIsoFromDate(parsed));
+    }
+  });
+
+  return Array.from(keys);
+}
+
 function sortEventsChronologically(events) {
   return [...events].sort((a, b) => {
     const isoA = a.dateIso || dateKeyToIso(a.dateKey) || '9999-99-99';
