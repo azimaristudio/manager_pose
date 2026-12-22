@@ -483,6 +483,8 @@ function AppRoutes() {
                 <Contacts
                   contactsData={contactsData}
                   onUpdateContactBooker={handleUpdateContactBooker}
+                  talents={activeTalents}
+                  talentsLoading={talentsLoading}
                 />
               </AppLayout>
             </ProtectedRoute>
