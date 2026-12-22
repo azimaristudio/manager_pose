@@ -103,31 +103,52 @@ export function sanitizePhoneDigits(rawPhone) {
 }
 
 /**
+ * Normalizes digits to an international format without double-prefixing Brazil's 55.
+ */
+export function normalizePhoneForInternational(rawPhone) {
+  let digits = sanitizePhoneDigits(rawPhone);
+  if (!digits) return '';
+
+  if (digits.startsWith('00') && digits.length >= 10) {
+    digits = digits.slice(2);
+  }
+  if (digits.startsWith('0') && (digits.length === 11 || digits.length === 12)) {
+    digits = digits.slice(1);
+  }
+
+  while (digits.startsWith('5555') && (digits.length === 14 || digits.length === 15)) {
+    digits = digits.slice(2);
+  }
+
+  if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) {
+    return digits;
+  }
+
+  if (digits.length === 10 || digits.length === 11) {
+    return `55${digits}`;
+  }
+
+  return digits;
+}
+
+/**
  * Normalizes phone digits for WhatsApp wa.me links, defaulting to Brazil +55
  * when a 10 or 11-digit number does not already include the country code.
  */
 export function formatWhatsAppDigits(rawPhone) {
-  const digits = sanitizePhoneDigits(rawPhone);
-  if (!digits) return '';
-  if ((digits.length === 10 || digits.length === 11) && !digits.startsWith('55')) {
-    return `55${digits}`;
-  }
-  return digits;
+  return normalizePhoneForInternational(rawPhone);
 }
 
 /**
  * Builds a tel: href or returns null if the phone is invalid.
  */
 export function buildTelHref(rawPhone) {
-  const digits = sanitizePhoneDigits(rawPhone);
-  if (!digits) return null;
-  if ((digits.length === 10 || digits.length === 11) && !digits.startsWith('55')) {
-    return `tel:+55${digits}`;
+  const normalized = normalizePhoneForInternational(rawPhone);
+  if (!normalized) return null;
+  if (normalized.length >= 10) {
+    return `tel:+${normalized}`;
   }
-  if (digits.length >= 12) {
-    return `tel:+${digits}`;
-  }
-  return `tel:${digits}`;
+  return `tel:${normalized}`;
 }
 
 /**
@@ -226,6 +247,43 @@ export function downloadVCard({ name, phone, email, org, note } = {}) {
   return true;
 }
 
+/**
+ * Generates a single CRLF-delimited multi-contact vCard 3.0 string.
+ */
+export function buildBulkVCard30(contacts = []) {
+  if (!Array.isArray(contacts) || contacts.length === 0) return '';
+  return contacts
+    .filter((entry) => entry && typeof entry === 'object')
+    .map((entry) => buildVCard30(entry))
+    .join('');
+}
+
+/**
+ * Generates and downloads a single multi-contact .vcf (vCard 3.0) file.
+ * Returns the number of exported contacts (or 0 if empty/unavailable).
+ */
+export function downloadBulkVCard(contacts = [], filename = 'contatos-evora') {
+  if (typeof document === 'undefined' || typeof URL === 'undefined') return 0;
+  const validEntries = Array.isArray(contacts)
+    ? contacts.filter((entry) => entry && typeof entry === 'object')
+    : [];
+  if (validEntries.length === 0) return 0;
+
+  const content = buildBulkVCard30(validEntries);
+  if (!content) return 0;
+
+  const blob = new Blob([content], { type: 'text/vcard;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `${slugifyFilename(filename)}.vcf`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return validEntries.length;
+}
+
 async function copyTextFallback(text) {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(text);
@@ -242,6 +300,19 @@ async function copyTextFallback(text) {
   const ok = document.execCommand('copy');
   document.body.removeChild(textarea);
   return ok;
+}
+
+/**
+ * Copies sanitized plain text to the clipboard.
+ */
+export async function copyTextToClipboard(text) {
+  const cleaned = stripEmojis(String(text ?? '')).trim();
+  if (!cleaned) return false;
+  try {
+    return await copyTextFallback(cleaned);
+  } catch {
+    return false;
+  }
 }
 
 /**
