@@ -4,8 +4,10 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  Loader2,
   Mail,
   Package,
+  Send,
   User,
   X,
 } from 'lucide-react';
@@ -26,10 +28,12 @@ export default function DispatchDetailDrawer({
   userEmail = '',
   onNavigatePackage,
   onNavigateTalent,
+  onMarkPackageSent,
   onCopyToast,
 }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedMessage, setCopiedMessage] = useState(false);
+  const [isMarkingSent, setIsMarkingSent] = useState(false);
 
   if (!dispatch) return null;
 
@@ -57,11 +61,13 @@ export default function DispatchDetailDrawer({
   };
 
   const handleCopyMessage = async () => {
+    const expectsReply = dispatch.expectsReply !== false;
     const formatted = formatCopyableEmailMessage({
       to: dispatch.recipientEmail || dispatch.recipientName,
       subject: dispatch.subject,
       body: dispatch.previewSummary,
-      replyTo: dispatch.replyTo || userEmail,
+      replyTo: expectsReply ? dispatch.replyTo || userEmail : '',
+      expectsReply,
     });
     const ok = await copyTextToClipboard(formatted);
     if (ok) {
@@ -76,6 +82,22 @@ export default function DispatchDetailDrawer({
     }
   };
 
+  const handleMarkSentClick = async (channelLabel = 'Manual') => {
+    if (
+      !dispatch.packageToken ||
+      !onMarkPackageSent ||
+      isMarkingSent
+    ) {
+      return;
+    }
+    setIsMarkingSent(true);
+    try {
+      await onMarkPackageSent(dispatch.packageToken, channelLabel);
+    } finally {
+      setIsMarkingSent(false);
+    }
+  };
+
   const handleOpenGmailReply = () => {
     const url = buildGmailComposeUrl({
       to: dispatch.recipientEmail || '',
@@ -83,6 +105,14 @@ export default function DispatchDetailDrawer({
       body: replyBody,
     });
     window.open(url, '_blank', 'noopener,noreferrer');
+    if (
+      dispatch.sourceType === 'package' &&
+      dispatch.status === 'link_gerado' &&
+      dispatch.packageToken &&
+      onMarkPackageSent
+    ) {
+      onMarkPackageSent(dispatch.packageToken, 'Gmail');
+    }
   };
 
   const handleOpenMailtoReply = () => {
@@ -92,6 +122,14 @@ export default function DispatchDetailDrawer({
       body: replyBody,
     });
     window.location.href = url;
+    if (
+      dispatch.sourceType === 'package' &&
+      dispatch.status === 'link_gerado' &&
+      dispatch.packageToken &&
+      onMarkPackageSent
+    ) {
+      onMarkPackageSent(dispatch.packageToken, 'App de e-mail');
+    }
   };
 
   return (
@@ -149,10 +187,14 @@ export default function DispatchDetailDrawer({
 
             <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-3.5 space-y-1">
               <span className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
-                Reply-To do booker
+                {dispatch.expectsReply === false
+                  ? 'Retorno'
+                  : 'Reply-To do booker'}
               </span>
               <p className="text-sm font-medium text-[#F4F4F5] truncate">
-                {dispatch.replyTo || userEmail || 'Não configurado'}
+                {dispatch.expectsReply === false
+                  ? 'Sem resposta (No-Reply)'
+                  : dispatch.replyTo || userEmail || 'Não configurado'}
               </p>
               <p className="text-xs text-[#A1A1AA] truncate">
                 Enviado por: {dispatch.sentBy || 'Booker'}
@@ -225,6 +267,25 @@ export default function DispatchDetailDrawer({
                     <span>Abrir Talento</span>
                   </button>
                 )}
+
+                {dispatch.sourceType === 'package' &&
+                  dispatch.status === 'link_gerado' &&
+                  dispatch.packageToken &&
+                  onMarkPackageSent && (
+                    <button
+                      type="button"
+                      disabled={isMarkingSent}
+                      onClick={() => handleMarkSentClick('Manual')}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {isMarkingSent ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Send className="w-3.5 h-3.5" />
+                      )}
+                      <span>Marcar como enviado</span>
+                    </button>
+                  )}
 
                 {shareUrl && (
                   <button

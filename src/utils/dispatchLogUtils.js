@@ -1,6 +1,7 @@
 import {
   buildPackagePublicUrl,
   formatPackageTypesLabel,
+  resolvePackageDispatchStatus,
 } from '../services/packagesService';
 import {
   buildInviteUrl,
@@ -11,6 +12,10 @@ import { extractContactEmail } from './contactActions';
 import { toBrazilianTitleCase } from './textFormatters';
 
 export const DISPATCH_STATUS_META = {
+  link_gerado: {
+    label: 'Link gerado',
+    badgeClass: 'bg-[#09090B] text-[#A1A1AA] border border-dashed border-zinc-700',
+  },
   enviado: {
     label: 'Enviado',
     badgeClass: 'bg-zinc-800/70 text-zinc-300 border border-zinc-700',
@@ -103,10 +108,13 @@ export function buildUnifiedDispatchList({
     const talentNames = talentSnapshots
       .map((t) => toBrazilianTitleCase(t?.nomeArtistico || ''))
       .filter(Boolean);
-    const isOpened =
-      pkg.status === 'client_responded' ||
-      pkg.status === 'reviewed' ||
-      pkg.needsBookerReview === true;
+    const dispatchStatus = resolvePackageDispatchStatus(pkg);
+    const sentChannel = String(pkg.sentChannel || '').trim();
+    const channelLabel =
+      dispatchStatus === 'link_gerado'
+        ? 'Link gerado'
+        : sentChannel || 'Pacote de Casting';
+
     const selectedIds = Array.isArray(pkg.clientSelection?.selectedTalentIds)
       ? pkg.clientSelection.selectedTalentIds
       : [];
@@ -125,8 +133,10 @@ export function buildUnifiedDispatchList({
       );
     } else if (pkg.status === 'reviewed') {
       previewParts.push('Seleção revisada pelo booker.');
+    } else if (dispatchStatus === 'link_gerado') {
+      previewParts.push('Link exclusivo gerado — ainda não enviado ao cliente.');
     } else {
-      previewParts.push('Aguardando abertura e seleção do cliente.');
+      previewParts.push('Enviado ao cliente — aguardando abertura e seleção.');
     }
     previewParts.push(`Link: ${packageUrl}`);
 
@@ -134,18 +144,23 @@ export function buildUnifiedDispatchList({
       id: `pkg_${token}`,
       sourceType: 'package',
       category: 'pacotes',
-      channel: 'Pacote de Casting',
+      channel: channelLabel,
       recipientName: toBrazilianTitleCase(pkg.clientName || 'Cliente'),
       recipientEmail: String(
         pkg.clientEmail || pkg.clientSelection?.clientEmail || ''
       ).trim(),
       subject: `${pkg.title || 'Pacote de Casting'} (${typesLabel})`,
       replyTo: String(pkg.createdByEmail || currentUserEmail || '').trim(),
-      sentBy: String(pkg.createdBy || 'Booker').trim(),
-      status: isOpened ? 'aberto' : 'enviado',
+      expectsReply: true,
+      sentBy: String(pkg.sentBy || pkg.createdBy || 'Booker').trim(),
+      status: dispatchStatus,
       awaitingReturn:
-        pkg.status === 'awaiting_client' && pkg.isClosed !== true,
-      timestampMs: toMillisSafe(pkg.createdAt || pkg.updatedAt),
+        dispatchStatus === 'enviado' &&
+        pkg.status === 'awaiting_client' &&
+        pkg.isClosed !== true,
+      timestampMs: toMillisSafe(pkg.sentAt || pkg.createdAt || pkg.updatedAt),
+      sentAtMs: toMillisSafe(pkg.sentAt),
+      sentChannel,
       packageToken: token,
       packageUrl,
       talentId: null,
@@ -194,6 +209,7 @@ export function buildUnifiedDispatchList({
         ? `Convite Ficha Online — ${inv.batchLabel}`
         : 'Convite para Ficha Online',
       replyTo: String(inv.createdByEmail || currentUserEmail || '').trim(),
+      expectsReply: true,
       sentBy: String(inv.createdBy || 'Booker').trim(),
       status:
         effectiveStatus === 'used' || effectiveStatus === 'active'
@@ -258,6 +274,7 @@ export function buildUnifiedDispatchList({
           ? `Atualização de Polas e Medidas (${countParts.join(' • ')})`
           : 'Atualização de Polas e Medidas',
       replyTo: String(currentUserEmail || '').trim(),
+      expectsReply: true,
       sentBy: 'Talento (Link Público)',
       status: upd.status === 'approved' ? 'entregue' : 'aberto',
       awaitingReturn: upd.status === 'pending',
@@ -296,6 +313,8 @@ export function buildUnifiedDispatchList({
         ''
     ).trim();
 
+    const expectsReply = meta.expectsReply !== false;
+
     items.push({
       id: `log_${log.id}`,
       sourceType: 'manual_dispatch',
@@ -304,10 +323,17 @@ export function buildUnifiedDispatchList({
       recipientName,
       recipientEmail,
       subject: meta.subject || log.details || 'Comunicação direta',
-      replyTo: String(meta.replyTo || currentUserEmail || '').trim(),
+      replyTo: expectsReply
+        ? String(meta.replyTo || currentUserEmail || '').trim()
+        : '',
+      expectsReply,
       sentBy: String(log.actorName || 'Booker').trim(),
       status: statusKey,
-      awaitingReturn: statusKey !== 'devolvido' && statusKey !== 'entregue',
+      awaitingReturn:
+        expectsReply &&
+        statusKey !== 'devolvido' &&
+        statusKey !== 'entregue' &&
+        statusKey !== 'aberto',
       timestampMs: toMillisSafe(log.createdAt || log.createdAtIso),
       packageToken: meta.packageToken || log.packageToken || null,
       packageUrl: meta.packageToken

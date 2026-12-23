@@ -18,6 +18,7 @@ import {
   extractContactEmail,
 } from '../../utils/contactActions';
 import {
+  applyReplyNoticeToBody,
   buildGmailComposeUrl,
   buildMailtoUrl,
   formatCopyableEmailMessage,
@@ -25,7 +26,9 @@ import {
 import {
   buildPackagePublicUrl,
   formatPackageTypesLabel,
+  markPackageAsSent,
 } from '../../services/packagesService';
+import { useAuth } from '../../context/AuthContext';
 import { logActivity } from '../../services/auditLogService';
 
 function buildRecipientSuggestions(contactsData = {}, talents = []) {
@@ -85,6 +88,7 @@ export default function QuickComposeModal({
   onDispatchLogged,
   initialRecipient = null,
 }) {
+  const { user } = useAuth();
   const [recipientQuery, setRecipientQuery] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [recipientEmail, setRecipientEmail] = useState('');
@@ -92,6 +96,7 @@ export default function QuickComposeModal({
   const [selectedPackageToken, setSelectedPackageToken] = useState('');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [expectsReply, setExpectsReply] = useState(true);
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
   const [copiedReplyTo, setCopiedReplyTo] = useState(false);
   const [copiedMessage, setCopiedMessage] = useState(false);
@@ -142,6 +147,7 @@ export default function QuickComposeModal({
     setSelectedPackageToken('');
     setSubject('');
     setBody('');
+    setExpectsReply(true);
     setIsSuggestionsOpen(false);
     setCopiedReplyTo(false);
     setCopiedMessage(false);
@@ -179,6 +185,17 @@ export default function QuickComposeModal({
     setIsSuggestionsOpen(false);
   };
 
+  const handleToggleExpectsReply = (nextChecked) => {
+    const nextVal = Boolean(nextChecked);
+    setExpectsReply(nextVal);
+    setBody((prev) =>
+      applyReplyNoticeToBody(prev, {
+        expectsReply: nextVal,
+        replyToEmail: userEmail,
+      })
+    );
+  };
+
   const handlePackageSelect = (token) => {
     setSelectedPackageToken(token);
     if (!token) return;
@@ -202,8 +219,15 @@ export default function QuickComposeModal({
     const linkLine = `Acesse o pacote "${pkg.title || 'Casting'}" (${typesLabel}):\n${url}`;
     setBody((prev) => {
       const trimmed = prev.trim();
-      if (trimmed.includes(url)) return prev;
-      return trimmed ? `${trimmed}\n\n${linkLine}` : `Olá!\n\nPreparamos uma seleção especial de talentos para avaliação.\n\n${linkLine}`;
+      const baseText = trimmed.includes(url)
+        ? prev
+        : trimmed
+        ? `${trimmed}\n\n${linkLine}`
+        : `Olá!\n\nPreparamos uma seleção especial de talentos para avaliação.\n\n${linkLine}`;
+      return applyReplyNoticeToBody(baseText, {
+        expectsReply,
+        replyToEmail: userEmail,
+      });
     });
   };
 
@@ -221,6 +245,17 @@ export default function QuickComposeModal({
     const cleanBody = stripEmojis(body).trim();
     const category = selectedPackageToken ? 'pacotes' : 'avisos';
 
+    if (selectedPackageToken) {
+      try {
+        await markPackageAsSent(selectedPackageToken, {
+          channel: channelLabel,
+          user,
+        });
+      } catch {
+        // Package promotion failure must never block email launch
+      }
+    }
+
     try {
       await logActivity({
         action: 'dispatch_logged',
@@ -235,7 +270,8 @@ export default function QuickComposeModal({
           recipientName: resolvedRecipientDisplay,
           recipientEmail: resolvedToEmail,
           subject: cleanSubject,
-          replyTo: userEmail || '',
+          replyTo: expectsReply ? userEmail || '' : '',
+          expectsReply: Boolean(expectsReply),
           status: 'enviado',
           packageToken: selectedPackageToken || null,
           talentId: selectedTalentId || null,
@@ -296,7 +332,8 @@ export default function QuickComposeModal({
       to: resolvedToEmail,
       subject,
       body,
-      replyTo: userEmail,
+      replyTo: expectsReply ? userEmail : '',
+      expectsReply,
     });
     if (!formatted) return;
     const ok = await copyTextToClipboard(formatted);
@@ -349,35 +386,69 @@ export default function QuickComposeModal({
 
         {/* Body */}
         <div className="p-6 space-y-4 overflow-y-auto">
-          {/* Reply-To Banner */}
-          <div className="bg-[#09090B] border border-[#27272A] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0 text-xs">
-              <Mail className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
-              <span className="text-[#A1A1AA] shrink-0">Reply-To do booker:</span>
-              <span className="font-medium text-[#F4F4F5] truncate">
-                {userEmail || 'Não configurado'}
-              </span>
-            </div>
-            {userEmail && (
-              <button
-                type="button"
-                onClick={handleCopyReplyTo}
-                title="Copiar e-mail Reply-To"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#27272A] text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer shrink-0"
-              >
-                {copiedReplyTo ? (
+          {/* Reply-To / No-Reply Banner & Toggle */}
+          <div className="space-y-2.5">
+            <div className="bg-[#09090B] border border-[#27272A] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0 text-xs">
+                <Mail className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
+                {expectsReply ? (
                   <>
-                    <Check className="w-3 h-3 text-emerald-400" />
-                    <span>Copiado</span>
+                    <span className="text-[#A1A1AA] shrink-0">
+                      Reply-To do booker:
+                    </span>
+                    <span className="font-medium text-[#F4F4F5] truncate">
+                      {userEmail || 'Não configurado'}
+                    </span>
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3 h-3" />
-                    <span>Copiar</span>
+                    <span className="text-[#A1A1AA] shrink-0">Retorno:</span>
+                    <span className="font-medium text-[#F4F4F5] truncate">
+                      Sem resposta (No-Reply)
+                    </span>
                   </>
                 )}
-              </button>
-            )}
+              </div>
+              {expectsReply && userEmail && (
+                <button
+                  type="button"
+                  onClick={handleCopyReplyTo}
+                  title="Copiar e-mail Reply-To"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#27272A] text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer shrink-0"
+                >
+                  {copiedReplyTo ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-400" />
+                      <span>Copiado</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      <span>Copiar</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+
+            <label className="bg-[#09090B] border border-[#27272A] hover:border-zinc-600 rounded-xl px-3.5 py-2.5 flex items-start gap-3 cursor-pointer transition-colors">
+              <input
+                type="checkbox"
+                checked={expectsReply}
+                onChange={(e) => handleToggleExpectsReply(e.target.checked)}
+                className="mt-0.5 w-4 h-4 rounded border-zinc-600 bg-[#141417] accent-[#FAFAFA] cursor-pointer shrink-0"
+              />
+              <div className="min-w-0">
+                <span className="block text-xs font-medium text-[#F4F4F5]">
+                  Espera receber resposta?
+                </span>
+                <span className="block text-[11px] text-[#A1A1AA] mt-0.5 leading-snug">
+                  {expectsReply
+                    ? 'Convida o destinatário a responder para o seu e-mail e conta em Aguardando retorno.'
+                    : 'Comunicado informativo (No-Reply) — não solicita resposta e não conta em Aguardando retorno.'}
+                </span>
+              </div>
+            </label>
           </div>
 
           {/* Recipient with Autocomplete */}

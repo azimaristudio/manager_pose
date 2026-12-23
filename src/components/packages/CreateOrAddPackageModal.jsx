@@ -30,6 +30,7 @@ import {
   formatPackageTypesLabel,
   getPackageTypes,
   getTalentMediaByType,
+  markPackageAsSent,
   normalizePackageLanguage,
   normalizePackageTypes,
   refreshPackageMedia,
@@ -655,6 +656,12 @@ export default function CreateOrAddPackageModal({
                     href={buildPackageWhatsappUrl(createdResult.pkg)}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => {
+                      markPackageAsSent(createdResult.pkg, {
+                        channel: 'WhatsApp',
+                        user,
+                      }).catch(() => {});
+                    }}
                     className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#09090B] border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors"
                   >
                     <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />

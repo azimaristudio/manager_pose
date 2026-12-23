@@ -23,6 +23,7 @@ import {
   formatPackageDateTime,
   getPackageTrashRemainingDays,
   getPackageTypes,
+  markPackageAsSent,
   markPackageReviewed,
 } from '../../services/packagesService';
 import SmartImage from '../ui/SmartImage';
@@ -37,7 +38,7 @@ export default function PackageEvaluationModal({
   onConfirmPermanentDelete,
   isRestoring = false,
 }) {
-  const { isAdmin } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [isReviewing, setIsReviewing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -286,6 +287,12 @@ export default function PackageEvaluationModal({
                   href={buildPackageWhatsappUrl(pkg)}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => {
+                    markPackageAsSent(pkg, {
+                      channel: 'WhatsApp',
+                      user,
+                    }).catch(() => {});
+                  }}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#141417] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5]"
                 >
                   <MessageCircle className="w-3 h-3 text-emerald-400" />

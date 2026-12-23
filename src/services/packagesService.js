@@ -584,6 +584,11 @@ export async function createPackage({
     agencyUnit: stripEmojis(agencyUnit).trim() || 'ÉVORA MODELS',
     talents: snapshots,
     status: 'awaiting_client',
+    dispatchStatus: 'link_gerado',
+    sentAt: null,
+    sentChannel: null,
+    sentBy: null,
+    sentByUid: null,
     clientSelection: null,
     needsBookerReview: false,
     isClosed: false,
@@ -592,6 +597,7 @@ export async function createPackage({
     createdAt: nowTs,
     updatedAt: nowTs,
     createdBy,
+    createdByEmail: actor?.email || '',
     createdByUid,
   };
 
@@ -1255,6 +1261,56 @@ export async function submitClientPackageSelection(
     },
     updatedAt: serverTimestamp(),
   });
+}
+
+export function resolvePackageDispatchStatus(pkg) {
+  if (!pkg || typeof pkg !== 'object') return 'link_gerado';
+  if (
+    pkg.status === 'client_responded' ||
+    pkg.status === 'reviewed' ||
+    pkg.needsBookerReview === true
+  ) {
+    return 'aberto';
+  }
+  if (pkg.dispatchStatus === 'enviado' || Boolean(pkg.sentAt)) {
+    return 'enviado';
+  }
+  return 'link_gerado';
+}
+
+export async function markPackageAsSent(
+  pkgOrToken,
+  { channel = 'Manual', user = null } = {}
+) {
+  const isObj = pkgOrToken && typeof pkgOrToken === 'object';
+  const cleanToken = String(
+    isObj ? pkgOrToken.token || pkgOrToken.id || '' : pkgOrToken || ''
+  ).trim();
+  if (!cleanToken) throw new Error('Token do pacote inválido.');
+
+  const actor = user || auth.currentUser;
+  const sentBy =
+    actor?.displayName?.trim() ||
+    actor?.email?.trim() ||
+    resolveActorName();
+  const sentByUid = actor?.uid || '';
+  const sentChannel =
+    stripEmojis(String(channel || 'Manual')).trim() || 'Manual';
+
+  await updateDoc(doc(db, 'packages', cleanToken), {
+    dispatchStatus: 'enviado',
+    sentAt: serverTimestamp(),
+    sentChannel,
+    sentBy,
+    sentByUid,
+    updatedAt: serverTimestamp(),
+  });
+
+  return {
+    token: cleanToken,
+    dispatchStatus: 'enviado',
+    sentChannel,
+  };
 }
 
 export async function markPackageReviewed(pkgOrToken) {

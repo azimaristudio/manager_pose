@@ -14,7 +14,10 @@ import {
 import { auth } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
 import { usePendingActions } from '../../context/PendingActionsContext';
-import { subscribePackages } from '../../services/packagesService';
+import {
+  markPackageAsSent,
+  subscribePackages,
+} from '../../services/packagesService';
 import { subscribeTalentInvites } from '../../services/talentInvitesService';
 import { subscribeToRecentActivityLogs } from '../../services/auditLogService';
 import { stripEmojis } from '../../utils/fichaValidation';
@@ -32,6 +35,7 @@ import QuickComposeModal from './QuickComposeModal';
 const FILTER_TABS = [
   { id: 'todos', label: 'Todos' },
   { id: 'pacotes', label: 'Pacotes' },
+  { id: 'link_gerado', label: 'Links gerados' },
   { id: 'polas', label: 'Polas / Medidas' },
   { id: 'avisos', label: 'Avisos' },
   { id: 'devolvidos', label: 'Devolvidos' },
@@ -151,7 +155,7 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
   );
 
   const kpiStats = useMemo(() => {
-    const total = allDispatches.length;
+    const total = allDispatches.filter((d) => d.status !== 'link_gerado').length;
     const opened = allDispatches.filter((d) => d.status === 'aberto').length;
     const bounced = allDispatches.filter((d) => d.status === 'devolvido').length;
     const awaiting = allDispatches.filter((d) => d.awaitingReturn).length;
@@ -162,6 +166,7 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
     () => ({
       todos: allDispatches.length,
       pacotes: allDispatches.filter((d) => d.category === 'pacotes').length,
+      link_gerado: allDispatches.filter((d) => d.status === 'link_gerado').length,
       polas: allDispatches.filter((d) => d.category === 'polas').length,
       avisos: allDispatches.filter((d) => d.category === 'avisos').length,
       devolvidos: allDispatches.filter((d) => d.status === 'devolvido').length,
@@ -172,6 +177,7 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
   const tabIndicator = useSlidingIndicator(activeTab, [
     tabCounts.todos,
     tabCounts.pacotes,
+    tabCounts.link_gerado,
     tabCounts.polas,
     tabCounts.avisos,
     tabCounts.devolvidos,
@@ -183,10 +189,15 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
     return allDispatches.filter((item) => {
       if (activeTab === 'devolvidos') {
         if (item.status !== 'devolvido') return false;
+      } else if (activeTab === 'link_gerado') {
+        if (item.status !== 'link_gerado') return false;
       } else if (activeTab !== 'todos' && item.category !== activeTab) {
         return false;
       }
 
+      if (kpiFilter === 'enviados' && item.status === 'link_gerado') {
+        return false;
+      }
       if (kpiFilter === 'aberto' && item.status !== 'aberto') return false;
       if (kpiFilter === 'devolvido' && item.status !== 'devolvido') return false;
       if (kpiFilter === 'aguardando' && !item.awaitingReturn) return false;
@@ -226,6 +237,32 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
     if (!talentId) return;
     setSelectedDispatch(null);
     navigate(`/talentos?talent=${encodeURIComponent(talentId)}`);
+  };
+
+  const handleMarkPackageSent = async (packageToken, channel = 'Manual') => {
+    if (!packageToken) return;
+    try {
+      await markPackageAsSent(packageToken, { channel, user });
+      setSelectedDispatch((curr) =>
+        curr && curr.packageToken === packageToken
+          ? {
+              ...curr,
+              status: 'enviado',
+              channel,
+              awaitingReturn: true,
+            }
+          : curr
+      );
+      showToast({
+        title: 'Pacote marcado como enviado',
+        subtitle: `Canal registrado: ${channel}.`,
+      });
+    } catch (err) {
+      showToast({
+        title: 'Erro ao atualizar pacote',
+        subtitle: err?.message || 'Não foi possível marcar como enviado.',
+      });
+    }
   };
 
   return (
@@ -282,9 +319,9 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <button
           type="button"
-          onClick={() => setKpiFilter('all')}
+          onClick={() => handleToggleKpi('enviados')}
           className={`bg-[#141417] border rounded-xl p-3.5 text-left transition-colors cursor-pointer ${
-            kpiFilter === 'all'
+            kpiFilter === 'enviados'
               ? 'border-zinc-400/70'
               : 'border-[#27272A] hover:border-zinc-600'
           }`}
@@ -387,14 +424,14 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
           })}
         </div>
 
-        <div className="relative w-full lg:w-96 shrink-0">
+        <div className="relative w-full lg:w-96 min-w-0 shrink-0">
           <Search className="w-4 h-4 text-[#A1A1AA] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(stripEmojis(e.target.value))}
-            placeholder="Buscar por destinatário, e-mail, pacote ou talento..."
-            className="w-full pl-9 pr-8 py-2 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none"
+            placeholder="Buscar destinatário, e-mail ou pacote..."
+            className="w-full min-w-0 pl-9 pr-8 py-2 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-sm text-[#F4F4F5] placeholder:text-zinc-500 outline-none"
           />
           {searchQuery && (
             <button
@@ -524,7 +561,9 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
                           </span>
                         </td>
                         <td className="py-3.5 px-4 max-w-[180px] text-[#A1A1AA] truncate">
-                          {item.replyTo || '—'}
+                          {item.expectsReply === false
+                            ? 'Sem resposta (No-Reply)'
+                            : item.replyTo || '—'}
                         </td>
                         <td className="py-3.5 px-4 whitespace-nowrap text-[11px] text-[#A1A1AA] tabular-nums">
                           {formatDispatchDateTimePtBr(item.timestampMs)}
@@ -597,6 +636,7 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
         userEmail={userEmail}
         onNavigatePackage={handleNavigatePackage}
         onNavigateTalent={handleNavigateTalent}
+        onMarkPackageSent={handleMarkPackageSent}
         onCopyToast={showToast}
       />
 

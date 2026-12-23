@@ -49,6 +49,46 @@ export function buildMailtoUrl({ to = '', subject = '', body = '' } = {}) {
 }
 
 /**
+ * Builds the Reply-To or No-Reply footer block for outgoing messages.
+ */
+export function buildReplyNoticeBlock({
+  expectsReply = true,
+  replyToEmail = '',
+} = {}) {
+  const cleanReplyTo = sanitizeEmailField(replyToEmail);
+  if (expectsReply) {
+    return cleanReplyTo
+      ? `Para confirmar disponibilidade ou responder esta seleção, responda diretamente para ${cleanReplyTo}.`
+      : 'Para confirmar disponibilidade ou responder esta seleção, responda diretamente a este e-mail.';
+  }
+  return 'Comunicado informativo da agência — não é necessário responder esta mensagem.';
+}
+
+/**
+ * Non-destructively replaces any previously generated reply/no-reply footer
+ * in the message body with the current setting.
+ */
+export function applyReplyNoticeToBody(
+  currentBody = '',
+  { expectsReply = true, replyToEmail = '' } = {}
+) {
+  const raw = stripEmojis(String(currentBody ?? ''));
+  const stripped = raw
+    .replace(
+      /(\r?\n)*Para confirmar disponibilidade ou responder esta seleção, responda diretamente (?:para [^\r\n]+|a este e-mail)\./g,
+      ''
+    )
+    .replace(
+      /(\r?\n)*Comunicado informativo da agência — não é necessário responder esta mensagem\./g,
+      ''
+    );
+
+  const base = stripped.replace(/\s+$/, '');
+  const notice = buildReplyNoticeBlock({ expectsReply, replyToEmail });
+  return base ? `${base}\n\n${notice}` : notice;
+}
+
+/**
  * Formats a clean PT-BR plain-text message block for clipboard fallback.
  */
 export function formatCopyableEmailMessage({
@@ -56,6 +96,7 @@ export function formatCopyableEmailMessage({
   subject = '',
   body = '',
   replyTo = '',
+  expectsReply = true,
 } = {}) {
   const cleanTo = sanitizeEmailField(to);
   const cleanReplyTo = sanitizeEmailField(replyTo);
@@ -64,7 +105,11 @@ export function formatCopyableEmailMessage({
 
   const lines = [];
   if (cleanTo) lines.push(`Para: ${cleanTo}`);
-  if (cleanReplyTo) lines.push(`Reply-To: ${cleanReplyTo}`);
+  if (expectsReply === false) {
+    lines.push('Retorno: Sem resposta (No-Reply)');
+  } else if (cleanReplyTo) {
+    lines.push(`Reply-To: ${cleanReplyTo}`);
+  }
   if (cleanSubject) lines.push(`Assunto: ${cleanSubject}`);
   if (cleanBody) {
     if (lines.length > 0) lines.push('');
