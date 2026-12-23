@@ -1,0 +1,323 @@
+import {
+  buildPackagePublicUrl,
+  formatPackageTypesLabel,
+} from '../services/packagesService';
+import {
+  buildInviteUrl,
+  getInviteQuota,
+  resolveInviteEffectiveStatus,
+} from '../services/talentInvitesService';
+import { extractContactEmail } from './contactActions';
+import { toBrazilianTitleCase } from './textFormatters';
+
+export const DISPATCH_STATUS_META = {
+  enviado: {
+    label: 'Enviado',
+    badgeClass: 'bg-zinc-800/70 text-zinc-300 border border-zinc-700',
+  },
+  entregue: {
+    label: 'Entregue',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+  },
+  aberto: {
+    label: 'Aberto',
+    badgeClass: 'bg-sky-500/15 text-sky-300 border border-sky-500/35',
+  },
+  devolvido: {
+    label: 'Devolvido',
+    badgeClass: 'bg-red-500/15 text-red-400 border border-red-500/45',
+  },
+};
+
+export function toMillisSafe(tsOrDate) {
+  if (!tsOrDate) return 0;
+  if (typeof tsOrDate.toMillis === 'function') {
+    const ms = tsOrDate.toMillis();
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  if (typeof tsOrDate.toDate === 'function') {
+    const d = tsOrDate.toDate();
+    return d && !Number.isNaN(d.getTime()) ? d.getTime() : 0;
+  }
+  if (typeof tsOrDate === 'object' && typeof tsOrDate.seconds === 'number') {
+    const ms = tsOrDate.seconds * 1000;
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  const parsed = new Date(tsOrDate).getTime();
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function formatDispatchDateTimePtBr(tsOrDateOrMs) {
+  const ms =
+    typeof tsOrDateOrMs === 'number' ? tsOrDateOrMs : toMillisSafe(tsOrDateOrMs);
+  if (!ms) return '—';
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '—';
+  const datePart = d.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+  const timePart = d.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `${datePart} • ${timePart}`;
+}
+
+function buildTalentsIndex(talents = []) {
+  const map = new Map();
+  if (!Array.isArray(talents)) return map;
+  talents.forEach((t) => {
+    if (t?.id) map.set(String(t.id), t);
+  });
+  return map;
+}
+
+/**
+ * Aggregates real Firestore records (packages, talent_invites, talent_updates,
+ * and logged manual dispatches) into a unified, null-safe dispatch timeline.
+ */
+export function buildUnifiedDispatchList({
+  packages = [],
+  invites = [],
+  pendingUpdates = [],
+  activityLogs = [],
+  talents = [],
+  currentUserEmail = '',
+} = {}) {
+  const items = [];
+  const talentsById = buildTalentsIndex(talents);
+  const safePackages = Array.isArray(packages) ? packages : [];
+  const safeInvites = Array.isArray(invites) ? invites : [];
+  const safeUpdates = Array.isArray(pendingUpdates) ? pendingUpdates : [];
+  const safeLogs = Array.isArray(activityLogs) ? activityLogs : [];
+
+  safePackages.forEach((pkg) => {
+    if (!pkg || pkg.isDeleted === true) return;
+    const token = String(pkg.token || pkg.id || '').trim();
+    if (!token) return;
+
+    const typesLabel = formatPackageTypesLabel(pkg);
+    const talentSnapshots = Array.isArray(pkg.talents) ? pkg.talents : [];
+    const talentNames = talentSnapshots
+      .map((t) => toBrazilianTitleCase(t?.nomeArtistico || ''))
+      .filter(Boolean);
+    const isOpened =
+      pkg.status === 'client_responded' ||
+      pkg.status === 'reviewed' ||
+      pkg.needsBookerReview === true;
+    const selectedIds = Array.isArray(pkg.clientSelection?.selectedTalentIds)
+      ? pkg.clientSelection.selectedTalentIds
+      : [];
+
+    const packageUrl = buildPackagePublicUrl(token);
+    const previewParts = [
+      `Pacote ${typesLabel} com ${talentSnapshots.length} ${
+        talentSnapshots.length === 1 ? 'talento' : 'talentos'
+      }.`,
+    ];
+    if (pkg.status === 'client_responded') {
+      previewParts.push(
+        `Cliente respondeu com ${selectedIds.length} ${
+          selectedIds.length === 1 ? 'talento selecionado' : 'talentos selecionados'
+        }.`
+      );
+    } else if (pkg.status === 'reviewed') {
+      previewParts.push('Seleção revisada pelo booker.');
+    } else {
+      previewParts.push('Aguardando abertura e seleção do cliente.');
+    }
+    previewParts.push(`Link: ${packageUrl}`);
+
+    items.push({
+      id: `pkg_${token}`,
+      sourceType: 'package',
+      category: 'pacotes',
+      channel: 'Pacote de Casting',
+      recipientName: toBrazilianTitleCase(pkg.clientName || 'Cliente'),
+      recipientEmail: String(
+        pkg.clientEmail || pkg.clientSelection?.clientEmail || ''
+      ).trim(),
+      subject: `${pkg.title || 'Pacote de Casting'} (${typesLabel})`,
+      replyTo: String(pkg.createdByEmail || currentUserEmail || '').trim(),
+      sentBy: String(pkg.createdBy || 'Booker').trim(),
+      status: isOpened ? 'aberto' : 'enviado',
+      awaitingReturn:
+        pkg.status === 'awaiting_client' && pkg.isClosed !== true,
+      timestampMs: toMillisSafe(pkg.createdAt || pkg.updatedAt),
+      packageToken: token,
+      packageUrl,
+      talentId: null,
+      talentNames,
+      previewSummary: previewParts.join('\n'),
+    });
+  });
+
+  safeInvites.forEach((inv) => {
+    if (!inv) return;
+    const token = String(inv.id || inv.token || '').trim();
+    if (!token) return;
+
+    const { maxUses, usesCount, isBatch } = getInviteQuota(inv);
+    const effectiveStatus = resolveInviteEffectiveStatus(inv);
+    const inviteUrl = buildInviteUrl(token);
+    const recipientRaw =
+      inv.recipientName || inv.batchLabel || 'Talento Convidado';
+
+    const previewLines = [
+      isBatch
+        ? `Convite em lote (${usesCount}/${maxUses} preenchimentos utilizados).`
+        : `Convite único (${usesCount}/${maxUses} utilizado).`,
+      `Status atual: ${
+        effectiveStatus === 'used'
+          ? 'Utilizado'
+          : effectiveStatus === 'active'
+          ? 'Em andamento'
+          : effectiveStatus === 'expired'
+          ? 'Expirado'
+          : effectiveStatus === 'revoked'
+          ? 'Cancelado'
+          : 'Aguardando envio'
+      }.`,
+      `Link: ${inviteUrl}`,
+    ];
+
+    items.push({
+      id: `inv_${token}`,
+      sourceType: 'invite',
+      category: 'avisos',
+      channel: isBatch ? 'Convite em Lote' : 'Convite Ficha Online',
+      recipientName: toBrazilianTitleCase(recipientRaw),
+      recipientEmail: String(inv.expectedEmail || '').trim(),
+      subject: inv.batchLabel
+        ? `Convite Ficha Online — ${inv.batchLabel}`
+        : 'Convite para Ficha Online',
+      replyTo: String(inv.createdByEmail || currentUserEmail || '').trim(),
+      sentBy: String(inv.createdBy || 'Booker').trim(),
+      status:
+        effectiveStatus === 'used' || effectiveStatus === 'active'
+          ? 'aberto'
+          : 'enviado',
+      awaitingReturn:
+        effectiveStatus === 'pending' || effectiveStatus === 'active',
+      timestampMs: toMillisSafe(inv.createdAt || inv.lastUsedAt || inv.usedAt),
+      packageToken: null,
+      inviteUrl,
+      talentId: inv.usedByTalentId ? String(inv.usedByTalentId) : null,
+      talentNames: inv.submittedName
+        ? [toBrazilianTitleCase(inv.submittedName)]
+        : [],
+      previewSummary: previewLines.join('\n'),
+    });
+  });
+
+  safeUpdates.forEach((upd) => {
+    if (!upd?.id) return;
+    const matchedTalent = upd.talentId
+      ? talentsById.get(String(upd.talentId))
+      : null;
+    const resolvedEmail = matchedTalent
+      ? extractContactEmail(matchedTalent)
+      : '';
+
+    const slotsCount =
+      upd.polaSlots && typeof upd.polaSlots === 'object'
+        ? Object.values(upd.polaSlots).filter(
+            (u) => typeof u === 'string' && u.trim()
+          ).length
+        : 0;
+    const arrayCount = Array.isArray(upd.polas) ? upd.polas.length : 0;
+    const photosCount = Math.max(slotsCount, arrayCount);
+    const measCount =
+      upd.measurements && typeof upd.measurements === 'object'
+        ? Object.values(upd.measurements).filter(
+            (v) => v !== null && v !== undefined && String(v).trim() !== ''
+          ).length
+        : 0;
+
+    const countParts = [];
+    if (photosCount > 0) {
+      countParts.push(`${photosCount} ${photosCount === 1 ? 'foto' : 'fotos'}`);
+    }
+    if (measCount > 0) {
+      countParts.push(`${measCount} ${measCount === 1 ? 'medida' : 'medidas'}`);
+    }
+
+    const talentDisplay = toBrazilianTitleCase(upd.talentName || 'Talento');
+
+    items.push({
+      id: `upd_${upd.id}`,
+      sourceType: 'pola_update',
+      category: 'polas',
+      channel: 'Polas / Medidas',
+      recipientName: talentDisplay,
+      recipientEmail: String(resolvedEmail || '').trim(),
+      subject:
+        countParts.length > 0
+          ? `Atualização de Polas e Medidas (${countParts.join(' • ')})`
+          : 'Atualização de Polas e Medidas',
+      replyTo: String(currentUserEmail || '').trim(),
+      sentBy: 'Talento (Link Público)',
+      status: upd.status === 'approved' ? 'entregue' : 'aberto',
+      awaitingReturn: upd.status === 'pending',
+      timestampMs: toMillisSafe(upd.createdAt || upd.createdAtIso),
+      packageToken: null,
+      talentId: upd.talentId ? String(upd.talentId) : null,
+      talentNames: [talentDisplay],
+      previewSummary:
+        upd.status === 'pending'
+          ? `Submissão recebida via link público aguardando revisão do booker.${
+              countParts.length > 0 ? ` Itens: ${countParts.join(', ')}.` : ''
+            }`
+          : 'Atualização de Polas e Medidas revisada.',
+    });
+  });
+
+  safeLogs.forEach((log) => {
+    if (!log || log.action !== 'dispatch_logged') return;
+    const meta =
+      log.dispatchMeta && typeof log.dispatchMeta === 'object'
+        ? log.dispatchMeta
+        : {};
+    const statusKey = DISPATCH_STATUS_META[meta.status]
+      ? meta.status
+      : 'enviado';
+    const recipientName = toBrazilianTitleCase(
+      meta.recipientName || log.talentName || 'Destinatário'
+    );
+    const matchedTalent =
+      meta.talentId || log.talentId
+        ? talentsById.get(String(meta.talentId || log.talentId))
+        : null;
+    const recipientEmail = String(
+      meta.recipientEmail ||
+        (matchedTalent ? extractContactEmail(matchedTalent) : '') ||
+        ''
+    ).trim();
+
+    items.push({
+      id: `log_${log.id}`,
+      sourceType: 'manual_dispatch',
+      category: meta.category || 'avisos',
+      channel: meta.channel || 'E-mail externo',
+      recipientName,
+      recipientEmail,
+      subject: meta.subject || log.details || 'Comunicação direta',
+      replyTo: String(meta.replyTo || currentUserEmail || '').trim(),
+      sentBy: String(log.actorName || 'Booker').trim(),
+      status: statusKey,
+      awaitingReturn: statusKey !== 'devolvido' && statusKey !== 'entregue',
+      timestampMs: toMillisSafe(log.createdAt || log.createdAtIso),
+      packageToken: meta.packageToken || log.packageToken || null,
+      packageUrl: meta.packageToken
+        ? buildPackagePublicUrl(meta.packageToken)
+        : null,
+      talentId: meta.talentId || log.talentId || null,
+      talentNames: recipientName ? [recipientName] : [],
+      previewSummary: String(meta.bodyPreview || log.details || '').trim(),
+    });
+  });
+
+  return items.sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
+}

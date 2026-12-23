@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Bell,
   Folder,
   Flag,
   Hourglass,
@@ -17,6 +18,7 @@ import {
 import ContractsDropdown from './ContractsDropdown';
 import TasksDropdown from './TasksDropdown';
 import UserDropdown from './UserDropdown';
+import NotificationsDropdown from './NotificationsDropdown';
 import ThemeToggle from './ThemeToggle';
 import SlidingIndicator, { useSlidingIndicator } from './ui/SlidingIndicator';
 import { useAuth } from '../context/AuthContext';
@@ -27,7 +29,7 @@ const LAUNCH_ENABLED_MODULES = new Set([
   'Dashboard',
   'Talentos',
   'Contatos',
-  'Webmail',
+  'Envios',
   'Calendário',
   'Pacotes',
 ]);
@@ -36,7 +38,7 @@ const NAV_ITEMS = [
   { label: 'Dashboard', path: '/dashboard' },
   { label: 'Talentos', path: '/talentos' },
   { label: 'Contatos', path: '/contatos' },
-  { label: 'Webmail', path: '/webmail/inbox' },
+  { label: 'Envios', path: '/webmail' },
   { label: 'Projetos', path: '/projetos' },
   { label: 'Calendário', path: '/calendario' },
   { label: 'Pacotes', path: '/pacotes' },
@@ -48,16 +50,18 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { totalPendingCount } = usePendingActions();
+  const { totalPendingCount, notificationsCount } = usePendingActions();
   const { trashCount, openTrash } = useMediaTrash();
 
   const [isContractsOpen, setIsContractsOpen] = useState(false);
   const [isTasksOpen, setIsTasksOpen] = useState(false);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const contractsContainerRef = useRef(null);
   const tasksContainerRef = useRef(null);
+  const notificationsContainerRef = useRef(null);
   const userMenuContainerRef = useRef(null);
 
   useEffect(() => {
@@ -73,6 +77,12 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
         !tasksContainerRef.current.contains(event.target)
       ) {
         setIsTasksOpen(false);
+      }
+      if (
+        notificationsContainerRef.current &&
+        !notificationsContainerRef.current.contains(event.target)
+      ) {
+        setIsNotificationsOpen(false);
       }
       if (
         userMenuContainerRef.current &&
@@ -91,12 +101,21 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const handleToggleContracts = () => {
     setIsContractsOpen((prev) => !prev);
     setIsTasksOpen(false);
+    setIsNotificationsOpen(false);
     setIsUserMenuOpen(false);
   };
 
   const handleToggleTasks = () => {
     setIsTasksOpen((prev) => !prev);
     setIsContractsOpen(false);
+    setIsNotificationsOpen(false);
+    setIsUserMenuOpen(false);
+  };
+
+  const handleToggleNotifications = () => {
+    setIsNotificationsOpen((prev) => !prev);
+    setIsContractsOpen(false);
+    setIsTasksOpen(false);
     setIsUserMenuOpen(false);
   };
 
@@ -104,6 +123,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
     setIsUserMenuOpen((prev) => !prev);
     setIsContractsOpen(false);
     setIsTasksOpen(false);
+    setIsNotificationsOpen(false);
   };
 
   const navigateWithTransition = (path) => {
@@ -135,7 +155,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
         location.pathname.startsWith('/dashboard'))) ||
     (label === 'Talentos' && location.pathname.startsWith('/talentos')) ||
     (label === 'Contatos' && location.pathname.startsWith('/contatos')) ||
-    (label === 'Webmail' && location.pathname.startsWith('/webmail')) ||
+    (label === 'Envios' && location.pathname.startsWith('/webmail')) ||
     (label === 'Projetos' && location.pathname.startsWith('/projetos')) ||
     (label === 'Calendário' && location.pathname.startsWith('/calendario')) ||
     (label === 'Pacotes' && location.pathname.startsWith('/pacotes')) ||
@@ -194,6 +214,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                   type="button"
                   disabled={!isEnabled}
                   aria-disabled={!isEnabled || undefined}
+                  aria-label={item.label}
                   title={!isEnabled ? `${item.label} — Em breve` : undefined}
                   onClick={() => {
                     if (!isEnabled) return;
@@ -343,6 +364,37 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
             </button>
           </div>
 
+          {/* Notificações da Agência */}
+          <div ref={notificationsContainerRef} className="relative">
+            <button
+              type="button"
+              onClick={handleToggleNotifications}
+              title="Notificações"
+              aria-label="Notificações"
+              className={`relative flex items-center gap-1 p-1.5 rounded-lg transition-colors cursor-pointer ${
+                isNotificationsOpen
+                  ? 'bg-[#27272A] text-[#F4F4F5]'
+                  : 'hover:bg-[#141417] hover:text-[#F4F4F5]'
+              }`}
+            >
+              <Bell className="w-4 h-4" />
+              {notificationsCount > 0 && (
+                <span
+                  data-notifications-badge="true"
+                  className="theme-dark-preserve inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-amber-500 text-[#09090B] text-[10px] font-bold leading-none tabular-nums"
+                >
+                  {notificationsCount}
+                </span>
+              )}
+            </button>
+
+            {isNotificationsOpen && (
+              <NotificationsDropdown
+                onClose={() => setIsNotificationsOpen(false)}
+              />
+            )}
+          </div>
+
           <ThemeToggle />
 
           {/* Menu do Usuário / Avatar */}
@@ -410,6 +462,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                 type="button"
                 disabled={!isEnabled}
                 aria-disabled={!isEnabled || undefined}
+                aria-label={item.label}
                 onClick={() => {
                   if (!isEnabled) return;
                   setIsMobileMenuOpen(false);

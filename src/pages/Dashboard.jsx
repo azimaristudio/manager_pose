@@ -1086,7 +1086,15 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
 
                             <button
                               type="button"
-                              onClick={() => navigate('/talentos')}
+                              onClick={() =>
+                                navigate(
+                                  item.talentId
+                                    ? `/talentos?talent=${encodeURIComponent(
+                                        String(item.talentId)
+                                      )}`
+                                    : '/talentos'
+                                )
+                              }
                               className="px-3 py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer shrink-0"
                             >
                               Revisar
@@ -1169,7 +1177,13 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                             <button
                               type="button"
                               onClick={() =>
-                                navigate('/talentos?status=Stand%20by')
+                                navigate(
+                                  talent.id
+                                    ? `/talentos?talent=${encodeURIComponent(
+                                        String(talent.id)
+                                      )}`
+                                    : '/talentos?status=Stand%20by'
+                                )
                               }
                               className="px-3 py-1.5 rounded-lg bg-transparent border border-[#27272A] hover:bg-[#141417] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer shrink-0"
                             >

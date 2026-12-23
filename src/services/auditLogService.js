@@ -228,6 +228,13 @@ export const ACTIVITY_ACTION_META = {
     iconName: 'Pencil',
     badgeClass: 'bg-zinc-800/70 text-zinc-300 border border-zinc-700',
   },
+  dispatch_logged: {
+    label: 'Envio',
+    filterGroup: 'updated',
+    variant: 'status',
+    iconName: 'ArrowLeftRight',
+    badgeClass: 'bg-sky-500/10 text-sky-300 border border-sky-500/30',
+  },
 };
 
 export function getActivityActionMeta(action) {
@@ -495,6 +502,7 @@ export async function logActivity({
   actorOverride = null,
   scheduledDeleteAt = null,
   packageToken = '',
+  dispatchMeta = null,
 } = {}) {
   try {
     const hasOverride =
@@ -516,6 +524,9 @@ export async function logActivity({
       actorUid: hasOverride ? null : auth.currentUser?.uid || null,
       ...(scheduledDeleteAt ? { scheduledDeleteAt } : {}),
       ...(cleanPackageToken ? { packageToken: cleanPackageToken } : {}),
+      ...(dispatchMeta && typeof dispatchMeta === 'object'
+        ? { dispatchMeta }
+        : {}),
       createdAt: serverTimestamp(),
       createdAtIso: new Date().toISOString(),
     };
@@ -543,6 +554,7 @@ function normalizeActivityDoc(snap) {
     actorUid: data.actorUid || null,
     scheduledDeleteAt: data.scheduledDeleteAt || null,
     packageToken: data.packageToken || '',
+    dispatchMeta: data.dispatchMeta || null,
     createdAt: data.createdAt || null,
     createdAtIso: data.createdAtIso || '',
   };

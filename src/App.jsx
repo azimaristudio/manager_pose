@@ -39,6 +39,7 @@ import {
   subscribeToTalents,
 } from './services/talentsService';
 import { subscribeToPendingTalentUpdates } from './services/talentUpdatesService';
+import { subscribePackages } from './services/packagesService';
 import {
   purgeExpiredTrashMedia,
   subscribeToMediaTrash,
@@ -103,6 +104,7 @@ function AppRoutes() {
   const [talentsLoading, setTalentsLoading] = useState(true);
   const [talentsError, setTalentsError] = useState(null);
   const [pendingUpdates, setPendingUpdates] = useState([]);
+  const [activePackages, setActivePackages] = useState([]);
   const [trashItems, setTrashItems] = useState([]);
   const [trashLoading, setTrashLoading] = useState(true);
   const [isTrashOpen, setIsTrashOpen] = useState(false);
@@ -192,6 +194,31 @@ function AppRoutes() {
     return () => unsubscribe();
   }, [user?.uid, authLoading]);
 
+  useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
+      setActivePackages([]);
+      return undefined;
+    }
+
+    const unsubscribe = subscribePackages(
+      (items) => {
+        setActivePackages(Array.isArray(items) ? items : []);
+      },
+      (err) => {
+        console.error('Erro ao carregar pacotes:', err);
+      },
+      { includeDeleted: false }
+    );
+
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [user?.uid, authLoading]);
+
   const activeTalents = useMemo(
     () => talents.filter((t) => t?.isDeleted !== true),
     [talents]
@@ -221,20 +248,30 @@ function AppRoutes() {
       }
     });
 
-    const standByCount = activeTalents.filter(
+    const standByTalents = activeTalents.filter(
       (t) => String(t?.status || '').trim().toLowerCase() === 'stand by'
-    ).length;
+    );
+    const standByCount = standByTalents.length;
     const pendingPolasCount = activePendingUpdates.length;
+    const evaluatedPackages = activePackages.filter(
+      (p) => p?.needsBookerReview === true && p?.isDeleted !== true
+    );
+    const evaluatedPackagesCount = evaluatedPackages.length;
 
     return {
       pendingUpdates,
       activePendingUpdates,
       pendingUpdatesByTalentId,
+      standByTalents,
+      evaluatedPackages,
       standByCount,
       pendingPolasCount,
+      evaluatedPackagesCount,
       totalPendingCount: standByCount + pendingPolasCount,
+      notificationsCount:
+        standByCount + pendingPolasCount + evaluatedPackagesCount,
     };
-  }, [pendingUpdates, deletedTalentIds, activeTalents]);
+  }, [pendingUpdates, deletedTalentIds, activeTalents, activePackages]);
 
   const mediaTrashValue = useMemo(
     () => ({
@@ -512,7 +549,7 @@ function AppRoutes() {
           }
         />
 
-        {/* Rotas (/webmail e /webmail/:section): Módulo de Webmail */}
+        {/* Rotas (/webmail e /webmail/:section): Módulo de Envios */}
         <Route
           path="/webmail"
           element={
@@ -523,7 +560,10 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <WebmailLayout />
+                <WebmailLayout
+                  talents={activeTalents}
+                  contactsData={contactsData}
+                />
               </AppLayout>
             </ProtectedRoute>
           }
@@ -546,7 +586,10 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <WebmailLayout />
+                <WebmailLayout
+                  talents={activeTalents}
+                  contactsData={contactsData}
+                />
               </AppLayout>
             </ProtectedRoute>
           }

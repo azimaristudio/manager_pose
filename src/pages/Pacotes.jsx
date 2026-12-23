@@ -123,6 +123,27 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
   }, [viewMode]);
 
   useEffect(() => {
+    const targetToken =
+      searchParams.get('evaluate') || searchParams.get('token');
+    if (!targetToken || activePackages.length === 0) return;
+
+    const matched = activePackages.find(
+      (p) => String(p.token || p.id) === String(targetToken)
+    );
+    if (matched) {
+      if (searchParams.get('evaluate') || matched.clientSelection) {
+        setEvaluatingPkg(matched);
+      } else {
+        setSearchQuery(matched.title || '');
+      }
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('evaluate');
+      nextParams.delete('token');
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams, activePackages]);
+
+  useEffect(() => {
     const activeSet = new Set(
       activePackages.map((p) => String(p.token || p.id))
     );
