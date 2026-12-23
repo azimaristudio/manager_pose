@@ -13,6 +13,7 @@ import AddTalent from './components/AddTalent';
 import CompoMakeEditor from './components/CompoMakeEditor';
 import BackgroundJobs from './components/BackgroundJobs';
 import ComingSoon from './components/ComingSoon';
+import WebmailLayout from './components/webmail/WebmailLayout';
 import Contacts from './components/Contacts';
 import AddContact from './components/AddContact';
 import CalendarView from './components/calendar/CalendarView';
@@ -511,7 +512,7 @@ function AppRoutes() {
           }
         />
 
-        {/* Rotas (/webmail e /webmail/:section): Em desenvolvimento (ComingSoon) */}
+        {/* Rotas (/webmail e /webmail/:section): Módulo de Webmail */}
         <Route
           path="/webmail"
           element={
@@ -522,7 +523,7 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <ComingSoon moduleName="Webmail" />
+                <WebmailLayout />
               </AppLayout>
             </ProtectedRoute>
           }
@@ -545,7 +546,7 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <ComingSoon moduleName="Webmail" />
+                <WebmailLayout />
               </AppLayout>
             </ProtectedRoute>
           }

@@ -90,38 +90,43 @@ export default function WebmailLayout() {
       SIDEBAR_ITEMS[0];
 
   const handleSendEmail = (mailObj) => {
+    if (!mailObj) return;
     setFoldersData((prev) => ({
       ...prev,
-      sent: [mailObj, ...prev.sent],
+      sent: [mailObj, ...(prev?.sent || [])],
     }));
     setToast({
       title: 'E-mail enviado com sucesso',
-      subtitle: `Para: ${mailObj.to} • Assunto: ${mailObj.subject}`,
+      subtitle: `Para: ${mailObj?.to || '(Sem destinatário)'} • Assunto: ${mailObj?.subject || '(Sem assunto)'}`,
     });
     setTimeout(() => setToast(null), 5000);
     navigate('/webmail/sent');
   };
 
   const handleSaveDraft = (draftObj) => {
+    if (!draftObj) return;
     setFoldersData((prev) => ({
       ...prev,
-      draft: [draftObj, ...prev.draft],
+      draft: [draftObj, ...(prev?.draft || [])],
     }));
     setToast({
       title: 'Rascunho salvo com sucesso',
-      subtitle: `Assunto: ${draftObj.subject}`,
+      subtitle: `Assunto: ${draftObj?.subject || '(Sem assunto)'}`,
     });
     setTimeout(() => setToast(null), 5000);
     navigate('/webmail/draft');
   };
 
   const handleDeleteSelected = (folderKey, idsToRemove) => {
+    const safeIds = Array.isArray(idsToRemove) ? idsToRemove : [];
+    if (safeIds.length === 0) return;
     setFoldersData((prev) => {
-      const removedItems = (prev[folderKey] || []).filter((item) =>
-        idsToRemove.includes(item.id)
+      const currentList = Array.isArray(prev?.[folderKey]) ? prev[folderKey] : [];
+      const removedItems = currentList.filter((item) =>
+        safeIds.includes(item?.id)
       );
-      const remainingItems = (prev[folderKey] || []).filter(
-        (item) => !idsToRemove.includes(item.id)
+      const remainingItems = currentList.filter(
+        (item) => !safeIds.includes(item?.id)
       );
       return {
         ...prev,
@@ -129,7 +134,7 @@ export default function WebmailLayout() {
         deleted:
           folderKey === 'deleted'
             ? remainingItems
-            : [...removedItems, ...prev.deleted],
+            : [...removedItems, ...(prev?.deleted || [])],
       };
     });
   };
@@ -194,7 +199,7 @@ export default function WebmailLayout() {
           </span>
           <span>•</span>
           <span className="tabular-nums">
-            {(foldersData[currentSection.id] || []).length} mensagens
+            {(foldersData?.[currentSection?.id] || []).length} mensagens
           </span>
         </div>
 
@@ -232,7 +237,7 @@ export default function WebmailLayout() {
             const Icon = item.icon;
             const isActive = currentSection.id === item.id;
             const count =
-              item.id === 'inbox' ? foldersData.inbox.length : item.badge;
+              item.id === 'inbox' ? (foldersData?.inbox || []).length : item.badge;
             return (
               <button
                 key={item.id}
@@ -277,7 +282,7 @@ export default function WebmailLayout() {
           ) && (
             <EmailList
               folder={currentSection.id}
-              emails={foldersData[currentSection.id] || []}
+              emails={foldersData?.[currentSection.id] || []}
               searchQuery={searchQuery}
               onOpenSyncModal={() => setIsSyncModalOpen(true)}
               onDeleteSelected={handleDeleteSelected}

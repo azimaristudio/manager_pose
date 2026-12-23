@@ -27,6 +27,7 @@ const LAUNCH_ENABLED_MODULES = new Set([
   'Dashboard',
   'Talentos',
   'Contatos',
+  'Webmail',
   'Calendário',
   'Pacotes',
 ]);

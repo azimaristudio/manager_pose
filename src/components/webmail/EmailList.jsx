@@ -51,13 +51,16 @@ export default function EmailList({
   const showSyncAlert =
     (folder === 'inbox' || folder === 'unread') && showSyncStrip;
 
-  const filteredEmails = emails.filter((mail) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
+  const safeEmails = Array.isArray(emails) ? emails.filter(Boolean) : [];
+  const normalizedQuery =
+    typeof searchQuery === 'string' ? searchQuery.trim().toLowerCase() : '';
+
+  const filteredEmails = safeEmails.filter((mail) => {
+    if (!normalizedQuery) return true;
     return (
-      mail.to?.toLowerCase().includes(q) ||
-      mail.subject?.toLowerCase().includes(q) ||
-      mail.body?.toLowerCase().includes(q)
+      mail?.to?.toLowerCase().includes(normalizedQuery) ||
+      mail?.subject?.toLowerCase().includes(normalizedQuery) ||
+      mail?.body?.toLowerCase().includes(normalizedQuery)
     );
   });
 
@@ -68,7 +71,7 @@ export default function EmailList({
     if (allSelected) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(filteredEmails.map((e) => e.id));
+      setSelectedIds(filteredEmails.map((e) => e?.id).filter(Boolean));
     }
   };
 
@@ -237,14 +240,14 @@ export default function EmailList({
                   className="w-4 h-4 rounded accent-[#FAFAFA] cursor-pointer"
                 />
                 <span className="font-semibold text-[#F4F4F5] truncate w-48">
-                  {mail.to || '(Sem destinatário)'}
+                  {mail?.to || '(Sem destinatário)'}
                 </span>
                 <span className="text-[#A1A1AA] truncate">
-                  {mail.subject || '(Sem assunto)'}
+                  {mail?.subject || '(Sem assunto)'}
                 </span>
               </div>
               <span className="text-[11px] text-[#A1A1AA] tabular-nums shrink-0">
-                {mail.date}
+                {mail?.date || ''}
               </span>
             </div>
           ))}
