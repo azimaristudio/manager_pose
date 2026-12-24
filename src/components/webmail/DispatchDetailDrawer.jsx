@@ -149,9 +149,14 @@ export default function DispatchDetailDrawer({
                 {dispatch.channel || 'Comunicação'}
               </span>
               <span
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${statusMeta.badgeClass}`}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium ${statusMeta.badgeClass}`}
               >
-                {statusMeta.label}
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    statusMeta.dotClass || 'bg-current'
+                  }`}
+                />
+                <span>{statusMeta.label}</span>
               </span>
             </div>
             <h2 className="font-serif text-xl font-semibold text-[#FAFAFA] leading-snug break-words">

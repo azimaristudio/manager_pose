@@ -14,23 +14,28 @@ import { toBrazilianTitleCase } from './textFormatters';
 export const DISPATCH_STATUS_META = {
   link_gerado: {
     label: 'Link gerado',
-    badgeClass: 'bg-[#09090B] text-[#A1A1AA] border border-dashed border-zinc-700',
+    badgeClass: 'bg-amber-500/10 text-[#F59E0B] border border-amber-500/30',
+    dotClass: 'bg-[#F59E0B]',
   },
   enviado: {
     label: 'Enviado',
-    badgeClass: 'bg-zinc-800/70 text-zinc-300 border border-zinc-700',
+    badgeClass: 'bg-emerald-500/10 text-[#10B981] border border-emerald-500/30',
+    dotClass: 'bg-[#10B981]',
   },
   entregue: {
     label: 'Entregue',
-    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+    badgeClass: 'bg-emerald-500/10 text-[#10B981] border border-emerald-500/35',
+    dotClass: 'bg-[#10B981]',
   },
   aberto: {
     label: 'Aberto',
-    badgeClass: 'bg-sky-500/15 text-sky-300 border border-sky-500/35',
+    badgeClass: 'bg-sky-500/10 text-sky-400 border border-sky-500/30',
+    dotClass: 'bg-[#38BDF8]',
   },
   devolvido: {
     label: 'Devolvido',
-    badgeClass: 'bg-red-500/15 text-red-400 border border-red-500/45',
+    badgeClass: 'bg-red-500/10 text-[#EF4444] border border-red-500/35',
+    dotClass: 'bg-[#EF4444]',
   },
 };
 
@@ -112,7 +117,7 @@ export function buildUnifiedDispatchList({
     const sentChannel = String(pkg.sentChannel || '').trim();
     const channelLabel =
       dispatchStatus === 'link_gerado'
-        ? 'Link gerado'
+        ? 'Pacote de Casting'
         : sentChannel || 'Pacote de Casting';
 
     const selectedIds = Array.isArray(pkg.clientSelection?.selectedTalentIds)
@@ -201,6 +206,7 @@ export function buildUnifiedDispatchList({
     items.push({
       id: `inv_${token}`,
       sourceType: 'invite',
+      isBatch: Boolean(isBatch),
       category: 'avisos',
       channel: isBatch ? 'Convite em Lote' : 'Convite Ficha Online',
       recipientName: toBrazilianTitleCase(recipientRaw),

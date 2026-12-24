@@ -2,13 +2,22 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
+  Camera,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
+  ExternalLink,
   Eye,
+  Link2,
   Mail,
+  MessageCircle,
+  Package,
   Plus,
   Search,
   Send,
+  UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import { auth } from '../../firebase';
@@ -26,6 +35,8 @@ import {
   buildUnifiedDispatchList,
   formatDispatchDateTimePtBr,
 } from '../../utils/dispatchLogUtils';
+import { buildGmailComposeUrl } from '../../utils/emailLaunchers';
+import { copyTextToClipboard } from '../../utils/contactActions';
 import PageHeader from '../ui/PageHeader';
 import SlidingIndicator, { useSlidingIndicator } from '../ui/SlidingIndicator';
 import { TableRowSkeleton } from '../ui/Skeleton';
@@ -44,6 +55,38 @@ const FILTER_TABS = [
 function resolveInitialTab(pathname) {
   if (pathname === '/webmail/bounced') return 'devolvidos';
   return 'todos';
+}
+
+function getDispatchTypeMeta(item) {
+  if (item?.sourceType === 'package') {
+    return { Icon: Package, label: 'Pacote de Casting' };
+  }
+  if (
+    item?.sourceType === 'invite' &&
+    (item?.isBatch || item?.channel === 'Convite em Lote')
+  ) {
+    return { Icon: Users, label: 'Convite em Lote' };
+  }
+  if (item?.sourceType === 'invite') {
+    return { Icon: UserPlus, label: 'Convite Único' };
+  }
+  if (item?.sourceType === 'pola_update') {
+    return { Icon: Camera, label: 'Polas / Medidas' };
+  }
+  return { Icon: Mail, label: 'Mensagem Direta' };
+}
+
+function getChannelIcon(item) {
+  const ch = String(item?.channel || '').toLowerCase();
+  if (ch.includes('whatsapp')) return MessageCircle;
+  if (ch.includes('gmail') || ch.includes('e-mail') || ch.includes('email')) {
+    return Mail;
+  }
+  if (ch.includes('lote')) return Users;
+  if (ch.includes('convite')) return Link2;
+  if (ch.includes('pola')) return Camera;
+  if (item?.sourceType === 'package' || ch.includes('pacote')) return Package;
+  return Send;
 }
 
 export default function WebmailLayout({ talents = [], contactsData = {} }) {
@@ -67,13 +110,16 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
   const [isComposeOpen, setIsComposeOpen] = useState(
     () => location.pathname === '/webmail/new'
   );
+  const [copiedRowId, setCopiedRowId] = useState(null);
   const [toast, setToast] = useState(null);
 
   const toastTimerRef = useRef(null);
+  const copyRowTimerRef = useRef(null);
 
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (copyRowTimerRef.current) clearTimeout(copyRowTimerRef.current);
     };
   }, []);
 
@@ -265,6 +311,52 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
     }
   };
 
+  const handleRowCopyLink = async (e, item) => {
+    e.stopPropagation();
+    const shareUrl = item?.packageUrl || item?.inviteUrl || '';
+    if (!shareUrl) return;
+    const ok = await copyTextToClipboard(shareUrl);
+    if (ok) {
+      setCopiedRowId(item.id);
+      if (copyRowTimerRef.current) clearTimeout(copyRowTimerRef.current);
+      copyRowTimerRef.current = setTimeout(() => {
+        setCopiedRowId(null);
+      }, 1800);
+      showToast({
+        title: 'Link copiado',
+        subtitle: 'URL copiada para a área de transferência.',
+      });
+    }
+  };
+
+  const handleRowOpenGmail = (e, item) => {
+    e.stopPropagation();
+    if (!item) return;
+    const replySubject = item.subject
+      ? `Re: ${item.subject}`
+      : 'Retorno — Évora Models';
+    const replyBody = `Olá, ${item.recipientName || ''}!\n\nDando retorno sobre: ${item.subject || 'nosso envio'}.`;
+    const url = buildGmailComposeUrl({
+      to: item.recipientEmail || '',
+      subject: replySubject,
+      body: replyBody,
+    });
+    window.open(url, '_blank', 'noopener,noreferrer');
+    if (
+      item.sourceType === 'package' &&
+      item.status === 'link_gerado' &&
+      item.packageToken
+    ) {
+      handleMarkPackageSent(item.packageToken, 'Gmail');
+    }
+  };
+
+  const handleRowViewDetails = (e, item) => {
+    e.stopPropagation();
+    if (!item) return;
+    setSelectedDispatch(item);
+  };
+
   return (
     <div className="w-full space-y-6 pb-12 select-none">
       {/* Toast Feedback */}
@@ -322,15 +414,17 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
           onClick={() => handleToggleKpi('enviados')}
           className={`bg-[#141417] border rounded-xl p-3.5 text-left transition-colors cursor-pointer ${
             kpiFilter === 'enviados'
-              ? 'border-zinc-400/70'
+              ? 'border-emerald-500/60'
               : 'border-[#27272A] hover:border-zinc-600'
           }`}
         >
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+          <div className="flex items-center justify-between gap-2 text-xs text-[#A1A1AA]">
             <span>Total enviados</span>
-            <Send className="w-3.5 h-3.5" />
+            <span className="w-7 h-7 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center shrink-0">
+              <Send className="w-3.5 h-3.5 text-[#10B981]" />
+            </span>
           </div>
-          <p className="text-2xl font-serif font-semibold text-[#F4F4F5] mt-1 tabular-nums">
+          <p className="font-sans text-2xl sm:text-3xl font-semibold text-[#F4F4F5] mt-1.5 tabular-nums tracking-tight">
             {kpiStats.total}
           </p>
         </button>
@@ -344,11 +438,13 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
               : 'border-[#27272A] hover:border-zinc-600'
           }`}
         >
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+          <div className="flex items-center justify-between gap-2 text-xs text-[#A1A1AA]">
             <span>Abertos</span>
-            <Eye className="w-3.5 h-3.5 text-sky-400" />
+            <span className="w-7 h-7 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center shrink-0">
+              <Eye className="w-3.5 h-3.5 text-sky-400" />
+            </span>
           </div>
-          <p className="text-2xl font-serif font-semibold text-[#F4F4F5] mt-1 tabular-nums">
+          <p className="font-sans text-2xl sm:text-3xl font-semibold text-[#F4F4F5] mt-1.5 tabular-nums tracking-tight">
             {kpiStats.opened}
           </p>
         </button>
@@ -358,15 +454,17 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
           onClick={() => handleToggleKpi('devolvido')}
           className={`bg-[#141417] border rounded-xl p-3.5 text-left transition-colors cursor-pointer ${
             kpiFilter === 'devolvido'
-              ? 'border-red-400/70'
+              ? 'border-red-500/60'
               : 'border-[#27272A] hover:border-zinc-600'
           }`}
         >
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+          <div className="flex items-center justify-between gap-2 text-xs text-[#A1A1AA]">
             <span>Devolvidos</span>
-            <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
+            <span className="w-7 h-7 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-3.5 h-3.5 text-[#EF4444]" />
+            </span>
           </div>
-          <p className="text-2xl font-serif font-semibold text-[#F4F4F5] mt-1 tabular-nums">
+          <p className="font-sans text-2xl sm:text-3xl font-semibold text-[#F4F4F5] mt-1.5 tabular-nums tracking-tight">
             {kpiStats.bounced}
           </p>
         </button>
@@ -376,15 +474,17 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
           onClick={() => handleToggleKpi('aguardando')}
           className={`bg-[#141417] border rounded-xl p-3.5 text-left transition-colors cursor-pointer ${
             kpiFilter === 'aguardando'
-              ? 'border-amber-400/70'
+              ? 'border-amber-500/60'
               : 'border-[#27272A] hover:border-zinc-600'
           }`}
         >
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+          <div className="flex items-center justify-between gap-2 text-xs text-[#A1A1AA]">
             <span>Aguardando retorno</span>
-            <Clock className="w-3.5 h-3.5 text-amber-400" />
+            <span className="w-7 h-7 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center shrink-0">
+              <Clock className="w-3.5 h-3.5 text-[#F59E0B]" />
+            </span>
           </div>
-          <p className="text-2xl font-serif font-semibold text-[#F4F4F5] mt-1 tabular-nums">
+          <p className="font-sans text-2xl sm:text-3xl font-semibold text-[#F4F4F5] mt-1.5 tabular-nums tracking-tight">
             {kpiStats.awaiting}
           </p>
         </button>
@@ -456,9 +556,9 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
                   <th className="py-3 px-4">Destinatário</th>
                   <th className="py-3 px-4">Assunto / Pacote</th>
                   <th className="py-3 px-4">Canal</th>
-                  <th className="py-3 px-4">Reply-To</th>
                   <th className="py-3 px-4">Data</th>
                   <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Ações</th>
                 </tr>
               </thead>
               <tbody>
@@ -515,9 +615,9 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
                     <th className="py-3 px-4">Destinatário</th>
                     <th className="py-3 px-4">Assunto / Pacote</th>
                     <th className="py-3 px-4">Canal</th>
-                    <th className="py-3 px-4">Reply-To</th>
                     <th className="py-3 px-4">Data</th>
-                    <th className="py-3 px-4 text-right">Status</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#27272A]/70">
@@ -525,23 +625,41 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
                     const statusMeta =
                       DISPATCH_STATUS_META[item.status] ||
                       DISPATCH_STATUS_META.enviado;
+                    const { Icon: TypeIcon, label: typeLabel } =
+                      getDispatchTypeMeta(item);
+                    const ChannelIcon = getChannelIcon(item);
+                    const shareUrl = item.packageUrl || item.inviteUrl || '';
+                    const isCopied = copiedRowId === item.id;
+                    const iconBtnClass =
+                      'p-1.5 rounded-lg border border-[#27272A] bg-[#09090B] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/70 transition-colors inline-flex items-center justify-center cursor-pointer';
+
                     return (
                       <tr
                         key={item.id}
                         onClick={() => setSelectedDispatch(item)}
                         className="hover:bg-white/[0.03] transition-colors cursor-pointer"
                       >
-                        <td className="py-3.5 px-4 max-w-[210px]">
-                          <p className="font-medium text-[#F4F4F5] truncate">
-                            {item.recipientName || 'Destinatário'}
-                          </p>
-                          {item.recipientEmail && (
-                            <p className="text-[11px] text-[#A1A1AA] truncate mt-0.5">
-                              {item.recipientEmail}
-                            </p>
-                          )}
+                        <td className="py-3.5 px-4 max-w-[240px]">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span
+                              title={typeLabel}
+                              className="w-8 h-8 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#A1A1AA] shrink-0"
+                            >
+                              <TypeIcon className="w-3.5 h-3.5" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="font-medium text-[#F4F4F5] truncate">
+                                {item.recipientName || 'Destinatário'}
+                              </p>
+                              {item.recipientEmail && (
+                                <p className="text-[11px] text-[#A1A1AA] truncate mt-0.5">
+                                  {item.recipientEmail}
+                                </p>
+                              )}
+                            </div>
+                          </div>
                         </td>
-                        <td className="py-3.5 px-4 max-w-[280px]">
+                        <td className="py-3.5 px-4 max-w-[300px]">
                           <p className="text-[#F4F4F5] truncate">
                             {item.subject}
                           </p>
@@ -556,24 +674,64 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
                             )}
                         </td>
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="px-2.5 py-1 rounded-full bg-[#09090B] border border-[#27272A] text-[11px] text-[#A1A1AA]">
-                            {item.channel}
+                          <span className="inline-flex items-center gap-1.5 text-xs text-[#A1A1AA]">
+                            <ChannelIcon className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                            <span>{item.channel}</span>
                           </span>
-                        </td>
-                        <td className="py-3.5 px-4 max-w-[180px] text-[#A1A1AA] truncate">
-                          {item.expectsReply === false
-                            ? 'Sem resposta (No-Reply)'
-                            : item.replyTo || '—'}
                         </td>
                         <td className="py-3.5 px-4 whitespace-nowrap text-[11px] text-[#A1A1AA] tabular-nums">
                           {formatDispatchDateTimePtBr(item.timestampMs)}
                         </td>
-                        <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium ${statusMeta.badgeClass}`}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium ${statusMeta.badgeClass}`}
                           >
-                            {statusMeta.label}
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                statusMeta.dotClass || 'bg-current'
+                              }`}
+                            />
+                            <span>{statusMeta.label}</span>
                           </span>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                          <div className="inline-flex items-center gap-1">
+                            {shareUrl && (
+                              <button
+                                type="button"
+                                onClick={(e) => handleRowCopyLink(e, item)}
+                                title={isCopied ? 'Link copiado' : 'Copiar link'}
+                                aria-label={`Copiar link de ${item.recipientName || 'envio'}`}
+                                className={iconBtnClass}
+                              >
+                                {isCopied ? (
+                                  <Check className="w-3.5 h-3.5 text-[#10B981]" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={(e) => handleRowOpenGmail(e, item)}
+                              title="Abrir no Gmail"
+                              aria-label={`Abrir no Gmail para ${item.recipientName || 'destinatário'}`}
+                              className={iconBtnClass}
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => handleRowViewDetails(e, item)}
+                              title="Ver detalhes"
+                              aria-label={`Ver detalhes de ${item.subject || 'envio'}`}
+                              className={iconBtnClass}
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -588,40 +746,110 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
                 const statusMeta =
                   DISPATCH_STATUS_META[item.status] ||
                   DISPATCH_STATUS_META.enviado;
+                const { Icon: TypeIcon, label: typeLabel } =
+                  getDispatchTypeMeta(item);
+                const ChannelIcon = getChannelIcon(item);
+                const shareUrl = item.packageUrl || item.inviteUrl || '';
+                const isCopied = copiedRowId === item.id;
+                const iconBtnClass =
+                  'p-1.5 rounded-lg border border-[#27272A] bg-[#09090B] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/70 transition-colors inline-flex items-center justify-center cursor-pointer';
+
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => setSelectedDispatch(item)}
-                    className="w-full p-4 text-left hover:bg-white/[0.03] transition-colors space-y-2 cursor-pointer"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedDispatch(item);
+                      }
+                    }}
+                    className="w-full p-4 text-left hover:bg-white/[0.03] transition-colors space-y-2.5 cursor-pointer"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-[#F4F4F5] truncate">
-                          {item.recipientName || 'Destinatário'}
-                        </p>
-                        {item.recipientEmail && (
-                          <p className="text-[11px] text-[#A1A1AA] truncate">
-                            {item.recipientEmail}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          title={typeLabel}
+                          className="w-8 h-8 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#A1A1AA] shrink-0"
+                        >
+                          <TypeIcon className="w-3.5 h-3.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-[#F4F4F5] truncate">
+                            {item.recipientName || 'Destinatário'}
                           </p>
-                        )}
+                          {item.recipientEmail && (
+                            <p className="text-[11px] text-[#A1A1AA] truncate">
+                              {item.recipientEmail}
+                            </p>
+                          )}
+                        </div>
                       </div>
                       <span
-                        className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-medium ${statusMeta.badgeClass}`}
+                        className={`shrink-0 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium ${statusMeta.badgeClass}`}
                       >
-                        {statusMeta.label}
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            statusMeta.dotClass || 'bg-current'
+                          }`}
+                        />
+                        <span>{statusMeta.label}</span>
                       </span>
                     </div>
                     <p className="text-xs text-[#F4F4F5] line-clamp-2">
                       {item.subject}
                     </p>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#A1A1AA]">
-                      <span>{item.channel}</span>
-                      <span className="tabular-nums">
-                        {formatDispatchDateTimePtBr(item.timestampMs)}
-                      </span>
+                      <div className="inline-flex items-center gap-2 min-w-0">
+                        <span className="inline-flex items-center gap-1.5">
+                          <ChannelIcon className="w-3 h-3 shrink-0 opacity-80" />
+                          <span>{item.channel}</span>
+                        </span>
+                        <span>•</span>
+                        <span className="tabular-nums">
+                          {formatDispatchDateTimePtBr(item.timestampMs)}
+                        </span>
+                      </div>
+
+                      <div className="inline-flex items-center gap-1 shrink-0">
+                        {shareUrl && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleRowCopyLink(e, item)}
+                            title={isCopied ? 'Link copiado' : 'Copiar link'}
+                            aria-label={`Copiar link de ${item.recipientName || 'envio'}`}
+                            className={iconBtnClass}
+                          >
+                            {isCopied ? (
+                              <Check className="w-3.5 h-3.5 text-[#10B981]" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => handleRowOpenGmail(e, item)}
+                          title="Abrir no Gmail"
+                          aria-label={`Abrir no Gmail para ${item.recipientName || 'destinatário'}`}
+                          className={iconBtnClass}
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleRowViewDetails(e, item)}
+                          title="Ver detalhes"
+                          aria-label={`Ver detalhes de ${item.subject || 'envio'}`}
+                          className={iconBtnClass}
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
