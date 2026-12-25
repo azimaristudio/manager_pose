@@ -12,7 +12,7 @@ import AppLayout from './components/AppLayout';
 import AddTalent from './components/AddTalent';
 import CompoMakeEditor from './components/CompoMakeEditor';
 import BackgroundJobs from './components/BackgroundJobs';
-import ComingSoon from './components/ComingSoon';
+import AccountingLayout from './components/accounting/AccountingLayout';
 import WebmailLayout from './components/webmail/WebmailLayout';
 import Contacts from './components/Contacts';
 import AddContact from './components/AddContact';
@@ -733,7 +733,7 @@ function AppRoutes() {
           }
         />
 
-        {/* Rota (/contabilidade): Em desenvolvimento (ComingSoon) */}
+        {/* Rota (/contabilidade): Módulo de Contabilidade */}
         <Route
           path="/contabilidade"
           element={
@@ -744,7 +744,7 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <ComingSoon moduleName="Contabilidade" />
+                <AccountingLayout />
               </AppLayout>
             </ProtectedRoute>
           }

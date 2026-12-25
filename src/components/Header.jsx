@@ -34,6 +34,7 @@ const LAUNCH_ENABLED_MODULES = new Set([
   'Calendário',
   'Pacotes',
   'Estatísticas',
+  'Contabilidade',
 ]);
 
 const NAV_ITEMS = [
