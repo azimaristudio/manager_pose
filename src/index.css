@@ -757,6 +757,12 @@ html[data-theme='light'] .text-sky-300\/80:not(.theme-dark-preserve):not(.theme-
 html[data-theme='light'] .text-sky-400:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge) {
   color: #0369a1 !important;
 }
+html[data-theme='light'] .text-indigo-400:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge) {
+  color: #4338ca !important;
+}
+html[data-theme='light'] .text-orange-400:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge) {
+  color: #c2410c !important;
+}
 html[data-theme='light'] .text-rose-300:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge),
 html[data-theme='light'] .text-rose-400:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge) {
   color: #be123c !important;

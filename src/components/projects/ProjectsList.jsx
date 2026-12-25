@@ -25,6 +25,8 @@ import {
   computeProjectProgress,
   formatProjectDateBr,
   hasProjectEvaluation,
+  isProjectReadyForDelivery,
+  resolveEffectiveProjectStatus,
   subscribeProjects,
 } from '../../services/projectsService';
 import { stripEmojis } from '../../utils/fichaValidation';
@@ -106,14 +108,15 @@ export default function ProjectsList({ talents = [], packages = [] }) {
 
   const kpis = useMemo(() => {
     const total = projects.length;
-    const activeCount = projects.filter(
-      (p) => p.status === 'ATIVO' || p.status === 'EM_PRODUCAO'
-    ).length;
+    const activeCount = projects.filter((p) => {
+      const effective = resolveEffectiveProjectStatus(p);
+      return effective === 'ATIVO' || effective === 'EM_PRODUCAO';
+    }).length;
     const confirmedCount = projects.filter(
-      (p) => p.status === 'CONFIRMADO'
+      (p) => resolveEffectiveProjectStatus(p) === 'CONFIRMADO'
     ).length;
     const completedCount = projects.filter(
-      (p) => p.status === 'CONCLUIDO'
+      (p) => resolveEffectiveProjectStatus(p) === 'CONCLUIDO'
     ).length;
     return { total, activeCount, confirmedCount, completedCount };
   }, [projects]);
@@ -121,7 +124,10 @@ export default function ProjectsList({ talents = [], packages = [] }) {
   const filteredProjects = useMemo(() => {
     const q = stripEmojis(searchQuery).trim().toLowerCase();
     return projects.filter((p) => {
-      if (statusFilter !== 'ALL' && p.status !== statusFilter) {
+      if (
+        statusFilter !== 'ALL' &&
+        resolveEffectiveProjectStatus(p) !== statusFilter
+      ) {
         return false;
       }
       if (!q) return true;
@@ -268,7 +274,9 @@ export default function ProjectsList({ talents = [], packages = [] }) {
           </button>
 
           {PROJECT_STATUS_OPTIONS.map((opt) => {
-            const count = projects.filter((p) => p.status === opt.key).length;
+            const count = projects.filter(
+              (p) => resolveEffectiveProjectStatus(p) === opt.key
+            ).length;
             const active = statusFilter === opt.key;
             return (
               <button
@@ -353,8 +361,10 @@ export default function ProjectsList({ talents = [], packages = [] }) {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredProjects.map((project) => {
+            const effectiveStatus = resolveEffectiveProjectStatus(project);
             const statusMeta =
-              PROJECT_STATUS_META[project.status] || PROJECT_STATUS_META.ATIVO;
+              PROJECT_STATUS_META[effectiveStatus] || PROJECT_STATUS_META.ATIVO;
+            const readyForDelivery = isProjectReadyForDelivery(project);
             const progress = computeProjectProgress(project);
             const startFormatted = formatProjectDateBr(project.startDate);
             const endFormatted = formatProjectDateBr(project.endDate);
@@ -372,7 +382,8 @@ export default function ProjectsList({ talents = [], packages = [] }) {
               ? project.deliverables.length
               : 0;
             const needsEvaluationBadge =
-              project.status === 'CONCLUIDO' || project.status === 'CANCELADO';
+              effectiveStatus === 'CONCLUIDO' ||
+              effectiveStatus === 'CANCELADO';
             const evaluated = needsEvaluationBadge && hasProjectEvaluation(project);
 
             return (
@@ -393,6 +404,12 @@ export default function ProjectsList({ talents = [], packages = [] }) {
                         />
                         {statusMeta.label}
                       </span>
+                      {readyForDelivery && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border bg-emerald-500/10 text-emerald-400 border-emerald-500/30">
+                          <CheckCircle2 className="w-2.5 h-2.5" />
+                          Pronto p/ entrega
+                        </span>
+                      )}
                       {needsEvaluationBadge && (
                         <span
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${

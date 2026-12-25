@@ -27,6 +27,8 @@ import {
   formatProjectDateBr,
   getProjectTalentInitials,
   hasProjectEvaluation,
+  isProjectReadyForDelivery,
+  resolveEffectiveProjectStatus,
   resolveProjectTalentName,
   resolveProjectTalentPhoto,
   updateProject,
@@ -81,6 +83,9 @@ export default function ProjectDetailDrawer({
   const [evalProducerNotes, setEvalProducerNotes] = useState('');
   const [evalTalents, setEvalTalents] = useState({});
   const [savingEvaluation, setSavingEvaluation] = useState(false);
+
+  const evaluationSectionRef = useRef(null);
+  const shouldScrollToEvalRef = useRef(false);
 
   const clearToastTimer = useCallback(() => {
     if (toastTimerRef.current !== null) {
@@ -249,10 +254,25 @@ export default function ProjectDetailDrawer({
   );
 
   const activeProject = project || renderedProject;
+
+  useEffect(() => {
+    if (shouldScrollToEvalRef.current && activeProject?.status === 'CONCLUIDO') {
+      shouldScrollToEvalRef.current = false;
+      requestAnimationFrame(() => {
+        evaluationSectionRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      });
+    }
+  }, [activeProject?.status]);
+
   if (!isMounted || !activeProject) return null;
 
+  const effectiveStatus = resolveEffectiveProjectStatus(activeProject);
+  const readyForDelivery = isProjectReadyForDelivery(activeProject);
   const statusMeta =
-    PROJECT_STATUS_META[activeProject.status] || PROJECT_STATUS_META.ATIVO;
+    PROJECT_STATUS_META[effectiveStatus] || PROJECT_STATUS_META.ATIVO;
   const progress = computeProjectProgress(activeProject);
   const deliverables = Array.isArray(activeProject.deliverables)
     ? activeProject.deliverables
@@ -312,7 +332,10 @@ export default function ProjectDetailDrawer({
       return 'Status atualizado para Em produção.';
     }
     if (nextStatus === 'CONFIRMADO') {
-      return 'Todas as entregas concluídas — status atualizado para Confirmado.';
+      return 'Todas as entregas concluídas — projeto pronto p/ entrega.';
+    }
+    if (nextStatus === 'PLANEJADO') {
+      return 'Status atualizado para Planejado (início futuro).';
     }
     if (nextStatus === 'ATIVO') {
       return 'Status atualizado para Ativo.';
@@ -528,6 +551,12 @@ export default function ProjectDetailDrawer({
                 <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`} />
                 {statusMeta.label}
               </span>
+              {readyForDelivery && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border bg-emerald-500/10 text-emerald-400 border-emerald-500/30">
+                  <CheckCircle2 className="w-2.5 h-2.5" />
+                  Pronto p/ entrega
+                </span>
+              )}
               {activeProject.clientName && (
                 <span className="text-xs text-[#A1A1AA] truncate">
                   {activeProject.clientName}
@@ -615,14 +644,14 @@ export default function ProjectDetailDrawer({
               </label>
               <div className="flex items-center gap-2">
                 <select
-                  value={pendingReasonStatus || activeProject.status}
+                  value={pendingReasonStatus || effectiveStatus}
                   onChange={(e) => handleStatusChange(e.target.value)}
                   disabled={updatingStatus}
                   className="w-full px-3 py-2 rounded-lg bg-[#141417] border border-[#27272A] text-xs font-medium text-[#F4F4F5] focus:outline-none focus:border-[#FAFAFA]/50"
                 >
                   {PROJECT_STATUS_OPTIONS.map((opt) => (
                     <option key={opt.key} value={opt.key}>
-                      {opt.label}
+                      {opt.dropdownLabel || opt.label}
                     </option>
                   ))}
                 </select>
@@ -630,6 +659,11 @@ export default function ProjectDetailDrawer({
                   <Loader2 className="w-4 h-4 animate-spin text-[#A1A1AA] shrink-0" />
                 )}
               </div>
+              {statusMeta.description && (
+                <p className="text-[11px] text-[#71717A]">
+                  {statusMeta.description}
+                </p>
+              )}
             </div>
 
             <div className="rounded-xl border border-[#27272A] bg-[#09090B]/60 p-4 space-y-1.5">
@@ -736,19 +770,22 @@ export default function ProjectDetailDrawer({
             </div>
           )}
 
-          {activeProject.status === 'CONFIRMADO' && (
+          {readyForDelivery && (
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <p className="text-xs font-semibold text-emerald-400">
-                  Todas as entregas foram concluídas
+                  Pronto p/ entrega — todas as entregas concluídas
                 </p>
                 <p className="text-[11px] text-[#A1A1AA]">
-                  O projeto está confirmado e pronto para ser finalizado.
+                  Finalize o projeto para registrar a avaliação de cliente, produção e elenco.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => handleStatusChange('CONCLUIDO')}
+                onClick={() => {
+                  shouldScrollToEvalRef.current = true;
+                  handleStatusChange('CONCLUIDO');
+                }}
                 disabled={updatingStatus}
                 className="px-3.5 py-2 rounded-lg bg-[#FAFAFA] text-[#09090B] hover:bg-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
               >
@@ -1048,6 +1085,7 @@ export default function ProjectDetailDrawer({
           {(activeProject.status === 'CONCLUIDO' ||
             activeProject.status === 'CANCELADO') && (
             <form
+              ref={evaluationSectionRef}
               onSubmit={handleSaveEvaluation}
               className="rounded-xl border border-[#27272A] bg-[#09090B]/60 p-4 space-y-4"
             >

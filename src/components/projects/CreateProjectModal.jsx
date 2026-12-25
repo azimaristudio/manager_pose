@@ -577,7 +577,7 @@ export default function CreateProjectModal({
               >
                 {PROJECT_STATUS_OPTIONS.map((opt) => (
                   <option key={opt.key} value={opt.key}>
-                    {opt.label}
+                    {opt.dropdownLabel || opt.label}
                   </option>
                 ))}
               </select>

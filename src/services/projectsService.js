@@ -14,9 +14,20 @@ import { toBrazilianTitleCase } from '../utils/textFormatters';
 export const PROJECTS_COLLECTION = 'projects';
 
 export const PROJECT_STATUS_META = {
+  PLANEJADO: {
+    key: 'PLANEJADO',
+    label: 'Planejado',
+    dropdownLabel: 'Planejado — início agendado',
+    description: 'Projeto agendado com data de início futura',
+    badgeClass:
+      'bg-indigo-500/15 text-indigo-400 border border-indigo-500/30',
+    dotClass: 'bg-indigo-400',
+  },
   ATIVO: {
     key: 'ATIVO',
     label: 'Ativo',
+    dropdownLabel: 'Ativo — em andamento',
+    description: 'Projeto aberto aguardando entregas',
     badgeClass:
       'bg-sky-500/15 text-sky-400 border border-sky-500/30',
     dotClass: 'bg-sky-400',
@@ -24,6 +35,8 @@ export const PROJECT_STATUS_META = {
   EM_PRODUCAO: {
     key: 'EM_PRODUCAO',
     label: 'Em produção',
+    dropdownLabel: 'Em produção — checklist ativo',
+    description: 'Checklist de entregas em execução',
     badgeClass:
       'bg-amber-500/15 text-amber-400 border border-amber-500/30',
     dotClass: 'bg-amber-400',
@@ -31,6 +44,8 @@ export const PROJECT_STATUS_META = {
   CONFIRMADO: {
     key: 'CONFIRMADO',
     label: 'Confirmado',
+    dropdownLabel: 'Confirmado — job aprovado',
+    description: 'Aprovação do cliente antes ou fora do checklist',
     badgeClass:
       'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
     dotClass: 'bg-emerald-400',
@@ -38,6 +53,8 @@ export const PROJECT_STATUS_META = {
   CONCLUIDO: {
     key: 'CONCLUIDO',
     label: 'Concluído',
+    dropdownLabel: 'Concluído — encerrado',
+    description: 'Projeto finalizado e pronto para avaliação',
     badgeClass:
       'bg-zinc-500/15 text-zinc-300 border border-zinc-500/30',
     dotClass: 'bg-zinc-400',
@@ -45,6 +62,8 @@ export const PROJECT_STATUS_META = {
   PAUSADO: {
     key: 'PAUSADO',
     label: 'Pausado',
+    dropdownLabel: 'Pausado — interrompido',
+    description: 'Execução pausada manualmente',
     badgeClass:
       'bg-orange-500/15 text-orange-400 border border-orange-500/30',
     dotClass: 'bg-orange-400',
@@ -52,6 +71,8 @@ export const PROJECT_STATUS_META = {
   CANCELADO: {
     key: 'CANCELADO',
     label: 'Cancelado',
+    dropdownLabel: 'Cancelado — encerrado',
+    description: 'Projeto cancelado manualmente',
     badgeClass:
       'bg-rose-500/15 text-rose-400 border border-rose-500/30',
     dotClass: 'bg-rose-400',
@@ -63,10 +84,82 @@ export const PROJECT_STATUS_OPTIONS = Object.values(PROJECT_STATUS_META);
 export const LOCKED_PROJECT_STATUSES = ['PAUSADO', 'CANCELADO', 'CONCLUIDO'];
 
 /**
- * Computes the automatic project status based on deliverables progress.
+ * Returns the local calendar date in YYYY-MM-DD format.
+ */
+export function getLocalTodayIso() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Returns true when startDate is a valid YYYY-MM-DD strictly in the future.
+ */
+export function isFutureStartDate(startDate, todayIso = getLocalTodayIso()) {
+  const cleanStart = cleanText(startDate);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanStart)) return false;
+  return todayIso < cleanStart;
+}
+
+/**
+ * Returns true when an unlocked project has at least one deliverable and all are done.
+ */
+export function isProjectReadyForDelivery(project, nextDeliverables = null) {
+  const currentStatus = normalizeStatus(project?.status);
+  if (LOCKED_PROJECT_STATUSES.includes(currentStatus)) {
+    return false;
+  }
+  const list = Array.isArray(nextDeliverables)
+    ? nextDeliverables
+    : Array.isArray(project?.deliverables)
+    ? project.deliverables
+    : [];
+  if (list.length === 0) return false;
+  return list.every((d) => Boolean(d?.done));
+}
+
+/**
+ * Resolves the effective display/filter status for a project, handling
+ * pre-start date awareness (Planejado vs Ativo) without mutating Firestore.
+ */
+export function resolveEffectiveProjectStatus(
+  project,
+  todayIso = getLocalTodayIso()
+) {
+  const currentStatus = normalizeStatus(project?.status);
+  if (LOCKED_PROJECT_STATUSES.includes(currentStatus)) {
+    return currentStatus;
+  }
+
+  const list = Array.isArray(project?.deliverables)
+    ? project.deliverables
+    : [];
+  const completed = list.filter((d) => Boolean(d?.done)).length;
+
+  if (completed === 0) {
+    if (currentStatus === 'CONFIRMADO') {
+      return 'CONFIRMADO';
+    }
+    if (isFutureStartDate(project?.startDate, todayIso)) {
+      return 'PLANEJADO';
+    }
+    return 'ATIVO';
+  }
+
+  return currentStatus === 'PLANEJADO' ? 'EM_PRODUCAO' : currentStatus;
+}
+
+/**
+ * Computes the automatic project status based on deliverables progress and startDate.
  * Never overrides manually locked statuses (PAUSADO, CANCELADO, CONCLUIDO).
  */
-export function computeDynamicProjectStatus(project, nextDeliverables = null) {
+export function computeDynamicProjectStatus(
+  project,
+  nextDeliverables = null,
+  todayIso = getLocalTodayIso()
+) {
   const currentStatus = normalizeStatus(project?.status);
   if (LOCKED_PROJECT_STATUSES.includes(currentStatus)) {
     return currentStatus;
@@ -87,7 +180,7 @@ export function computeDynamicProjectStatus(project, nextDeliverables = null) {
   if (completed > 0 && completed < total) {
     return 'EM_PRODUCAO';
   }
-  return 'ATIVO';
+  return isFutureStartDate(project?.startDate, todayIso) ? 'PLANEJADO' : 'ATIVO';
 }
 
 const clampRating = (value) => {
@@ -345,18 +438,31 @@ export async function createProject(payload = {}, actor = null) {
     throw new Error('O nome do projeto é obrigatório.');
   }
 
+  const normalizedDeliverables = normalizeDeliverables(payload.deliverables);
+  const completedDeliverables = normalizedDeliverables.filter((d) =>
+    Boolean(d?.done)
+  ).length;
+  const requestedStatus = normalizeStatus(payload.status);
+  const cleanStartDate = cleanText(payload.startDate);
+  const resolvedInitialStatus =
+    requestedStatus === 'ATIVO' &&
+    completedDeliverables === 0 &&
+    isFutureStartDate(cleanStartDate)
+      ? 'PLANEJADO'
+      : requestedStatus;
+
   const docPayload = {
     name,
     clientName: cleanText(payload.clientName),
     producer: cleanText(payload.producer),
-    status: normalizeStatus(payload.status),
-    startDate: cleanText(payload.startDate),
+    status: resolvedInitialStatus,
+    startDate: cleanStartDate,
     endDate: cleanText(payload.endDate),
     description: cleanText(payload.description),
     responsibleBooker: cleanText(payload.responsibleBooker) || actorName,
     linkedPackageTokens: normalizeStringArray(payload.linkedPackageTokens),
     linkedTalentIds: normalizeStringArray(payload.linkedTalentIds),
-    deliverables: normalizeDeliverables(payload.deliverables),
+    deliverables: normalizedDeliverables,
     createdBy: actorName,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
