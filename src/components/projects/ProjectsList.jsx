@@ -16,6 +16,8 @@ import PageHeader from '../ui/PageHeader';
 import { TableRowSkeleton } from '../ui/Skeleton';
 import CreateProjectModal from './CreateProjectModal';
 import ProjectDetailDrawer from './ProjectDetailDrawer';
+import { useAuth } from '../../context/AuthContext';
+import { auth } from '../../firebase';
 import {
   PROJECT_STATUS_META,
   PROJECT_STATUS_OPTIONS,
@@ -28,10 +30,12 @@ import { stripEmojis } from '../../utils/fichaValidation';
 export default function ProjectsList({ talents = [], packages = [] }) {
   const { id: routeProjectId } = useParams();
   const navigate = useNavigate();
+  const { user, authLoading } = useAuth();
 
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -43,23 +47,47 @@ export default function ProjectsList({ talents = [], packages = [] }) {
   );
 
   useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
+      setProjects([]);
+      setErrorMsg('');
+      setLoading(false);
+      return undefined;
+    }
+
     setLoading(true);
     setErrorMsg('');
     const unsub = subscribeProjects(
       (items) => {
         setProjects(Array.isArray(items) ? items : []);
+        setErrorMsg('');
         setLoading(false);
       },
       (err) => {
-        console.error('Erro ao carregar projetos:', err);
-        setErrorMsg('Não foi possível carregar os projetos do Firestore.');
+        console.error('[ProjectsList] Falha ao sincronizar projetos do Firestore:', {
+          code: err?.code,
+          message: err?.message,
+          err,
+        });
+        const baseMsg =
+          err?.code === 'permission-denied'
+            ? 'Não foi possível carregar os projetos do Firestore (permissão negada). Verifique as regras do Firestore ou recarregue sua sessão.'
+            : 'Não foi possível carregar os projetos do Firestore.';
+        const devSuffix =
+          import.meta.env.DEV && err?.code !== 'permission-denied' && (err?.code || err?.message)
+            ? ` (${err?.code || 'erro'}: ${err?.message || ''})`
+            : '';
+        setErrorMsg(`${baseMsg}${devSuffix}`);
         setLoading(false);
       }
     );
     return () => {
       if (typeof unsub === 'function') unsub();
     };
-  }, []);
+  }, [user?.uid, authLoading, retryCount]);
 
   useEffect(() => {
     if (routeProjectId) {
@@ -260,8 +288,19 @@ export default function ProjectsList({ talents = [], packages = [] }) {
       </section>
 
       {errorMsg && (
-        <div className="px-4 py-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-400">
-          {errorMsg}
+        <div
+          role="alert"
+          className="px-4 py-3 rounded-xl bg-red-500/10 border border-[#EF4444]/40 text-xs text-[#EF4444] flex flex-wrap items-center justify-between gap-3"
+        >
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setRetryCount((c) => c + 1)}
+            className="px-3 py-1.5 rounded-lg border border-[#EF4444]/40 bg-red-500/10 hover:bg-red-500/20 text-xs font-semibold text-[#EF4444] inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Tentar novamente
+          </button>
         </div>
       )}
 

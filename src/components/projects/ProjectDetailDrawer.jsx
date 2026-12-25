@@ -20,18 +20,13 @@ import {
   computeProjectProgress,
   deleteProject,
   formatProjectDateBr,
+  getProjectTalentInitials,
+  resolveProjectTalentName,
+  resolveProjectTalentPhoto,
   updateProject,
 } from '../../services/projectsService';
 import { stripEmojis } from '../../utils/fichaValidation';
 import SmartImage from '../ui/SmartImage';
-
-const getTalentDisplayName = (talent) =>
-  stripEmojis(
-    talent?.nomeArtistico || talent?.name || talent?.nomeCompleto || 'Sem nome'
-  ).trim();
-
-const getTalentPhoto = (talent) =>
-  talent?.photo || talent?.fotoPerfil || talent?.profilePhoto || '';
 
 export default function ProjectDetailDrawer({
   project,
@@ -82,10 +77,17 @@ export default function ProjectDetailDrawer({
     return map;
   }, [packages]);
 
-  const safeAllTalents = useMemo(
-    () => (Array.isArray(talents) ? talents.filter((t) => t && t.id) : []),
-    [talents]
-  );
+  const safeAllTalents = useMemo(() => {
+    if (!Array.isArray(talents)) return [];
+    return talents
+      .filter((t) => t && t.id && t.isDeleted !== true)
+      .sort((a, b) =>
+        resolveProjectTalentName(a).localeCompare(
+          resolveProjectTalentName(b),
+          'pt-BR'
+        )
+      );
+  }, [talents]);
 
   const safeAllPackages = useMemo(
     () =>
@@ -493,9 +495,12 @@ export default function ProjectDetailDrawer({
                 {linkedTalentIds.map((tId) => {
                   const talent = talentsById.get(String(tId));
                   const displayName = talent
-                    ? getTalentDisplayName(talent)
+                    ? resolveProjectTalentName(talent)
                     : `Talento (${tId})`;
-                  const photoUrl = talent ? getTalentPhoto(talent) : '';
+                  const photoUrl = talent
+                    ? resolveProjectTalentPhoto(talent)
+                    : '';
+                  const initials = getProjectTalentInitials(displayName);
                   return (
                     <div
                       key={tId}
@@ -506,7 +511,11 @@ export default function ProjectDetailDrawer({
                           <SmartImage
                             src={photoUrl}
                             alt={displayName}
-                            fallbackIcon="user"
+                            fallback={
+                              <div className="w-full h-full flex items-center justify-center bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold uppercase select-none">
+                                {initials}
+                              </div>
+                            }
                             className="w-full h-full object-cover"
                           />
                         </div>
@@ -541,7 +550,7 @@ export default function ProjectDetailDrawer({
                       className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[#141417] text-xs text-left text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
                     >
                       <span className="truncate">
-                        {getTalentDisplayName(t)}
+                        {resolveProjectTalentName(t)}
                       </span>
                       {linked && (
                         <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />

@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   Loader2,
   Package,
@@ -13,18 +14,21 @@ import { useAuth } from '../../context/AuthContext';
 import {
   PROJECT_STATUS_OPTIONS,
   createProject,
+  getProjectTalentInitials,
+  resolveProjectTalentCode,
+  resolveProjectTalentName,
+  resolveProjectTalentPhoto,
   updateProject,
 } from '../../services/projectsService';
 import { stripEmojis } from '../../utils/fichaValidation';
 import SmartImage from '../ui/SmartImage';
 
-const getTalentDisplayName = (talent) =>
-  stripEmojis(
-    talent?.nomeArtistico || talent?.name || talent?.nomeCompleto || 'Sem nome'
-  ).trim();
-
-const getTalentPhoto = (talent) =>
-  talent?.photo || talent?.fotoPerfil || talent?.profilePhoto || '';
+const normalizeSearchText = (value) =>
+  stripEmojis(String(value ?? ''))
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
 
 export default function CreateProjectModal({
   isOpen,
@@ -51,6 +55,13 @@ export default function CreateProjectModal({
   const [talentSearch, setTalentSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [touched, setTouched] = useState({ name: false, clientName: false });
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  const nameInputRef = useRef(null);
+  const clientInputRef = useRef(null);
+  const endDateInputRef = useRef(null);
+  const focusedFieldsRef = useRef({ name: false, clientName: false });
 
   const isEditing = Boolean(initialProject?.id);
 
@@ -104,13 +115,40 @@ export default function CreateProjectModal({
     setNewDeliverableTitle('');
     setTalentSearch('');
     setErrorMsg('');
+    setTouched({ name: false, clientName: false });
+    setSubmitAttempted(false);
+    focusedFieldsRef.current = { name: false, clientName: false };
     setSaving(false);
   }, [isOpen, initialProject, user]);
 
-  const safeTalents = useMemo(
-    () => (Array.isArray(talents) ? talents.filter((t) => t && t.id) : []),
-    [talents]
-  );
+  const fieldErrors = useMemo(() => {
+    const cleanName = stripEmojis(name).trim();
+    const cleanClient = stripEmojis(clientName).trim();
+    return {
+      name: !cleanName
+        ? 'Campo obrigatório — preencha o nome do projeto.'
+        : '',
+      clientName: !cleanClient
+        ? 'Campo obrigatório — informe o cliente ou marca.'
+        : '',
+      endDate:
+        startDate && endDate && endDate < startDate
+          ? 'A data final não pode ser anterior à data inicial.'
+          : '',
+    };
+  }, [name, clientName, startDate, endDate]);
+
+  const safeTalents = useMemo(() => {
+    if (!Array.isArray(talents)) return [];
+    return talents
+      .filter((t) => t && t.id && t.isDeleted !== true)
+      .sort((a, b) =>
+        resolveProjectTalentName(a).localeCompare(
+          resolveProjectTalentName(b),
+          'pt-BR'
+        )
+      );
+  }, [talents]);
 
   const safePackages = useMemo(
     () =>
@@ -121,18 +159,70 @@ export default function CreateProjectModal({
   );
 
   const filteredTalents = useMemo(() => {
-    const q = stripEmojis(talentSearch).trim().toLowerCase();
-    if (!q) return safeTalents.slice(0, 40);
+    const rawQuery = stripEmojis(talentSearch).trim().toLowerCase();
+    const normalizedQuery = normalizeSearchText(talentSearch);
+    if (!normalizedQuery) return safeTalents.slice(0, 40);
     return safeTalents
       .filter((t) => {
-        const display = getTalentDisplayName(t).toLowerCase();
-        const code = String(t?.codigo || '').toLowerCase();
-        return display.includes(q) || code.includes(q);
+        const display = resolveProjectTalentName(t);
+        const displayLower = display.toLowerCase();
+        const displayNorm = normalizeSearchText(display);
+        const fullNameNorm = normalizeSearchText(
+          t?.fullName || t?.personal?.fullName || t?.nomeCompleto || ''
+        );
+        const codeNorm = normalizeSearchText(resolveProjectTalentCode(t));
+        return (
+          displayLower.includes(rawQuery) ||
+          displayNorm.includes(normalizedQuery) ||
+          fullNameNorm.includes(normalizedQuery) ||
+          codeNorm.includes(normalizedQuery)
+        );
       })
       .slice(0, 40);
   }, [safeTalents, talentSearch]);
 
   if (!isOpen) return null;
+
+  const showNameError = Boolean(
+    (touched.name || submitAttempted) && fieldErrors.name
+  );
+  const showClientError = Boolean(
+    (touched.clientName || submitAttempted) && fieldErrors.clientName
+  );
+  const showEndDateError = Boolean(fieldErrors.endDate);
+  const hasValidationErrors = Boolean(
+    fieldErrors.name || fieldErrors.clientName || fieldErrors.endDate
+  );
+  const showSummaryBanner = submitAttempted && hasValidationErrors;
+
+  const handleFieldFocus = (field) => {
+    focusedFieldsRef.current[field] = true;
+  };
+
+  const handleFieldBlur = (field) => {
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  };
+
+  const handleFormScroll = () => {
+    const nextPatch = {};
+    if (
+      focusedFieldsRef.current.name &&
+      !touched.name &&
+      !stripEmojis(name).trim()
+    ) {
+      nextPatch.name = true;
+    }
+    if (
+      focusedFieldsRef.current.clientName &&
+      !touched.clientName &&
+      !stripEmojis(clientName).trim()
+    ) {
+      nextPatch.clientName = true;
+    }
+    if (Object.keys(nextPatch).length > 0) {
+      setTouched((prev) => ({ ...prev, ...nextPatch }));
+    }
+  };
 
   const toggleTalent = (talentId) => {
     const idStr = String(talentId);
@@ -172,24 +262,28 @@ export default function CreateProjectModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitAttempted(true);
+    setTouched({ name: true, clientName: true });
+    setErrorMsg('');
+
+    if (fieldErrors.name || fieldErrors.clientName || fieldErrors.endDate) {
+      const firstInvalidRef = fieldErrors.name
+        ? nameInputRef
+        : fieldErrors.clientName
+        ? clientInputRef
+        : endDateInputRef;
+      const targetEl = firstInvalidRef.current;
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        targetEl.focus({ preventScroll: true });
+      }
+      return;
+    }
+
     const cleanName = stripEmojis(name).trim();
     const cleanClient = stripEmojis(clientName).trim();
 
-    if (!cleanName) {
-      setErrorMsg('Informe o nome do projeto ou campanha.');
-      return;
-    }
-    if (!cleanClient) {
-      setErrorMsg('Informe o cliente ou marca vinculada.');
-      return;
-    }
-    if (startDate && endDate && endDate < startDate) {
-      setErrorMsg('A data final não pode ser anterior à data inicial.');
-      return;
-    }
-
     setSaving(true);
-    setErrorMsg('');
 
     const payload = {
       name: cleanName,
@@ -256,42 +350,109 @@ export default function CreateProjectModal({
         {/* Form Body */}
         <form
           onSubmit={handleSubmit}
+          onScroll={handleFormScroll}
+          noValidate
           className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-5"
         >
+          {showSummaryBanner && (
+            <div
+              role="alert"
+              className="px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-[#EF4444]/40 text-xs font-medium text-[#EF4444] flex items-center gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>
+                Preencha os campos obrigatórios destacados em vermelho antes de
+                continuar.
+              </span>
+            </div>
+          )}
+
           {errorMsg && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-400">
-              {errorMsg}
+            <div
+              role="alert"
+              className="px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-[#EF4444]/40 text-xs text-[#EF4444] flex items-center gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
             </div>
           )}
 
           {/* Identificação */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
-                Nome do Projeto / Campanha *
+              <label
+                htmlFor="project-name-input"
+                className="block text-xs font-medium text-[#A1A1AA] mb-1.5"
+              >
+                Nome do Projeto / Campanha{' '}
+                <span className="text-[#EF4444]" aria-hidden="true">
+                  *
+                </span>
               </label>
               <input
+                id="project-name-input"
+                ref={nameInputRef}
                 type="text"
                 value={name}
                 onChange={(e) => setName(stripEmojis(e.target.value))}
+                onFocus={() => handleFieldFocus('name')}
+                onBlur={() => handleFieldBlur('name')}
                 placeholder="Ex: Campanha Verão 2027"
-                required
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] text-base sm:text-sm text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-[#FAFAFA]/60"
+                aria-required="true"
+                aria-invalid={showNameError}
+                className={`w-full px-3.5 py-2.5 rounded-xl bg-[#09090B] border text-base sm:text-sm text-[#F4F4F5] placeholder-[#71717A] focus:outline-none transition-colors ${
+                  showNameError
+                    ? 'border-[#EF4444] focus:border-[#EF4444] ring-1 ring-[#EF4444]/30 focus:ring-2 focus:ring-[#EF4444]/40'
+                    : 'border-[#27272A] focus:border-[#FAFAFA]/60'
+                }`}
               />
+              {showNameError && (
+                <p
+                  role="alert"
+                  className="mt-1.5 text-xs font-medium text-[#EF4444] flex items-center gap-1.5"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{fieldErrors.name}</span>
+                </p>
+              )}
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
-                Cliente / Marca *
+              <label
+                htmlFor="project-client-input"
+                className="block text-xs font-medium text-[#A1A1AA] mb-1.5"
+              >
+                Cliente / Marca{' '}
+                <span className="text-[#EF4444]" aria-hidden="true">
+                  *
+                </span>
               </label>
               <input
+                id="project-client-input"
+                ref={clientInputRef}
                 type="text"
                 value={clientName}
                 onChange={(e) => setClientName(stripEmojis(e.target.value))}
+                onFocus={() => handleFieldFocus('clientName')}
+                onBlur={() => handleFieldBlur('clientName')}
                 placeholder="Ex: Farm, Renner, Magazine..."
-                required
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] text-base sm:text-sm text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-[#FAFAFA]/60"
+                aria-required="true"
+                aria-invalid={showClientError}
+                className={`w-full px-3.5 py-2.5 rounded-xl bg-[#09090B] border text-base sm:text-sm text-[#F4F4F5] placeholder-[#71717A] focus:outline-none transition-colors ${
+                  showClientError
+                    ? 'border-[#EF4444] focus:border-[#EF4444] ring-1 ring-[#EF4444]/30 focus:ring-2 focus:ring-[#EF4444]/40'
+                    : 'border-[#27272A] focus:border-[#FAFAFA]/60'
+                }`}
               />
+              {showClientError && (
+                <p
+                  role="alert"
+                  className="mt-1.5 text-xs font-medium text-[#EF4444] flex items-center gap-1.5"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{fieldErrors.clientName}</span>
+                </p>
+              )}
             </div>
           </div>
 
@@ -357,15 +518,34 @@ export default function CreateProjectModal({
             </div>
 
             <div className="min-w-0 w-full overflow-hidden">
-              <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
+              <label
+                htmlFor="project-end-date-input"
+                className="block text-xs font-medium text-[#A1A1AA] mb-1.5"
+              >
                 Data Final / Entrega
               </label>
               <input
+                id="project-end-date-input"
+                ref={endDateInputRef}
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="block w-full min-w-0 max-w-full box-border appearance-none px-3.5 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] text-base sm:text-sm text-[#F4F4F5] focus:outline-none focus:border-[#FAFAFA]/60"
+                aria-invalid={showEndDateError}
+                className={`block w-full min-w-0 max-w-full box-border appearance-none px-3.5 py-2.5 rounded-xl bg-[#09090B] border text-base sm:text-sm text-[#F4F4F5] focus:outline-none transition-colors ${
+                  showEndDateError
+                    ? 'border-[#EF4444] focus:border-[#EF4444] ring-1 ring-[#EF4444]/30 focus:ring-2 focus:ring-[#EF4444]/40'
+                    : 'border-[#27272A] focus:border-[#FAFAFA]/60'
+                }`}
               />
+              {showEndDateError && (
+                <p
+                  role="alert"
+                  className="mt-1.5 text-xs font-medium text-[#EF4444] flex items-center gap-1.5"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{fieldErrors.endDate}</span>
+                </p>
+              )}
             </div>
           </div>
 
@@ -467,8 +647,9 @@ export default function CreateProjectModal({
                 {filteredTalents.map((t) => {
                   const idStr = String(t.id);
                   const selected = linkedTalentIds.includes(idStr);
-                  const displayName = getTalentDisplayName(t);
-                  const photoUrl = getTalentPhoto(t);
+                  const displayName = resolveProjectTalentName(t);
+                  const photoUrl = resolveProjectTalentPhoto(t);
+                  const initials = getProjectTalentInitials(displayName);
                   return (
                     <button
                       key={idStr}
@@ -485,7 +666,11 @@ export default function CreateProjectModal({
                           <SmartImage
                             src={photoUrl}
                             alt={displayName}
-                            fallbackIcon="user"
+                            fallback={
+                              <div className="w-full h-full flex items-center justify-center bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold uppercase select-none">
+                                {initials}
+                              </div>
+                            }
                             className="w-full h-full object-cover"
                           />
                         </div>

@@ -7,8 +7,9 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import { stripEmojis } from '../utils/fichaValidation';
+import { toBrazilianTitleCase } from '../utils/textFormatters';
 
 export const PROJECTS_COLLECTION = 'projects';
 
@@ -60,6 +61,68 @@ export const PROJECT_STATUS_META = {
 export const PROJECT_STATUS_OPTIONS = Object.values(PROJECT_STATUS_META);
 
 const cleanText = (value) => stripEmojis(String(value ?? '')).trim();
+
+/**
+ * Resolves a talent's display name in PT-BR Title Case across all supported
+ * Firestore/normalized talent schemas.
+ */
+export function resolveProjectTalentName(talent) {
+  if (!talent || typeof talent !== 'object') return 'Talento sem nome';
+  const candidates = [
+    talent.stageName,
+    talent.personal?.stageName,
+    talent.nomeArtistico,
+    talent.fullName,
+    talent.personal?.fullName,
+    talent.nomeCompleto,
+    talent.name,
+  ];
+  for (const raw of candidates) {
+    const cleaned = cleanText(raw);
+    if (cleaned) {
+      return toBrazilianTitleCase(cleaned) || cleaned;
+    }
+  }
+  return 'Talento sem nome';
+}
+
+/**
+ * Resolves the best available avatar/thumbnail URL for a talent.
+ */
+export function resolveProjectTalentPhoto(talent) {
+  if (!talent || typeof talent !== 'object') return '';
+  const candidates = [
+    talent.photoUrl,
+    talent.coverUrl,
+    talent.photo,
+    talent.fotoPerfil,
+    talent.profilePhoto,
+    Array.isArray(talent.galleryUrls) ? talent.galleryUrls[0] : '',
+  ];
+  for (const url of candidates) {
+    const cleaned = String(url ?? '').trim();
+    if (cleaned) return cleaned;
+  }
+  return '';
+}
+
+/**
+ * Resolves the talent's agency code (e.g. EV-1234) without emojis.
+ */
+export function resolveProjectTalentCode(talent) {
+  if (!talent || typeof talent !== 'object') return '';
+  return cleanText(talent.code || talent.codigo || '');
+}
+
+/**
+ * Extracts 1-2 uppercase initials from a resolved talent display name.
+ */
+export function getProjectTalentInitials(displayName) {
+  const parts = cleanText(displayName).split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'T';
+  if (parts.length === 1) return parts[0].charAt(0).toLocaleUpperCase('pt-BR');
+  return `${parts[0].charAt(0)}${parts[parts.length - 1].charAt(0)}`.toLocaleUpperCase('pt-BR');
+}
 
 const normalizeStatus = (rawStatus) => {
   const key = cleanText(rawStatus).toUpperCase().replace(/\s+/g, '_');
@@ -159,6 +222,10 @@ export function formatProjectDateBr(dateStr) {
 }
 
 export function subscribeProjects(onData, onError) {
+  if (!auth.currentUser) {
+    return () => {};
+  }
+
   const colRef = collection(db, PROJECTS_COLLECTION);
   return onSnapshot(
     colRef,
@@ -174,7 +241,11 @@ export function subscribeProjects(onData, onError) {
       onData?.(items);
     },
     (err) => {
-      console.error('Erro ao assinar projetos:', err);
+      console.error('[projectsService] Erro ao assinar projetos:', {
+        code: err?.code,
+        message: err?.message,
+        err,
+      });
       onError?.(err);
     }
   );
@@ -207,8 +278,17 @@ export async function createProject(payload = {}, actor = null) {
     updatedAt: serverTimestamp(),
   };
 
-  const ref = await addDoc(collection(db, PROJECTS_COLLECTION), docPayload);
-  return ref.id;
+  try {
+    const ref = await addDoc(collection(db, PROJECTS_COLLECTION), docPayload);
+    return ref.id;
+  } catch (err) {
+    console.error('[projectsService] Erro ao criar projeto:', {
+      code: err?.code,
+      message: err?.message,
+      err,
+    });
+    throw err;
+  }
 }
 
 export async function updateProject(projectId, updates = {}, actor = null) {
@@ -269,7 +349,17 @@ export async function updateProject(projectId, updates = {}, actor = null) {
     }
   }
 
-  await updateDoc(doc(db, PROJECTS_COLLECTION, id), patch);
+  try {
+    await updateDoc(doc(db, PROJECTS_COLLECTION, id), patch);
+  } catch (err) {
+    console.error('[projectsService] Erro ao atualizar projeto:', {
+      projectId: id,
+      code: err?.code,
+      message: err?.message,
+      err,
+    });
+    throw err;
+  }
 }
 
 export async function deleteProject(projectId) {
@@ -277,5 +367,15 @@ export async function deleteProject(projectId) {
   if (!id) {
     throw new Error('ID do projeto inválido.');
   }
-  await deleteDoc(doc(db, PROJECTS_COLLECTION, id));
+  try {
+    await deleteDoc(doc(db, PROJECTS_COLLECTION, id));
+  } catch (err) {
+    console.error('[projectsService] Erro ao excluir projeto:', {
+      projectId: id,
+      code: err?.code,
+      message: err?.message,
+      err,
+    });
+    throw err;
+  }
 }
