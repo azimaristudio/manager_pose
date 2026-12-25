@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -23,6 +23,15 @@ import {
 import { stripEmojis } from '../../utils/fichaValidation';
 import SmartImage from '../ui/SmartImage';
 
+const MODAL_TRANSITION_MS = 220;
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
+}
+
 const normalizeSearchText = (value) =>
   stripEmojis(String(value ?? ''))
     .normalize('NFD')
@@ -39,6 +48,11 @@ export default function CreateProjectModal({
   packages = [],
 }) {
   const { user } = useAuth();
+
+  const [isMounted, setIsMounted] = useState(Boolean(isOpen));
+  const [isVisible, setIsVisible] = useState(false);
+  const closeTimerRef = useRef(null);
+  const enterRafRef = useRef(null);
 
   const [name, setName] = useState('');
   const [clientName, setClientName] = useState('');
@@ -64,6 +78,87 @@ export default function CreateProjectModal({
   const focusedFieldsRef = useRef({ name: false, clientName: false });
 
   const isEditing = Boolean(initialProject?.id);
+
+  const clearAnimationHandles = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (enterRafRef.current !== null) {
+      cancelAnimationFrame(enterRafRef.current);
+      enterRafRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearAnimationHandles, [clearAnimationHandles]);
+
+  useEffect(() => {
+    if (isOpen) {
+      clearAnimationHandles();
+      setIsMounted(true);
+
+      if (prefersReducedMotion()) {
+        setIsVisible(true);
+        return undefined;
+      }
+
+      enterRafRef.current = requestAnimationFrame(() => {
+        enterRafRef.current = requestAnimationFrame(() => {
+          enterRafRef.current = null;
+          setIsVisible(true);
+        });
+      });
+      return undefined;
+    }
+
+    if (!isOpen && isMounted) {
+      clearAnimationHandles();
+      setIsVisible(false);
+      const delay = prefersReducedMotion() ? 0 : MODAL_TRANSITION_MS;
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
+        setIsMounted(false);
+      }, delay);
+    }
+
+    return undefined;
+  }, [isOpen, isMounted, clearAnimationHandles]);
+
+  const requestClose = useCallback(
+    ({ force = false } = {}) => {
+      if (saving && !force) return;
+      clearAnimationHandles();
+
+      if (prefersReducedMotion()) {
+        setIsVisible(false);
+        setIsMounted(false);
+        onClose?.();
+        return;
+      }
+
+      setIsVisible(false);
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
+        setIsMounted(false);
+        onClose?.();
+      }, MODAL_TRANSITION_MS);
+    },
+    [saving, clearAnimationHandles, onClose]
+  );
+
+  useEffect(() => {
+    if (!isMounted || !isVisible) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        requestClose();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMounted, isVisible, requestClose]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -181,7 +276,7 @@ export default function CreateProjectModal({
       .slice(0, 40);
   }, [safeTalents, talentSearch]);
 
-  if (!isOpen) return null;
+  if (!isMounted) return null;
 
   const showNameError = Boolean(
     (touched.name || submitAttempted) && fieldErrors.name
@@ -307,7 +402,7 @@ export default function CreateProjectModal({
         savedId = await createProject(payload, user);
       }
       onSaved?.(savedId, isEditing);
-      onClose?.();
+      requestClose({ force: true });
     } catch (err) {
       console.error('Erro ao salvar projeto:', err);
       setErrorMsg(
@@ -320,16 +415,30 @@ export default function CreateProjectModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="create-project-modal-title"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4 transition-opacity duration-[220ms] ease-out motion-reduce:transition-none ${
+        isVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+      }`}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) onClose?.();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
-      <div className="w-full max-w-3xl max-h-[92vh] bg-[#141417] border border-[#27272A] rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <div
+        className={`w-full max-w-3xl max-h-[92vh] bg-[#141417] border border-[#27272A] rounded-2xl shadow-2xl flex flex-col overflow-hidden transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-[opacity,transform] ${
+          isVisible
+            ? 'opacity-100 translate-y-0 scale-100'
+            : 'opacity-0 translate-y-3 scale-[0.98]'
+        }`}
+      >
         {/* Header */}
         <div className="flex items-center justify-between gap-4 px-5 sm:px-6 py-4 border-b border-[#27272A]">
           <div>
-            <h2 className="font-serif text-2xl font-semibold text-[#F4F4F5] tracking-tight">
+            <h2
+              id="create-project-modal-title"
+              className="font-serif text-2xl font-semibold text-[#F4F4F5] tracking-tight"
+            >
               {isEditing ? 'Editar Projeto' : 'Novo Projeto'}
             </h2>
             <p className="text-xs text-[#A1A1AA] mt-0.5">
@@ -338,7 +447,7 @@ export default function CreateProjectModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => requestClose()}
             disabled={saving}
             aria-label="Fechar modal"
             className="p-2 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer disabled:opacity-50"
@@ -742,7 +851,7 @@ export default function CreateProjectModal({
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#27272A]">
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => requestClose()}
               disabled={saving}
               className="px-4 py-2.5 rounded-xl border border-[#27272A] text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/50 transition-colors cursor-pointer disabled:opacity-50"
             >
