@@ -30,6 +30,7 @@ const LAUNCH_ENABLED_MODULES = new Set([
   'Talentos',
   'Contatos',
   'Envios',
+  'Projetos',
   'Calendário',
   'Pacotes',
 ]);

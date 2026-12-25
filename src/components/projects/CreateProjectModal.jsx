@@ -1,684 +1,575 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  X,
-  PlusCircle,
-  Calendar,
-  Clock,
+  Check,
+  Loader2,
+  Package,
   Plus,
-  Bold,
-  Italic,
-  Underline,
-  Strikethrough,
-  ListOrdered,
-  List,
-  Outdent,
-  Indent,
-  AlignLeft,
-  AlignCenter,
-  AlignRight,
-  AlignJustify,
-  ChevronDown,
+  Search,
+  Trash2,
+  Users,
+  X,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import {
+  PROJECT_STATUS_OPTIONS,
+  createProject,
+  updateProject,
+} from '../../services/projectsService';
+import { stripEmojis } from '../../utils/fichaValidation';
+import SmartImage from '../ui/SmartImage';
 
-const INITIAL_FORM_STATE = {
-  department: '',
-  projectName: '',
-  client: '',
-  producer: '',
-  allDay: false,
-  workDates: [
-    {
-      date: '30/10/2026',
-      startTime: '',
-      endTime: '',
-    },
-  ],
-  description: '',
-  medias: '',
-  type: '',
-  products: '',
-  exclusivity: false,
-  exclusivityNote: '',
-  usagePeriodCount: '',
-  usagePeriodUnit: 'dia(s)',
-  usageStartDate: '',
-  usageEndDate: '',
-  exclusivityTerritory: '',
-};
+const getTalentDisplayName = (talent) =>
+  stripEmojis(
+    talent?.nomeArtistico || talent?.name || talent?.nomeCompleto || 'Sem nome'
+  ).trim();
+
+const getTalentPhoto = (talent) =>
+  talent?.photo || talent?.fotoPerfil || talent?.profilePhoto || '';
 
 export default function CreateProjectModal({
   isOpen,
   onClose,
-  onSaveProject,
-  initialData = null,
+  onSaved,
+  initialProject = null,
+  talents = [],
+  packages = [],
 }) {
-  const [formData, setFormData] = useState(INITIAL_FORM_STATE);
-  const [showExclusivityNote, setShowExclusivityNote] = useState(false);
+  const { user } = useAuth();
+
+  const [name, setName] = useState('');
+  const [clientName, setClientName] = useState('');
+  const [producer, setProducer] = useState('');
+  const [status, setStatus] = useState('ATIVO');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [responsibleBooker, setResponsibleBooker] = useState('');
+  const [description, setDescription] = useState('');
+  const [linkedTalentIds, setLinkedTalentIds] = useState([]);
+  const [linkedPackageTokens, setLinkedPackageTokens] = useState([]);
+  const [deliverables, setDeliverables] = useState([]);
+  const [newDeliverableTitle, setNewDeliverableTitle] = useState('');
+  const [talentSearch, setTalentSearch] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const isEditing = Boolean(initialProject?.id);
 
   useEffect(() => {
-    if (isOpen) {
-      if (initialData) {
-        setFormData({
-          ...INITIAL_FORM_STATE,
-          ...initialData,
-        });
-      } else {
-        setFormData(INITIAL_FORM_STATE);
-        setShowExclusivityNote(false);
-      }
+    if (!isOpen) return;
+
+    if (initialProject) {
+      setName(initialProject.name || '');
+      setClientName(initialProject.clientName || '');
+      setProducer(initialProject.producer || '');
+      setStatus(initialProject.status || 'ATIVO');
+      setStartDate(initialProject.startDate || '');
+      setEndDate(initialProject.endDate || '');
+      setResponsibleBooker(initialProject.responsibleBooker || '');
+      setDescription(initialProject.description || '');
+      setLinkedTalentIds(
+        Array.isArray(initialProject.linkedTalentIds)
+          ? initialProject.linkedTalentIds
+          : []
+      );
+      setLinkedPackageTokens(
+        Array.isArray(initialProject.linkedPackageTokens)
+          ? initialProject.linkedPackageTokens
+          : []
+      );
+      setDeliverables(
+        Array.isArray(initialProject.deliverables)
+          ? initialProject.deliverables.map((d, idx) => ({
+              id: d?.id || `deliv-${idx + 1}`,
+              title: d?.title || '',
+              done: Boolean(d?.done),
+            }))
+          : []
+      );
+    } else {
+      const defaultBooker = stripEmojis(
+        user?.displayName || user?.name || user?.email || ''
+      ).trim();
+      setName('');
+      setClientName('');
+      setProducer('');
+      setStatus('ATIVO');
+      setStartDate('');
+      setEndDate('');
+      setResponsibleBooker(defaultBooker);
+      setDescription('');
+      setLinkedTalentIds([]);
+      setLinkedPackageTokens([]);
+      setDeliverables([]);
     }
-  }, [isOpen, initialData]);
+    setNewDeliverableTitle('');
+    setTalentSearch('');
+    setErrorMsg('');
+    setSaving(false);
+  }, [isOpen, initialProject, user]);
+
+  const safeTalents = useMemo(
+    () => (Array.isArray(talents) ? talents.filter((t) => t && t.id) : []),
+    [talents]
+  );
+
+  const safePackages = useMemo(
+    () =>
+      Array.isArray(packages)
+        ? packages.filter((p) => p && (p.token || p.id) && p.isDeleted !== true)
+        : [],
+    [packages]
+  );
+
+  const filteredTalents = useMemo(() => {
+    const q = stripEmojis(talentSearch).trim().toLowerCase();
+    if (!q) return safeTalents.slice(0, 40);
+    return safeTalents
+      .filter((t) => {
+        const display = getTalentDisplayName(t).toLowerCase();
+        const code = String(t?.codigo || '').toLowerCase();
+        return display.includes(q) || code.includes(q);
+      })
+      .slice(0, 40);
+  }, [safeTalents, talentSearch]);
 
   if (!isOpen) return null;
 
-  const handleFieldChange = (field, value) => {
-    setFormData((prev) => ({
+  const toggleTalent = (talentId) => {
+    const idStr = String(talentId);
+    setLinkedTalentIds((prev) =>
+      prev.includes(idStr)
+        ? prev.filter((item) => item !== idStr)
+        : [...prev, idStr]
+    );
+  };
+
+  const togglePackage = (token) => {
+    const tokenStr = String(token);
+    setLinkedPackageTokens((prev) =>
+      prev.includes(tokenStr)
+        ? prev.filter((item) => item !== tokenStr)
+        : [...prev, tokenStr]
+    );
+  };
+
+  const handleAddDeliverable = () => {
+    const clean = stripEmojis(newDeliverableTitle).trim();
+    if (!clean) return;
+    setDeliverables((prev) => [
       ...prev,
-      [field]: value,
-    }));
+      {
+        id: `deliv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: clean,
+        done: false,
+      },
+    ]);
+    setNewDeliverableTitle('');
   };
 
-  const handleDateRowChange = (index, key, value) => {
-    setFormData((prev) => {
-      const updated = [...prev.workDates];
-      updated[index] = { ...updated[index], [key]: value };
-      return { ...prev, workDates: updated };
-    });
+  const handleRemoveDeliverable = (id) => {
+    setDeliverables((prev) => prev.filter((d) => d.id !== id));
   };
 
-  const handleAddDateRow = () => {
-    setFormData((prev) => ({
-      ...prev,
-      workDates: [
-        ...prev.workDates,
-        { date: '31/10/2026', startTime: '', endTime: '' },
-      ],
-    }));
-  };
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (onSaveProject) {
-      onSaveProject(formData);
+    const cleanName = stripEmojis(name).trim();
+    const cleanClient = stripEmojis(clientName).trim();
+
+    if (!cleanName) {
+      setErrorMsg('Informe o nome do projeto ou campanha.');
+      return;
     }
-    onClose();
+    if (!cleanClient) {
+      setErrorMsg('Informe o cliente ou marca vinculada.');
+      return;
+    }
+    if (startDate && endDate && endDate < startDate) {
+      setErrorMsg('A data final não pode ser anterior à data inicial.');
+      return;
+    }
+
+    setSaving(true);
+    setErrorMsg('');
+
+    const payload = {
+      name: cleanName,
+      clientName: cleanClient,
+      producer: stripEmojis(producer).trim(),
+      status,
+      startDate,
+      endDate,
+      responsibleBooker: stripEmojis(responsibleBooker).trim(),
+      description: stripEmojis(description).trim(),
+      linkedTalentIds,
+      linkedPackageTokens,
+      deliverables,
+    };
+
+    try {
+      let savedId = initialProject?.id || '';
+      if (isEditing) {
+        await updateProject(initialProject.id, payload, user);
+      } else {
+        savedId = await createProject(payload, user);
+      }
+      onSaved?.(savedId, isEditing);
+      onClose?.();
+    } catch (err) {
+      console.error('Erro ao salvar projeto:', err);
+      setErrorMsg(
+        err?.message || 'Não foi possível salvar o projeto. Tente novamente.'
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center overflow-y-auto py-6 px-4"
-      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !saving) onClose?.();
+      }}
     >
-      <div
-        className="bg-[#141417] w-full max-w-[780px] rounded-xs shadow-2xl border border-[#27272A] overflow-hidden my-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Cabeçalho do Modal */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#27272A]">
-          <h2 className="text-[18px] text-white font-bold tracking-tight">
-            Projeto{' '}
-            <span className="font-normal text-[#A1A1AA]">
-              / #{initialData?.id || 0}
-            </span>
-          </h2>
+      <div className="w-full max-w-3xl max-h-[92vh] bg-[#141417] border border-[#27272A] rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-4 px-5 sm:px-6 py-4 border-b border-[#27272A]">
+          <div>
+            <h2 className="font-serif text-2xl font-semibold text-[#F4F4F5] tracking-tight">
+              {isEditing ? 'Editar Projeto' : 'Novo Projeto'}
+            </h2>
+            <p className="text-xs text-[#A1A1AA] mt-0.5">
+              Campanha, produção, entregas e vínculos operacionais
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            title="Fechar"
-            className="text-[#A1A1AA] hover:text-white p-1 transition-colors cursor-pointer"
+            disabled={saving}
+            aria-label="Fechar modal"
+            className="p-2 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer disabled:opacity-50"
           >
-            <X className="w-4 h-4 stroke-[2.5]" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Corpo do Formulário */}
-        <form onSubmit={handleSubmit}>
-          <div className="px-6 sm:px-10 py-6 space-y-3.5 max-h-[78vh] overflow-y-auto text-[12px] text-[#A1A1AA]">
-            {/* Departamento */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4">
-              <label className="sm:col-span-3 sm:text-right text-[#A1A1AA] font-normal">
-                Departamento
+        {/* Form Body */}
+        <form
+          onSubmit={handleSubmit}
+          className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-5"
+        >
+          {errorMsg && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-400">
+              {errorMsg}
+            </div>
+          )}
+
+          {/* Identificação */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
+                Nome do Projeto / Campanha *
               </label>
-              <div className="sm:col-span-9">
-                <div className="relative w-full sm:w-64">
-                  <select
-                    value={formData.department}
-                    onChange={(e) =>
-                      handleFieldChange('department', e.target.value)
-                    }
-                    className="w-full h-8 px-2.5 pr-7 border border-[#27272A] rounded-xs bg-[#141417] text-white font-semibold text-[12px] appearance-none focus:outline-none focus:border-[#FAFAFA]/45"
-                  >
-                    <option value="">Faça uma seleção</option>
-                    <option value="Comercial">Comercial</option>
-                    <option value="Fashion">Fashion</option>
-                    <option value="Editorial">Editorial</option>
-                    <option value="Publicidade">Publicidade</option>
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-              </div>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(stripEmojis(e.target.value))}
+                placeholder="Ex: Campanha Verão 2027"
+                required
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] text-base sm:text-sm text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-[#FAFAFA]/60"
+              />
             </div>
 
-            {/* Nome do Projeto * */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4">
-              <label className="sm:col-span-3 sm:text-right text-[#A1A1AA] font-normal">
-                Nome do Projeto <span className="text-red-500">*</span>
+            <div>
+              <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
+                Cliente / Marca *
               </label>
-              <div className="sm:col-span-9">
-                <input
-                  type="text"
-                  value={formData.projectName}
-                  onChange={(e) =>
-                    handleFieldChange('projectName', e.target.value)
-                  }
-                  className="w-full h-8 px-2.5 border border-[#27272A] rounded-xs text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-              </div>
-            </div>
-
-            {/* Cliente * */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4">
-              <label className="sm:col-span-3 sm:text-right text-[#A1A1AA] font-normal">
-                Cliente <span className="text-red-500">*</span>
-              </label>
-              <div className="sm:col-span-9 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={formData.client}
-                  onChange={(e) => handleFieldChange('client', e.target.value)}
-                  className="w-full sm:w-60 h-8 px-2.5 border border-[#27272A] rounded-xs text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-                <button
-                  type="button"
-                  title="Adicionar Cliente"
-                  className="text-[#F4F4F5] hover:text-[#F4F4F5] transition-colors cursor-pointer"
-                >
-                  <PlusCircle className="w-4 h-4 fill-[#F4F4F5] text-white" />
-                </button>
-              </div>
-            </div>
-
-            {/* Produtor */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4">
-              <label className="sm:col-span-3 sm:text-right text-[#A1A1AA] font-normal">
-                Produtor
-              </label>
-              <div className="sm:col-span-9 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={formData.producer}
-                  onChange={(e) =>
-                    handleFieldChange('producer', e.target.value)
-                  }
-                  className="w-full sm:w-60 h-8 px-2.5 border border-[#27272A] rounded-xs text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-                <button
-                  type="button"
-                  title="Adicionar Produtor"
-                  className="text-[#F4F4F5] hover:text-[#F4F4F5] transition-colors cursor-pointer"
-                >
-                  <PlusCircle className="w-4 h-4 fill-[#F4F4F5] text-white" />
-                </button>
-              </div>
-            </div>
-
-            {/* Data do trabalho* */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 items-start gap-2 sm:gap-4 pt-1">
-              <label className="sm:col-span-3 sm:text-right text-[#A1A1AA] font-normal pt-0.5">
-                Data do trabalho<span className="text-red-500">*</span>
-              </label>
-              <div className="sm:col-span-9 space-y-2.5">
-                {/* Checkbox Dia inteiro */}
-                <label className="inline-flex items-center gap-2 cursor-pointer select-none text-[#A1A1AA]">
-                  <input
-                    type="checkbox"
-                    checked={formData.allDay}
-                    onChange={(e) =>
-                      handleFieldChange('allDay', e.target.checked)
-                    }
-                    className="w-3.5 h-3.5 rounded-xs border-[#27272A] text-[#F4F4F5] focus:ring-[#FAFAFA]/30"
-                  />
-                  <span>Dia inteiro</span>
-                </label>
-
-                {/* Linhas de Data e Hora */}
-                <div className="space-y-2">
-                  {formData.workDates.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="flex flex-wrap items-center gap-2"
-                    >
-                      <Calendar className="w-4 h-4 text-[#F4F4F5] shrink-0" />
-                      <input
-                        type="text"
-                        value={item.date}
-                        onChange={(e) =>
-                          handleDateRowChange(idx, 'date', e.target.value)
-                        }
-                        placeholder="DD/MM/AAAA"
-                        className="w-24 h-8 px-2 border border-[#27272A] rounded-xs text-center font-semibold text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                      />
-
-                      {!formData.allDay && (
-                        <>
-                          <Clock className="w-4 h-4 text-[#F4F4F5] ml-2 shrink-0" />
-                          <input
-                            type="text"
-                            value={item.startTime}
-                            onChange={(e) =>
-                              handleDateRowChange(
-                                idx,
-                                'startTime',
-                                e.target.value
-                              )
-                            }
-                            placeholder="__:__"
-                            className="w-12 h-8 px-1.5 border border-[#27272A] rounded-xs text-center text-white placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#FAFAFA]/45"
-                          />
-                          <span className="text-[#A1A1AA]">-</span>
-                          <input
-                            type="text"
-                            value={item.endTime}
-                            onChange={(e) =>
-                              handleDateRowChange(
-                                idx,
-                                'endTime',
-                                e.target.value
-                              )
-                            }
-                            placeholder="__:__"
-                            className="w-12 h-8 px-1.5 border border-[#27272A] rounded-xs text-center text-white placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#FAFAFA]/45"
-                          />
-                          <button
-                            type="button"
-                            onClick={handleAddDateRow}
-                            title="Adicionar horário"
-                            className="text-[#F4F4F5] hover:text-[#F4F4F5] transition-colors cursor-pointer"
-                          >
-                            <PlusCircle className="w-4 h-4 fill-[#F4F4F5] text-white" />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                {/* Botão + DATA */}
-                <div>
-                  <button
-                    type="button"
-                    onClick={handleAddDateRow}
-                    className="inline-flex items-center gap-1 bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-[11px] font-semibold px-2.5 py-1.5 rounded-xs transition-colors cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3 stroke-[3]" />
-                    <span>DATA</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Descrição (Rich Text Editor Simulado) */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 items-start gap-2 sm:gap-4 pt-1">
-              <label className="sm:col-span-3 sm:text-right text-[#A1A1AA] font-normal pt-1.5">
-                Descrição
-              </label>
-              <div className="sm:col-span-9">
-                <div className="border border-[#27272A] rounded-xs overflow-hidden bg-[#141417]">
-                  {/* Barra de Ferramentas do Editor */}
-                  <div className="border-b border-[#27272A] bg-[#141417] px-2.5 py-2 space-y-2">
-                    <div className="flex flex-wrap items-center gap-1.5 text-white">
-                      <button
-                        type="button"
-                        className="p-1 hover:bg-[#141417] rounded-xs cursor-pointer"
-                        title="Negrito"
-                      >
-                        <Bold className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="p-1 hover:bg-[#141417] rounded-xs cursor-pointer"
-                        title="Itálico"
-                      >
-                        <Italic className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="p-1 hover:bg-[#141417] rounded-xs cursor-pointer"
-                        title="Sublinhado"
-                      >
-                        <Underline className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="p-1 hover:bg-[#141417] rounded-xs cursor-pointer"
-                        title="Tachado"
-                      >
-                        <Strikethrough className="w-3.5 h-3.5" />
-                      </button>
-
-                      <span className="h-3.5 w-px bg-[#141417] mx-0.5" />
-
-                      <button
-                        type="button"
-                        className="p-1 hover:bg-[#141417] rounded-xs cursor-pointer"
-                        title="Lista numerada"
-                      >
-                        <ListOrdered className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="p-1 hover:bg-[#141417] rounded-xs cursor-pointer"
-                        title="Lista com marcadores"
-                      >
-                        <List className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="p-1 hover:bg-[#141417] rounded-xs text-[#A1A1AA] cursor-pointer"
-                        title="Diminuir recuo"
-                      >
-                        <Outdent className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="p-1 hover:bg-[#141417] rounded-xs cursor-pointer"
-                        title="Aumentar recuo"
-                      >
-                        <Indent className="w-3.5 h-3.5" />
-                      </button>
-
-                      <span className="h-3.5 w-px bg-[#141417] mx-0.5" />
-
-                      <button
-                        type="button"
-                        className="p-1 hover:bg-[#141417] rounded-xs cursor-pointer"
-                        title="Alinhar à esquerda"
-                      >
-                        <AlignLeft className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="p-1 hover:bg-[#141417] rounded-xs cursor-pointer"
-                        title="Centralizar"
-                      >
-                        <AlignCenter className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="p-1 hover:bg-[#141417] rounded-xs cursor-pointer"
-                        title="Alinhar à direita"
-                      >
-                        <AlignRight className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="p-1 hover:bg-[#141417] rounded-xs cursor-pointer"
-                        title="Justificar"
-                      >
-                        <AlignJustify className="w-3.5 h-3.5" />
-                      </button>
-
-                      <span className="h-3.5 w-px bg-[#141417] mx-0.5" />
-
-                      <button
-                        type="button"
-                        className="px-1.5 py-0.5 hover:bg-[#141417] rounded-xs font-serif font-bold text-xs flex items-center gap-0.5 cursor-pointer"
-                        title="Cor do texto"
-                      >
-                        <span className="underline decoration-2">A</span>
-                        <ChevronDown className="w-2.5 h-2.5 text-[#A1A1AA]" />
-                      </button>
-                      <button
-                        type="button"
-                        className="px-1.5 py-0.5 hover:bg-[#141417] rounded-xs font-serif font-bold text-xs flex items-center gap-0.5 cursor-pointer"
-                        title="Cor de realce"
-                      >
-                        <span className="bg-[#141417] text-white px-1 leading-tight rounded-[1px]">
-                          A
-                        </span>
-                        <ChevronDown className="w-2.5 h-2.5 text-[#A1A1AA]" />
-                      </button>
-                    </div>
-
-                    {/* Segunda linha da barra do Editor: Format e Size */}
-                    <div className="flex items-center gap-2 pt-0.5">
-                      <button
-                        type="button"
-                        className="inline-flex items-center justify-between w-20 px-2 py-0.5 text-[11px] text-white hover:bg-[#141417] rounded-xs cursor-pointer"
-                      >
-                        <span>Format</span>
-                        <ChevronDown className="w-3 h-3 text-[#A1A1AA]" />
-                      </button>
-                      <span className="h-3.5 w-px bg-[#141417]" />
-                      <button
-                        type="button"
-                        className="inline-flex items-center justify-between w-20 px-2 py-0.5 text-[11px] text-white hover:bg-[#141417] rounded-xs cursor-pointer"
-                      >
-                        <span>Size</span>
-                        <ChevronDown className="w-3 h-3 text-[#A1A1AA]" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Área de Texto */}
-                  <textarea
-                    rows={6}
-                    value={formData.description}
-                    onChange={(e) =>
-                      handleFieldChange('description', e.target.value)
-                    }
-                    className="w-full p-3 text-white text-xs focus:outline-none resize-y border-b border-[#27272A]"
-                  />
-                  <div className="h-4 bg-[#141417]" />
-                </div>
-              </div>
-            </div>
-
-            {/* Mídias */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4">
-              <label className="sm:col-span-3 sm:text-right text-[#A1A1AA] font-normal">
-                Mídias
-              </label>
-              <div className="sm:col-span-9 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={formData.medias}
-                  onChange={(e) => handleFieldChange('medias', e.target.value)}
-                  className="w-full sm:w-72 h-8 px-2.5 border border-[#27272A] rounded-xs text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-                <button
-                  type="button"
-                  title="Adicionar Mídia"
-                  className="text-[#F4F4F5] hover:text-[#F4F4F5] transition-colors cursor-pointer"
-                >
-                  <PlusCircle className="w-4 h-4 fill-[#F4F4F5] text-white" />
-                </button>
-              </div>
-            </div>
-
-            {/* Tipo */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4">
-              <label className="sm:col-span-3 sm:text-right text-[#A1A1AA] font-normal">
-                Tipo
-              </label>
-              <div className="sm:col-span-9 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={formData.type}
-                  onChange={(e) => handleFieldChange('type', e.target.value)}
-                  className="w-full sm:w-72 h-8 px-2.5 border border-[#27272A] rounded-xs text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-                <button
-                  type="button"
-                  title="Adicionar Tipo"
-                  className="text-[#F4F4F5] hover:text-[#F4F4F5] transition-colors cursor-pointer"
-                >
-                  <PlusCircle className="w-4 h-4 fill-[#F4F4F5] text-white" />
-                </button>
-              </div>
-            </div>
-
-            {/* Produtos */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4">
-              <label className="sm:col-span-3 sm:text-right text-[#A1A1AA] font-normal">
-                Produtos
-              </label>
-              <div className="sm:col-span-9 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={formData.products}
-                  onChange={(e) =>
-                    handleFieldChange('products', e.target.value)
-                  }
-                  className="w-full sm:w-72 h-8 px-2.5 border border-[#27272A] rounded-xs text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-                <button
-                  type="button"
-                  title="Adicionar Produto"
-                  className="text-[#F4F4F5] hover:text-[#F4F4F5] transition-colors cursor-pointer"
-                >
-                  <PlusCircle className="w-4 h-4 fill-[#F4F4F5] text-white" />
-                </button>
-              </div>
-            </div>
-
-            {/* Exclusividade */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 pt-1">
-              <label className="sm:col-span-3 sm:text-right text-[#A1A1AA] font-normal">
-                Exclusividade
-              </label>
-              <div className="sm:col-span-9 space-y-2">
-                <div className="flex items-center gap-5">
-                  <input
-                    type="checkbox"
-                    checked={formData.exclusivity}
-                    onChange={(e) =>
-                      handleFieldChange('exclusivity', e.target.checked)
-                    }
-                    className="w-3.5 h-3.5 rounded-xs border-[#27272A] text-[#F4F4F5] focus:ring-[#FAFAFA]/30 cursor-pointer"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowExclusivityNote((prev) => !prev)}
-                    className="text-[11px] text-[#F4F4F5] hover:underline uppercase tracking-wide cursor-pointer"
-                  >
-                    ADICIONAR NOTA
-                  </button>
-                </div>
-                {showExclusivityNote && (
-                  <input
-                    type="text"
-                    value={formData.exclusivityNote}
-                    onChange={(e) =>
-                      handleFieldChange('exclusivityNote', e.target.value)
-                    }
-                    placeholder="Nota sobre exclusividade..."
-                    className="w-full sm:w-72 h-8 px-2.5 border border-[#27272A] rounded-xs text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                  />
-                )}
-              </div>
-            </div>
-
-            {/* Período de uso */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 items-start gap-2 sm:gap-4 pt-1">
-              <label className="sm:col-span-3 sm:text-right text-[#A1A1AA] font-normal pt-1.5">
-                Período de uso
-              </label>
-              <div className="sm:col-span-9 space-y-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-[#A1A1AA] text-[11px]">Período</span>
-                  <input
-                    type="number"
-                    min="0"
-                    value={formData.usagePeriodCount}
-                    onChange={(e) =>
-                      handleFieldChange('usagePeriodCount', e.target.value)
-                    }
-                    className="w-14 h-7 px-2 border border-[#27272A] rounded-xs text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                  />
-                  <div className="relative w-24">
-                    <select
-                      value={formData.usagePeriodUnit}
-                      onChange={(e) =>
-                        handleFieldChange('usagePeriodUnit', e.target.value)
-                      }
-                      className="w-full h-7 px-2 pr-6 border border-[#27272A] rounded-xs bg-[#141417] text-white font-semibold text-[11px] appearance-none focus:outline-none focus:border-[#FAFAFA]/45"
-                    >
-                      <option value="dia(s)">dia(s)</option>
-                      <option value="semana(s)">semana(s)</option>
-                      <option value="mês(es)">mês(es)</option>
-                      <option value="ano(s)">ano(s)</option>
-                    </select>
-                    <ChevronDown className="w-3 h-3 text-[#A1A1AA] absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
-                </div>
-
-                {/* Começo e Fim */}
-                <div className="flex items-center gap-3">
-                  <div>
-                    <span className="block text-[11px] text-[#A1A1AA] mb-0.5">
-                      Começo
-                    </span>
-                    <input
-                      type="text"
-                      value={formData.usageStartDate}
-                      onChange={(e) =>
-                        handleFieldChange('usageStartDate', e.target.value)
-                      }
-                      placeholder="__/__/____"
-                      className="w-24 h-7 px-2 border border-[#27272A] rounded-xs text-center text-white placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#FAFAFA]/45"
-                    />
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-[#A1A1AA] mb-0.5">
-                      Fim
-                    </span>
-                    <input
-                      type="text"
-                      value={formData.usageEndDate}
-                      onChange={(e) =>
-                        handleFieldChange('usageEndDate', e.target.value)
-                      }
-                      placeholder="__/__/____"
-                      className="w-24 h-7 px-2 border border-[#27272A] rounded-xs text-center text-white placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#FAFAFA]/45"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Território de exclusividade */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 pt-1">
-              <label className="sm:col-span-3 sm:text-right text-[#A1A1AA] font-normal">
-                Território de exclusividade
-              </label>
-              <div className="sm:col-span-9">
-                <input
-                  type="text"
-                  value={formData.exclusivityTerritory}
-                  onChange={(e) =>
-                    handleFieldChange('exclusivityTerritory', e.target.value)
-                  }
-                  className="w-full sm:w-72 h-8 px-2.5 border border-[#27272A] rounded-xs text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-              </div>
+              <input
+                type="text"
+                value={clientName}
+                onChange={(e) => setClientName(stripEmojis(e.target.value))}
+                placeholder="Ex: Farm, Renner, Magazine..."
+                required
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] text-base sm:text-sm text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-[#FAFAFA]/60"
+              />
             </div>
           </div>
 
-          {/* Rodapé do Modal */}
-          <div className="px-6 py-4 border-t border-[#27272A] flex items-center justify-end gap-4 bg-[#141417]">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
+                Status
+              </label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] text-base sm:text-sm text-[#F4F4F5] focus:outline-none focus:border-[#FAFAFA]/60"
+              >
+                {PROJECT_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
+                Produtor(a)
+              </label>
+              <input
+                type="text"
+                value={producer}
+                onChange={(e) => setProducer(stripEmojis(e.target.value))}
+                placeholder="Nome do produtor ou agência"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] text-base sm:text-sm text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-[#FAFAFA]/60"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
+                Booker Responsável
+              </label>
+              <input
+                type="text"
+                value={responsibleBooker}
+                onChange={(e) =>
+                  setResponsibleBooker(stripEmojis(e.target.value))
+                }
+                placeholder="Ex: Equipe Évora"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] text-base sm:text-sm text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-[#FAFAFA]/60"
+              />
+            </div>
+          </div>
+
+          {/* Datas (iOS Safari safe) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="min-w-0 w-full overflow-hidden">
+              <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
+                Data de Início
+              </label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="block w-full min-w-0 max-w-full box-border appearance-none px-3.5 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] text-base sm:text-sm text-[#F4F4F5] focus:outline-none focus:border-[#FAFAFA]/60"
+              />
+            </div>
+
+            <div className="min-w-0 w-full overflow-hidden">
+              <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
+                Data Final / Entrega
+              </label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="block w-full min-w-0 max-w-full box-border appearance-none px-3.5 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] text-base sm:text-sm text-[#F4F4F5] focus:outline-none focus:border-[#FAFAFA]/60"
+              />
+            </div>
+          </div>
+
+          {/* Descrição */}
+          <div>
+            <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
+              Briefing / Observações
+            </label>
+            <textarea
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(stripEmojis(e.target.value))}
+              placeholder="Detalhes do trabalho, diárias, locação, direitos de imagem..."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] text-base sm:text-sm text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-[#FAFAFA]/60 resize-y"
+            />
+          </div>
+
+          {/* Entregas (Deliverables) */}
+          <div className="rounded-xl border border-[#27272A] bg-[#09090B]/60 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                Entregas & Checklist ({deliverables.length})
+              </span>
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newDeliverableTitle}
+                onChange={(e) =>
+                  setNewDeliverableTitle(stripEmojis(e.target.value))
+                }
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddDeliverable();
+                  }
+                }}
+                placeholder="Adicionar entrega (ex: Prova de roupa, Shooting dia 1)"
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#141417] border border-[#27272A] text-base sm:text-sm text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-[#FAFAFA]/50"
+              />
+              <button
+                type="button"
+                onClick={handleAddDeliverable}
+                className="px-3 py-2 rounded-lg bg-[#27272A] hover:bg-[#3F3F46] text-xs font-medium text-[#F4F4F5] inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Adicionar
+              </button>
+            </div>
+
+            {deliverables.length > 0 && (
+              <ul className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                {deliverables.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#141417] border border-[#27272A] text-xs text-[#F4F4F5]"
+                  >
+                    <span className="truncate">{item.title}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveDeliverable(item.id)}
+                      aria-label="Remover entrega"
+                      className="text-[#71717A] hover:text-rose-400 p-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Talentos Vinculados */}
+          <div className="rounded-xl border border-[#27272A] bg-[#09090B]/60 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] inline-flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5" />
+                Talentos Vinculados ({linkedTalentIds.length})
+              </span>
+              <div className="relative w-full sm:w-56">
+                <Search className="w-3.5 h-3.5 text-[#71717A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={talentSearch}
+                  onChange={(e) => setTalentSearch(stripEmojis(e.target.value))}
+                  placeholder="Buscar talento..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#141417] border border-[#27272A] text-xs text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-[#FAFAFA]/50"
+                />
+              </div>
+            </div>
+
+            {filteredTalents.length === 0 ? (
+              <p className="text-xs text-[#71717A] py-2">
+                Nenhum talento disponível para vincular.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+                {filteredTalents.map((t) => {
+                  const idStr = String(t.id);
+                  const selected = linkedTalentIds.includes(idStr);
+                  const displayName = getTalentDisplayName(t);
+                  const photoUrl = getTalentPhoto(t);
+                  return (
+                    <button
+                      key={idStr}
+                      type="button"
+                      onClick={() => toggleTalent(idStr)}
+                      className={`flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[#27272A]/80 border-[#FAFAFA]/40 text-[#F4F4F5]'
+                          : 'bg-[#141417] border-[#27272A] text-[#A1A1AA] hover:border-[#3F3F46]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-7 h-7 rounded-full overflow-hidden bg-[#27272A] shrink-0">
+                          <SmartImage
+                            src={photoUrl}
+                            alt={displayName}
+                            fallbackIcon="user"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <span className="text-xs font-medium truncate">
+                          {displayName}
+                        </span>
+                      </div>
+                      {selected && (
+                        <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Pacotes Vinculados */}
+          <div className="rounded-xl border border-[#27272A] bg-[#09090B]/60 p-4 space-y-3">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] inline-flex items-center gap-1.5">
+              <Package className="w-3.5 h-3.5" />
+              Pacotes de Casting Vinculados ({linkedPackageTokens.length})
+            </span>
+
+            {safePackages.length === 0 ? (
+              <p className="text-xs text-[#71717A] py-1">
+                Nenhum pacote ativo disponível.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1">
+                {safePackages.map((pkg) => {
+                  const tokenStr = String(pkg.token || pkg.id);
+                  const selected = linkedPackageTokens.includes(tokenStr);
+                  const pkgTitle = stripEmojis(
+                    pkg.title || pkg.clientName || 'Pacote sem título'
+                  ).trim();
+                  return (
+                    <button
+                      key={tokenStr}
+                      type="button"
+                      onClick={() => togglePackage(tokenStr)}
+                      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[#27272A]/80 border-[#FAFAFA]/40 text-[#F4F4F5]'
+                          : 'bg-[#141417] border-[#27272A] text-[#A1A1AA] hover:border-[#3F3F46]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium truncate">
+                          {pkgTitle}
+                        </p>
+                        {pkg.clientName && (
+                          <p className="text-[11px] text-[#71717A] truncate">
+                            {stripEmojis(pkg.clientName)}
+                          </p>
+                        )}
+                      </div>
+                      {selected && (
+                        <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Footer Actions */}
+          <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#27272A]">
             <button
               type="button"
               onClick={onClose}
-              className="text-[11px] text-[#F4F4F5] hover:underline uppercase font-medium px-2 py-1.5 cursor-pointer"
+              disabled={saving}
+              className="px-4 py-2.5 rounded-xl border border-[#27272A] text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/50 transition-colors cursor-pointer disabled:opacity-50"
             >
-              CANCELAR
+              Cancelar
             </button>
             <button
               type="submit"
-              className="bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-[11px] font-semibold uppercase px-4 py-2 rounded-xs transition-colors cursor-pointer"
+              disabled={saving}
+              className="px-5 py-2.5 rounded-xl bg-[#FAFAFA] text-[#09090B] hover:bg-white text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
             >
-              SALVAR
+              {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {isEditing ? 'Salvar Alterações' : 'Criar Projeto'}
             </button>
           </div>
         </form>
@@ -686,4 +577,3 @@ export default function CreateProjectModal({
     </div>
   );
 }
-

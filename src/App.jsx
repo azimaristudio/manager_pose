@@ -18,7 +18,6 @@ import Contacts from './components/Contacts';
 import AddContact from './components/AddContact';
 import CalendarView from './components/calendar/CalendarView';
 import ProjectsList from './components/projects/ProjectsList';
-import ProjectDetails from './components/projects/ProjectDetails';
 import MyAccount from './components/MyAccount';
 import SettingsLayout from './components/settings/SettingsLayout';
 import Dashboard from './pages/Dashboard';
@@ -62,41 +61,6 @@ const INITIAL_CONTACTS = {
   outros: [],
 };
 
-const INITIAL_PROJECTS_MAP = {
-  1: {
-    id: '1',
-    projectName: 'foto',
-    status: 'ATIVO',
-    responsibleBooker: 'Mozart de Marias',
-    createdBy: 'Mozart de Marias',
-    createdAt: '2026-10-30 15:04:39',
-    department: '',
-    client: 'rubem',
-    producer: '',
-    workDatesLabel: '31/Out/2026 até 31/Out/2026',
-    description: '',
-    medias: '',
-    type: '',
-    products: '',
-    exclusivity: false,
-    usagePeriodRangeLabel: '30/Out/2026 - 31/Out/2026',
-    exclusivityTerritory: '',
-    activities: [
-      { key: 'casting', label: 'CASTING', count: 0, bg: 'bg-[#f8b400]' },
-      { key: 'callback', label: 'CALLBACK', count: 0, bg: 'bg-[#c5299b]' },
-      { key: 'opcao', label: 'OPÇÃO', count: 0, bg: 'bg-[#f06711]' },
-      { key: 'proupa', label: 'P. ROUPA', count: 0, bg: 'bg-[#3ab565]' },
-      { key: 'trabalho', label: 'TRABALHO', count: 0, bg: 'bg-[#2aa9d2]' },
-    ],
-    billingSummary: {
-      grossAmount: '0.00',
-      extraCommission: '0.00',
-      extraExpense: '0.00',
-      totalToCharge: '0.00',
-    },
-  },
-};
-
 function AppRoutes() {
   const navigate = useNavigate();
   const { user, isAdmin, authLoading } = useAuth();
@@ -109,7 +73,6 @@ function AppRoutes() {
   const [trashLoading, setTrashLoading] = useState(true);
   const [isTrashOpen, setIsTrashOpen] = useState(false);
   const [contactsData, setContactsData] = useState(INITIAL_CONTACTS);
-  const [projectsMap, setProjectsMap] = useState(INITIAL_PROJECTS_MAP);
 
   useEffect(() => {
     if (authLoading) {
@@ -366,33 +329,6 @@ function AppRoutes() {
     }));
   };
 
-  const handleSaveProject = (formData, existingId = null) => {
-    const targetId = existingId || '1';
-    setProjectsMap((prev) => {
-      const base = prev[targetId] || INITIAL_PROJECTS_MAP['1'];
-      const updatedProject = {
-        ...base,
-        id: targetId,
-        department: formData.department ?? base.department,
-        projectName: formData.projectName?.trim() || base.projectName || 'foto',
-        client: formData.client?.trim() || base.client || 'rubem',
-        producer: formData.producer ?? base.producer,
-        description: formData.description ?? base.description,
-        medias: formData.medias ?? base.medias,
-        type: formData.type ?? base.type,
-        products: formData.products ?? base.products,
-        exclusivity: Boolean(formData.exclusivity),
-        exclusivityTerritory:
-          formData.exclusivityTerritory ?? base.exclusivityTerritory,
-      };
-      return {
-        ...prev,
-        [targetId]: updatedProject,
-      };
-    });
-    return targetId;
-  };
-
   return (
     <PendingActionsContext.Provider value={pendingActionsValue}>
       <MediaTrashContext.Provider value={mediaTrashValue}>
@@ -411,7 +347,6 @@ function AppRoutes() {
               >
                 <Dashboard
                   talents={talents}
-                  projectsMap={projectsMap}
                   isLoading={talentsLoading}
                 />
               </AppLayout>
@@ -432,7 +367,6 @@ function AppRoutes() {
               >
                 <Dashboard
                   talents={talents}
-                  projectsMap={projectsMap}
                   isLoading={talentsLoading}
                 />
               </AppLayout>
@@ -604,9 +538,12 @@ function AppRoutes() {
                 hideSidebar={true}
                 hideSubHeader={true}
                 customTalents={activeTalents}
-                onOpenAddTalent={() => navigate('/projetos')}
+                onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <ProjectsList onProjectCreated={handleSaveProject} />
+                <ProjectsList
+                  talents={activeTalents}
+                  packages={activePackages}
+                />
               </AppLayout>
             </ProtectedRoute>
           }
@@ -621,11 +558,11 @@ function AppRoutes() {
                 hideSidebar={true}
                 hideSubHeader={true}
                 customTalents={activeTalents}
-                onOpenAddTalent={() => navigate('/projetos')}
+                onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <ProjectDetails
-                  projectsMap={projectsMap}
-                  onSaveProject={handleSaveProject}
+                <ProjectsList
+                  talents={activeTalents}
+                  packages={activePackages}
                 />
               </AppLayout>
             </ProtectedRoute>
