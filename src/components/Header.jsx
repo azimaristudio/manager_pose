@@ -33,6 +33,7 @@ const LAUNCH_ENABLED_MODULES = new Set([
   'Projetos',
   'Calendário',
   'Pacotes',
+  'Estatísticas',
 ]);
 
 const NAV_ITEMS = [

@@ -18,6 +18,7 @@ import Contacts from './components/Contacts';
 import AddContact from './components/AddContact';
 import CalendarView from './components/calendar/CalendarView';
 import ProjectsList from './components/projects/ProjectsList';
+import StatisticsLayout from './components/statistics/StatisticsLayout';
 import MyAccount from './components/MyAccount';
 import SettingsLayout from './components/settings/SettingsLayout';
 import Dashboard from './pages/Dashboard';
@@ -710,7 +711,7 @@ function AppRoutes() {
           }
         />
 
-        {/* Rota (/estatisticas): Em desenvolvimento (ComingSoon) */}
+        {/* Rota (/estatisticas): Estatísticas e Rankings */}
         <Route
           path="/estatisticas"
           element={
@@ -721,7 +722,7 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <ComingSoon moduleName="Estatísticas" />
+                <StatisticsLayout />
               </AppLayout>
             </ProtectedRoute>
           }
