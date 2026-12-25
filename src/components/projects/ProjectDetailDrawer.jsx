@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   Check,
@@ -28,6 +28,15 @@ import {
 import { stripEmojis } from '../../utils/fichaValidation';
 import SmartImage from '../ui/SmartImage';
 
+const DRAWER_TRANSITION_MS = 280;
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
+}
+
 export default function ProjectDetailDrawer({
   project,
   isOpen,
@@ -39,6 +48,12 @@ export default function ProjectDetailDrawer({
 }) {
   const { user } = useAuth();
 
+  const [renderedProject, setRenderedProject] = useState(project || null);
+  const [isMounted, setIsMounted] = useState(Boolean(isOpen && project));
+  const [isVisible, setIsVisible] = useState(false);
+  const closeTimerRef = useRef(null);
+  const enterRafRef = useRef(null);
+
   const [newDeliverable, setNewDeliverable] = useState('');
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [savingDeliverable, setSavingDeliverable] = useState(false);
@@ -47,6 +62,87 @@ export default function ProjectDetailDrawer({
   const [showLinkTalents, setShowLinkTalents] = useState(false);
   const [showLinkPackages, setShowLinkPackages] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const clearAnimationHandles = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (enterRafRef.current !== null) {
+      cancelAnimationFrame(enterRafRef.current);
+      enterRafRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearAnimationHandles, [clearAnimationHandles]);
+
+  useEffect(() => {
+    if (isOpen && project) {
+      clearAnimationHandles();
+      setRenderedProject(project);
+      setIsMounted(true);
+
+      if (prefersReducedMotion()) {
+        setIsVisible(true);
+        return undefined;
+      }
+
+      enterRafRef.current = requestAnimationFrame(() => {
+        enterRafRef.current = requestAnimationFrame(() => {
+          enterRafRef.current = null;
+          setIsVisible(true);
+        });
+      });
+      return undefined;
+    }
+
+    if (!isOpen && isMounted) {
+      clearAnimationHandles();
+      setIsVisible(false);
+      const delay = prefersReducedMotion() ? 0 : DRAWER_TRANSITION_MS;
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
+        setIsMounted(false);
+        setRenderedProject(null);
+      }, delay);
+    }
+
+    return undefined;
+  }, [isOpen, project, isMounted, clearAnimationHandles]);
+
+  const requestClose = useCallback(() => {
+    clearAnimationHandles();
+
+    if (prefersReducedMotion()) {
+      setIsVisible(false);
+      setIsMounted(false);
+      setRenderedProject(null);
+      onClose?.();
+      return;
+    }
+
+    setIsVisible(false);
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
+      setIsMounted(false);
+      setRenderedProject(null);
+      onClose?.();
+    }, DRAWER_TRANSITION_MS);
+  }, [clearAnimationHandles, onClose]);
+
+  useEffect(() => {
+    if (!isMounted || !isVisible) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        requestClose();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMounted, isVisible, requestClose]);
 
   useEffect(() => {
     setNewDeliverable('');
@@ -97,26 +193,27 @@ export default function ProjectDetailDrawer({
     [packages]
   );
 
-  if (!isOpen || !project) return null;
+  const activeProject = project || renderedProject;
+  if (!isMounted || !activeProject) return null;
 
   const statusMeta =
-    PROJECT_STATUS_META[project.status] || PROJECT_STATUS_META.ATIVO;
-  const progress = computeProjectProgress(project);
-  const deliverables = Array.isArray(project.deliverables)
-    ? project.deliverables
+    PROJECT_STATUS_META[activeProject.status] || PROJECT_STATUS_META.ATIVO;
+  const progress = computeProjectProgress(activeProject);
+  const deliverables = Array.isArray(activeProject.deliverables)
+    ? activeProject.deliverables
     : [];
-  const linkedTalentIds = Array.isArray(project.linkedTalentIds)
-    ? project.linkedTalentIds
+  const linkedTalentIds = Array.isArray(activeProject.linkedTalentIds)
+    ? activeProject.linkedTalentIds
     : [];
-  const linkedPackageTokens = Array.isArray(project.linkedPackageTokens)
-    ? project.linkedPackageTokens
+  const linkedPackageTokens = Array.isArray(activeProject.linkedPackageTokens)
+    ? activeProject.linkedPackageTokens
     : [];
 
   const handleStatusChange = async (nextStatus) => {
     setUpdatingStatus(true);
     setErrorMsg('');
     try {
-      await updateProject(project.id, { status: nextStatus }, user);
+      await updateProject(activeProject.id, { status: nextStatus }, user);
     } catch (err) {
       console.error('Erro ao atualizar status:', err);
       setErrorMsg('Não foi possível atualizar o status.');
@@ -131,7 +228,11 @@ export default function ProjectDetailDrawer({
     );
     setErrorMsg('');
     try {
-      await updateProject(project.id, { deliverables: nextDeliverables }, user);
+      await updateProject(
+        activeProject.id,
+        { deliverables: nextDeliverables },
+        user
+      );
     } catch (err) {
       console.error('Erro ao atualizar entrega:', err);
       setErrorMsg('Não foi possível atualizar a entrega.');
@@ -154,7 +255,11 @@ export default function ProjectDetailDrawer({
       },
     ];
     try {
-      await updateProject(project.id, { deliverables: nextDeliverables }, user);
+      await updateProject(
+        activeProject.id,
+        { deliverables: nextDeliverables },
+        user
+      );
       setNewDeliverable('');
     } catch (err) {
       console.error('Erro ao adicionar entrega:', err);
@@ -168,7 +273,11 @@ export default function ProjectDetailDrawer({
     const nextDeliverables = deliverables.filter((d) => d.id !== deliverableId);
     setErrorMsg('');
     try {
-      await updateProject(project.id, { deliverables: nextDeliverables }, user);
+      await updateProject(
+        activeProject.id,
+        { deliverables: nextDeliverables },
+        user
+      );
     } catch (err) {
       console.error('Erro ao remover entrega:', err);
       setErrorMsg('Não foi possível remover a entrega.');
@@ -182,7 +291,11 @@ export default function ProjectDetailDrawer({
       : [...linkedTalentIds, idStr];
     setErrorMsg('');
     try {
-      await updateProject(project.id, { linkedTalentIds: nextIds }, user);
+      await updateProject(
+        activeProject.id,
+        { linkedTalentIds: nextIds },
+        user
+      );
     } catch (err) {
       console.error('Erro ao vincular talento:', err);
       setErrorMsg('Não foi possível atualizar os talentos vinculados.');
@@ -197,7 +310,7 @@ export default function ProjectDetailDrawer({
     setErrorMsg('');
     try {
       await updateProject(
-        project.id,
+        activeProject.id,
         { linkedPackageTokens: nextTokens },
         user
       );
@@ -211,9 +324,9 @@ export default function ProjectDetailDrawer({
     setDeleting(true);
     setErrorMsg('');
     try {
-      await deleteProject(project.id);
-      onDeleted?.(project.id);
-      onClose?.();
+      await deleteProject(activeProject.id);
+      onDeleted?.(activeProject.id);
+      requestClose();
     } catch (err) {
       console.error('Erro ao excluir projeto:', err);
       setErrorMsg('Não foi possível excluir o projeto.');
@@ -222,8 +335,8 @@ export default function ProjectDetailDrawer({
     }
   };
 
-  const startFormatted = formatProjectDateBr(project.startDate);
-  const endFormatted = formatProjectDateBr(project.endDate);
+  const startFormatted = formatProjectDateBr(activeProject.startDate);
+  const endFormatted = formatProjectDateBr(activeProject.endDate);
   const timelineLabel =
     startFormatted && endFormatted
       ? `${startFormatted} até ${endFormatted}`
@@ -231,12 +344,21 @@ export default function ProjectDetailDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
+      className={`fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm transition-opacity duration-[280ms] ease-out motion-reduce:transition-none ${
+        isVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+      }`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Detalhes de ${activeProject.name || 'projeto'}`}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose?.();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
-      <aside className="w-full max-w-2xl h-full bg-[#141417] border-l border-[#27272A] shadow-2xl flex flex-col overflow-hidden">
+      <aside
+        className={`w-full max-w-2xl h-full bg-[#141417] border-l border-[#27272A] shadow-2xl flex flex-col overflow-hidden transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform ${
+          isVisible ? 'translate-x-0' : 'translate-x-full'
+        }`}
+      >
         {/* Drawer Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-[#27272A] flex items-start justify-between gap-4">
           <div className="min-w-0">
@@ -247,21 +369,21 @@ export default function ProjectDetailDrawer({
                 <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`} />
                 {statusMeta.label}
               </span>
-              {project.clientName && (
+              {activeProject.clientName && (
                 <span className="text-xs text-[#A1A1AA] truncate">
-                  {project.clientName}
+                  {activeProject.clientName}
                 </span>
               )}
             </div>
             <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tracking-tight truncate">
-              {project.name || 'Projeto sem nome'}
+              {activeProject.name || 'Projeto sem nome'}
             </h2>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => onEdit?.(project)}
+              onClick={() => onEdit?.(activeProject)}
               title="Editar projeto"
               className="p-2 rounded-lg border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer"
             >
@@ -277,7 +399,7 @@ export default function ProjectDetailDrawer({
             </button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="Fechar detalhes"
               className="p-2 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer"
             >
@@ -334,7 +456,7 @@ export default function ProjectDetailDrawer({
               </label>
               <div className="flex items-center gap-2">
                 <select
-                  value={project.status}
+                  value={activeProject.status}
                   onChange={(e) => handleStatusChange(e.target.value)}
                   disabled={updatingStatus}
                   className="w-full px-3 py-2 rounded-lg bg-[#141417] border border-[#27272A] text-xs font-medium text-[#F4F4F5] focus:outline-none focus:border-[#FAFAFA]/50"
@@ -360,24 +482,26 @@ export default function ProjectDetailDrawer({
                 {timelineLabel}
               </p>
               <div className="text-[11px] text-[#A1A1AA] flex flex-wrap gap-x-3 gap-y-1 pt-0.5">
-                {project.responsibleBooker && (
+                {activeProject.responsibleBooker && (
                   <span className="inline-flex items-center gap-1">
                     <UserCheck className="w-3 h-3" />
-                    {project.responsibleBooker}
+                    {activeProject.responsibleBooker}
                   </span>
                 )}
-                {project.producer && <span>Produtor: {project.producer}</span>}
+                {activeProject.producer && (
+                  <span>Produtor: {activeProject.producer}</span>
+                )}
               </div>
             </div>
           </div>
 
-          {project.description && (
+          {activeProject.description && (
             <div className="rounded-xl border border-[#27272A] bg-[#09090B]/60 p-4 space-y-1.5">
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
                 Briefing / Observações
               </span>
               <p className="text-xs text-[#F4F4F5] whitespace-pre-line leading-relaxed">
-                {project.description}
+                {activeProject.description}
               </p>
             </div>
           )}
