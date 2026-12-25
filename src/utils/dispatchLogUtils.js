@@ -469,3 +469,41 @@ export function buildUnifiedDispatchList({
 
   return items.sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
 }
+
+/**
+ * Computes canonical dispatch summary counters shared by Envios and Dashboard.
+ */
+export function computeDispatchSummaryMetrics(dispatches = []) {
+  const safeList = Array.isArray(dispatches) ? dispatches : [];
+  let enviados = 0;
+  let aguardandoRetorno = 0;
+  let linksGerados = 0;
+  let devolvidos = 0;
+  let abertos = 0;
+
+  safeList.forEach((d) => {
+    if (!d) return;
+    if (d.status === 'link_gerado') {
+      linksGerados += 1;
+    } else {
+      enviados += 1;
+    }
+    if (d.status === 'aberto') {
+      abertos += 1;
+    }
+    if (d.status === 'devolvido') {
+      devolvidos += 1;
+    }
+    if (Boolean(d.awaitingReturn) && !TERMINAL_DISPATCH_STATUSES.has(d.status)) {
+      aguardandoRetorno += 1;
+    }
+  });
+
+  return {
+    enviados,
+    aguardandoRetorno,
+    linksGerados,
+    devolvidos,
+    abertos,
+  };
+}

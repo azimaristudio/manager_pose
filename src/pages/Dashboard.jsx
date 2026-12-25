@@ -40,6 +40,7 @@ import ActivityActionBadge from '../components/dashboard/ActivityActionBadge';
 import TalentOverviewModal from '../components/talents/TalentOverviewModal';
 import PackageEvaluationModal from '../components/packages/PackageEvaluationModal';
 import DashboardCalendarWidget from '../components/dashboard/DashboardCalendarWidget';
+import DashboardEnviosWidget from '../components/dashboard/DashboardEnviosWidget';
 import {
   formatPackageTypesLabel,
   subscribePackages,
@@ -1201,6 +1202,15 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                 </div>
               )}
             </div>
+
+            {/* Envios & Pacotes */}
+            <DashboardEnviosWidget
+              packages={packages}
+              pendingUpdates={pendingUpdates}
+              activityLogs={activityLogs}
+              talents={activeTalentsFull}
+              isParentLoading={isLoading}
+            />
 
             {/* Aniversariantes do Mês */}
             <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-4">

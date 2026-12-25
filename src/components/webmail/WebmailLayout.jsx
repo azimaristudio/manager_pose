@@ -34,6 +34,7 @@ import {
   DISPATCH_STATUS_META,
   TERMINAL_DISPATCH_STATUSES,
   buildUnifiedDispatchList,
+  computeDispatchSummaryMetrics,
   formatDispatchDateTimePtBr,
 } from '../../utils/dispatchLogUtils';
 import { buildGmailComposeUrl } from '../../utils/emailLaunchers';
@@ -116,6 +117,7 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
 
   const toastTimerRef = useRef(null);
   const copyRowTimerRef = useRef(null);
+  const handledDispatchQueryRef = useRef('');
 
   useEffect(() => {
     return () => {
@@ -202,26 +204,41 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
   );
 
   const kpiStats = useMemo(() => {
-    const total = allDispatches.filter((d) => d.status !== 'link_gerado').length;
-    const opened = allDispatches.filter((d) => d.status === 'aberto').length;
-    const bounced = allDispatches.filter((d) => d.status === 'devolvido').length;
-    const awaiting = allDispatches.filter(
-      (d) => Boolean(d.awaitingReturn) && !TERMINAL_DISPATCH_STATUSES.has(d.status)
-    ).length;
-    return { total, opened, bounced, awaiting };
+    const metrics = computeDispatchSummaryMetrics(allDispatches);
+    return {
+      total: metrics.enviados,
+      opened: metrics.abertos,
+      bounced: metrics.devolvidos,
+      awaiting: metrics.aguardandoRetorno,
+    };
   }, [allDispatches]);
 
-  const tabCounts = useMemo(
-    () => ({
+  const tabCounts = useMemo(() => {
+    const metrics = computeDispatchSummaryMetrics(allDispatches);
+    return {
       todos: allDispatches.length,
       pacotes: allDispatches.filter((d) => d.category === 'pacotes').length,
-      link_gerado: allDispatches.filter((d) => d.status === 'link_gerado').length,
+      link_gerado: metrics.linksGerados,
       polas: allDispatches.filter((d) => d.category === 'polas').length,
       avisos: allDispatches.filter((d) => d.category === 'avisos').length,
-      devolvidos: allDispatches.filter((d) => d.status === 'devolvido').length,
-    }),
-    [allDispatches]
-  );
+      devolvidos: metrics.devolvidos,
+    };
+  }, [allDispatches]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const dispatchId = String(params.get('dispatch') || '').trim();
+    if (!dispatchId) {
+      handledDispatchQueryRef.current = '';
+      return;
+    }
+    if (handledDispatchQueryRef.current === dispatchId) return;
+    const match = allDispatches.find((item) => item.id === dispatchId);
+    if (match) {
+      handledDispatchQueryRef.current = dispatchId;
+      setSelectedDispatch(match);
+    }
+  }, [location.search, allDispatches]);
 
   const tabIndicator = useSlidingIndicator(activeTab, [
     tabCounts.todos,
