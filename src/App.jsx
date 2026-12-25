@@ -43,23 +43,13 @@ import {
   purgeExpiredTrashMedia,
   subscribeToMediaTrash,
 } from './services/mediaTrashService';
-
-const INITIAL_CONTACTS = {
-  clientes: [],
-  fornecedores: [
-    {
-      id: 'fornecedor-1',
-      name: 'asdasdsa',
-      entityType: 'company',
-      statusLabel: 'Ativo',
-      category: 'Agencia',
-      location: 'Recife, Brazil',
-      booker: '',
-      rating: 0,
-    },
-  ],
-  outros: [],
-};
+import {
+  EMPTY_CONTACTS_DATA,
+  subscribeToContacts,
+  saveContactToFirestore,
+  deleteContactFromFirestore,
+  updateContactBookerInFirestore,
+} from './services/contactsService';
 
 function AppRoutes() {
   const navigate = useNavigate();
@@ -72,7 +62,8 @@ function AppRoutes() {
   const [trashItems, setTrashItems] = useState([]);
   const [trashLoading, setTrashLoading] = useState(true);
   const [isTrashOpen, setIsTrashOpen] = useState(false);
-  const [contactsData, setContactsData] = useState(INITIAL_CONTACTS);
+  const [contactsData, setContactsData] = useState(EMPTY_CONTACTS_DATA);
+  const [contactsLoading, setContactsLoading] = useState(true);
 
   useEffect(() => {
     if (authLoading) {
@@ -141,6 +132,32 @@ function AppRoutes() {
     }
 
     if (!user || !auth.currentUser) {
+      setContactsData(EMPTY_CONTACTS_DATA);
+      setContactsLoading(false);
+      return undefined;
+    }
+
+    setContactsLoading(true);
+    const unsubscribe = subscribeToContacts(
+      (grouped) => {
+        setContactsData(grouped);
+        setContactsLoading(false);
+      },
+      (err) => {
+        console.error('Erro ao carregar contatos do Firestore:', err);
+        setContactsLoading(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [user?.uid, authLoading]);
+
+  useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
       setPendingUpdates([]);
       return undefined;
     }
@@ -151,6 +168,32 @@ function AppRoutes() {
       },
       (err) => {
         console.error('Erro ao carregar atualizações pendentes:', err);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [user?.uid, authLoading]);
+
+  useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
+      setContactsData(EMPTY_CONTACTS_DATA);
+      setContactsLoading(false);
+      return undefined;
+    }
+
+    setContactsLoading(true);
+    const unsubscribe = subscribeToContacts(
+      (grouped) => {
+        setContactsData(grouped);
+        setContactsLoading(false);
+      },
+      (err) => {
+        console.error('Erro ao carregar contatos do Firestore:', err);
+        setContactsLoading(false);
       }
     );
 
@@ -295,38 +338,83 @@ function AppRoutes() {
     );
   };
 
-  const handleSaveContact = (groupKey, contactObj) => {
+  const handleSaveContact = async (groupKey, contactObj, options = {}) => {
     const targetGroup = groupKey || 'fornecedores';
-    setContactsData((prev) => {
-      const list = prev[targetGroup] || [];
-      const exists = list.some((c) => c.id === contactObj.id);
-      const nextList = exists
-        ? list.map((c) => (c.id === contactObj.id ? contactObj : c))
-        : [...list, contactObj];
-      return {
-        ...prev,
-        [targetGroup]: nextList,
-      };
-    });
+    const isEdit = Boolean(options?.isEdit);
+    const previousContacts = contactsData;
+
+    if (isEdit && contactObj?.id) {
+      setContactsData((prev) => {
+        const cleaned = {
+          clientes: (prev.clientes || []).filter((c) => c.id !== contactObj.id),
+          fornecedores: (prev.fornecedores || []).filter(
+            (c) => c.id !== contactObj.id
+          ),
+          outros: (prev.outros || []).filter((c) => c.id !== contactObj.id),
+        };
+        return {
+          ...cleaned,
+          [targetGroup]: [...cleaned[targetGroup], { ...contactObj, group: targetGroup }],
+        };
+      });
+    }
+
+    try {
+      const saved = await saveContactToFirestore(targetGroup, contactObj, {
+        isEdit,
+      });
+      if (!isEdit) {
+        setContactsData((prev) => {
+          const list = prev[targetGroup] || [];
+          const exists = list.some((c) => c.id === saved.id);
+          return {
+            ...prev,
+            [targetGroup]: exists ? list : [...list, saved],
+          };
+        });
+      }
+      return saved;
+    } catch (error) {
+      setContactsData(previousContacts);
+      throw error;
+    }
   };
 
-  const handleDeleteContact = (groupKey, contactId) => {
+  const handleDeleteContact = async (groupKey, contactId) => {
     const targetGroup = groupKey || 'fornecedores';
+    const previousContacts = contactsData;
+
     setContactsData((prev) => ({
       ...prev,
-      [targetGroup]: (prev[targetGroup] || []).filter(
-        (c) => c.id !== contactId
-      ),
+      clientes: (prev.clientes || []).filter((c) => c.id !== contactId),
+      fornecedores: (prev.fornecedores || []).filter((c) => c.id !== contactId),
+      outros: (prev.outros || []).filter((c) => c.id !== contactId),
+      [targetGroup]: (prev[targetGroup] || []).filter((c) => c.id !== contactId),
     }));
+
+    try {
+      await deleteContactFromFirestore(contactId);
+    } catch (error) {
+      setContactsData(previousContacts);
+      throw error;
+    }
   };
 
-  const handleUpdateContactBooker = (groupKey, contactId, newBooker) => {
+  const handleUpdateContactBooker = async (groupKey, contactId, newBooker) => {
+    const previousContacts = contactsData;
     setContactsData((prev) => ({
       ...prev,
       [groupKey]: (prev[groupKey] || []).map((c) =>
         c.id === contactId ? { ...c, booker: newBooker } : c
       ),
     }));
+
+    try {
+      await updateContactBookerInFirestore(contactId, newBooker);
+    } catch (error) {
+      setContactsData(previousContacts);
+      throw error;
+    }
   };
 
   return (
@@ -455,6 +543,7 @@ function AppRoutes() {
                 <Contacts
                   contactsData={contactsData}
                   onUpdateContactBooker={handleUpdateContactBooker}
+                  isLoading={contactsLoading}
                   talents={activeTalents}
                   talentsLoading={talentsLoading}
                 />

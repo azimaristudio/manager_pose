@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { TableRowSkeleton } from './ui/Skeleton';
 import SmartImage from './ui/SmartImage';
+import PageHeader from './ui/PageHeader';
 import TalentOverviewModal from './talents/TalentOverviewModal';
 import { stripEmojis } from '../utils/fichaValidation';
 import {
@@ -568,16 +569,11 @@ export default function Contacts({
       )}
 
       {/* Editorial Header */}
-      <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div className="border-l-2 border-white pl-4">
-          <h1 className="font-serif text-3xl text-[#F4F4F5] tracking-tight">
-            Contatos
-          </h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            Gestão de clientes, fornecedores, parceiros e talentos
-          </p>
-        </div>
-
+      <PageHeader
+        title="Contatos"
+        subtitle="Gestão de clientes, fornecedores, parceiros e talentos"
+        headerClassName="flex flex-col xl:flex-row xl:items-center justify-between gap-4"
+      >
         <div className="flex flex-wrap items-center gap-3">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
             <button
@@ -696,7 +692,7 @@ export default function Contacts({
             <span>Novo contato</span>
           </button>
         </div>
-      </header>
+      </PageHeader>
 
       {/* Segmented Control & Search Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

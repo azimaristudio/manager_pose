@@ -77,7 +77,9 @@ export default function AddContact({ onSaveContact, onDeleteContact }) {
   const isEditMode = Boolean(contactToEdit);
 
   const [contactGroup, setContactGroup] = useState(
-    initialGroup === 'clientes' ? 'clientes' : 'fornecedores'
+    ['clientes', 'fornecedores', 'outros'].includes(initialGroup)
+      ? initialGroup
+      : 'fornecedores'
   );
   const [entityType, setEntityType] = useState(
     contactToEdit?.entityType || 'company'
@@ -153,6 +155,28 @@ export default function AddContact({ onSaveContact, onDeleteContact }) {
   const [staffMembers, setStaffMembers] = useState(
     contactToEdit?.staffMembers || []
   );
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [errorToast, setErrorToast] = useState('');
+  const errorToastTimerRef = useRef(null);
+
+  const showErrorToast = (message) => {
+    setErrorToast(message);
+    if (errorToastTimerRef.current) {
+      clearTimeout(errorToastTimerRef.current);
+    }
+    errorToastTimerRef.current = setTimeout(() => {
+      setErrorToast('');
+    }, 4500);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (errorToastTimerRef.current) {
+        clearTimeout(errorToastTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -215,10 +239,12 @@ export default function AddContact({ onSaveContact, onDeleteContact }) {
     ]);
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
+    if (isSaving || isDeleting) return;
+
     const newContact = {
-      id: contactToEdit?.id || `contact_${Date.now()}`,
+      ...(isEditMode && contactToEdit?.id ? { id: contactToEdit.id } : {}),
       group: contactGroup,
       entityType,
       statusLabel: status,
@@ -245,22 +271,52 @@ export default function AddContact({ onSaveContact, onDeleteContact }) {
       staffMembers,
     };
 
-    if (onSaveContact) {
-      onSaveContact(contactGroup, newContact);
+    setIsSaving(true);
+    try {
+      if (onSaveContact) {
+        await onSaveContact(contactGroup, newContact, { isEdit: isEditMode });
+      }
+      navigate('/contatos');
+    } catch (err) {
+      console.error('Erro ao salvar contato:', err);
+      showErrorToast('Não foi possível salvar o contato. Tente novamente.');
+    } finally {
+      setIsSaving(false);
     }
-
-    navigate('/contatos');
   };
 
-  const handleDelete = () => {
-    if (contactToEdit?.id && onDeleteContact) {
-      onDeleteContact(contactGroup, contactToEdit.id);
+  const handleDelete = async () => {
+    if (isSaving || isDeleting) return;
+    if (!contactToEdit?.id || !onDeleteContact) {
+      navigate('/contatos');
+      return;
     }
-    navigate('/contatos');
+
+    setIsDeleting(true);
+    try {
+      await onDeleteContact(contactGroup, contactToEdit.id);
+      navigate('/contatos');
+    } catch (err) {
+      console.error('Erro ao excluir contato:', err);
+      showErrorToast('Não foi possível excluir o contato. Tente novamente.');
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
     <div className="w-full space-y-6 pb-12 select-none">
+      {errorToast && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          data-error-toast="true"
+          className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-red-950/95 border border-red-500/40 text-red-200 text-xs font-medium shadow-xl flex items-center gap-2"
+        >
+          <X className="w-3.5 h-3.5 text-red-400 shrink-0" />
+          <span>{errorToast}</span>
+        </div>
+      )}
       {/* Back Navigation */}
       <div>
         <button
@@ -1123,10 +1179,11 @@ export default function AddContact({ onSaveContact, onDeleteContact }) {
             <button
               type="button"
               onClick={handleDelete}
-              className="inline-flex items-center gap-2 text-red-400 border border-red-500/20 bg-red-500/10 hover:bg-red-500/20 rounded-lg px-4 py-2.5 text-xs font-medium transition-colors cursor-pointer"
+              disabled={isDeleting || isSaving}
+              className="inline-flex items-center gap-2 text-red-400 border border-red-500/20 bg-red-500/10 hover:bg-red-500/20 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg px-4 py-2.5 text-xs font-medium transition-colors cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Excluir contato</span>
+              <span>{isDeleting ? 'Excluindo...' : 'Excluir contato'}</span>
             </button>
           )}
 
@@ -1134,16 +1191,18 @@ export default function AddContact({ onSaveContact, onDeleteContact }) {
             <button
               type="button"
               onClick={() => navigate('/contatos')}
-              className="border border-[#27272A] text-zinc-300 hover:bg-[#27272A]/60 rounded-lg px-5 py-2.5 text-xs font-medium transition-colors cursor-pointer"
+              disabled={isDeleting || isSaving}
+              className="border border-[#27272A] text-zinc-300 hover:bg-[#27272A]/60 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg px-5 py-2.5 text-xs font-medium transition-colors cursor-pointer"
             >
               Cancelar
             </button>
 
             <button
               type="submit"
-              className="bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] font-semibold rounded-lg px-6 py-2.5 text-xs uppercase tracking-wider transition-colors cursor-pointer"
+              disabled={isDeleting || isSaving}
+              className="bg-[#FAFAFA] hover:bg-zinc-200 disabled:opacity-50 disabled:cursor-not-allowed text-[#09090B] font-semibold rounded-lg px-6 py-2.5 text-xs uppercase tracking-wider transition-colors cursor-pointer"
             >
-              Salvar contato
+              {isSaving ? 'Salvando...' : 'Salvar contato'}
             </button>
           </div>
         </div>
