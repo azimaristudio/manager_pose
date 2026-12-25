@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { serverTimestamp } from 'firebase/firestore';
 import {
   Ban,
@@ -53,6 +54,7 @@ export default function ProjectDetailDrawer({
   onDeleted,
   talents = [],
   packages = [],
+  suppressEscape = false,
 }) {
   const { user } = useAuth();
 
@@ -178,7 +180,7 @@ export default function ProjectDetailDrawer({
   }, [clearAnimationHandles, onClose]);
 
   useEffect(() => {
-    if (!isMounted || !isVisible) return undefined;
+    if (!isMounted || !isVisible || suppressEscape) return undefined;
 
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -189,7 +191,7 @@ export default function ProjectDetailDrawer({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isMounted, isVisible, requestClose]);
+  }, [isMounted, isVisible, suppressEscape, requestClose]);
 
   useEffect(() => {
     setNewDeliverable('');
@@ -267,7 +269,7 @@ export default function ProjectDetailDrawer({
     }
   }, [activeProject?.status]);
 
-  if (!isMounted || !activeProject) return null;
+  if (!isMounted || !activeProject || typeof document === 'undefined') return null;
 
   const effectiveStatus = resolveEffectiveProjectStatus(activeProject);
   const readyForDelivery = isProjectReadyForDelivery(activeProject);
@@ -524,7 +526,7 @@ export default function ProjectDetailDrawer({
       ? `${startFormatted} até ${endFormatted}`
       : startFormatted || endFormatted || 'Datas a definir';
 
-  return (
+  return createPortal(
     <div
       className={`fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm transition-opacity duration-[280ms] ease-out motion-reduce:transition-none ${
         isVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
@@ -1293,6 +1295,7 @@ export default function ProjectDetailDrawer({
           </div>
         )}
       </aside>
-    </div>
+    </div>,
+    document.body
   );
 }

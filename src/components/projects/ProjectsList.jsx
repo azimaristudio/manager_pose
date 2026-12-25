@@ -529,6 +529,7 @@ export default function ProjectsList({ talents = [], packages = [] }) {
         onDeleted={() => handleCloseDrawer()}
         talents={talents}
         packages={packages}
+        suppressEscape={isCreateModalOpen}
       />
     </div>
   );

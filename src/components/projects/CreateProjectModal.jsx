@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   Check,
@@ -276,7 +277,7 @@ export default function CreateProjectModal({
       .slice(0, 40);
   }, [safeTalents, talentSearch]);
 
-  if (!isMounted) return null;
+  if (!isMounted || typeof document === 'undefined') return null;
 
   const showNameError = Boolean(
     (touched.name || submitAttempted) && fieldErrors.name
@@ -413,12 +414,12 @@ export default function CreateProjectModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-project-modal-title"
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4 transition-opacity duration-[220ms] ease-out motion-reduce:transition-none ${
+      className={`fixed inset-0 z-[70] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4 transition-opacity duration-[220ms] ease-out motion-reduce:transition-none ${
         isVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
       }`}
       onClick={(e) => {
@@ -868,6 +869,7 @@ export default function CreateProjectModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
