@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   X,
@@ -76,6 +77,11 @@ import {
   subscribeToTalentCalendarEvents,
   updateCalendarEvent,
 } from '../../services/calendarEventsService';
+import {
+  SLIDE_OVER_BACKDROP_CLASS,
+  SLIDE_OVER_PANEL_MOTION_CLASS,
+  useSlideOverDrawer,
+} from '../../hooks/useSlideOverDrawer';
 
 export const OVERVIEW_SECTIONS = [
   { id: 'Info', key: 'info', label: 'Info', icon: User },
@@ -236,7 +242,7 @@ function buildTalentPolaGroups(talent, excludedUrls = new Set()) {
 }
 
 export default function TalentOverviewModal({
-  talent,
+  talent: talentProp,
   initialTab = 'Info',
   pendingUpdatesForTalent = [],
   onReviewPendingPolas,
@@ -264,7 +270,7 @@ export default function TalentOverviewModal({
     useState(false);
   const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
   const [remainingDeleteLabel, setRemainingDeleteLabel] = useState(() =>
-    formatRemainingDeleteTime(talent?.scheduledDeleteAt)
+    formatRemainingDeleteTime(talentProp?.scheduledDeleteAt)
   );
   const [locallyDeletedPolaUrls, setLocallyDeletedPolaUrls] = useState(
     () => new Set()
@@ -288,6 +294,20 @@ export default function TalentOverviewModal({
     isOpen: false,
     mode: 'view',
     event: null,
+  });
+
+  const {
+    isMounted,
+    drawerState,
+    activeData: talent,
+    requestClose,
+  } = useSlideOverDrawer({
+    isOpen: Boolean(talentProp),
+    data: talentProp,
+    onClose,
+    suppressEscape: Boolean(
+      lightboxState || isPermanentDeleteModalOpen || agendaModalState.isOpen
+    ),
   });
   const tabsScrollRef = useRef(null);
   const tabsScrubberTrackRef = useRef(null);
@@ -693,17 +713,13 @@ export default function TalentOverviewModal({
           setIsPermanentDeleteModalOpen(false);
           setDeleteConfirmInput('');
         }
-        return;
       }
-
-      if (event.key === 'Escape') onClose?.();
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     talent,
-    onClose,
     lightboxState,
     isPermanentDeleteModalOpen,
     deletionActionLoading,
@@ -874,7 +890,7 @@ export default function TalentOverviewModal({
     onSwipeNext: () => navigateLightbox(1),
   });
 
-  if (!talent) return null;
+  if (!isMounted || !talent || typeof document === 'undefined') return null;
 
   const photoSrc = talent.photoUrl || talent.coverUrl || null;
   const displayName = formatTitleCase(talent.stageName || talent.fullName);
@@ -1069,17 +1085,20 @@ export default function TalentOverviewModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex justify-end animate-content-fade"
+      data-state={drawerState}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) requestClose();
+      }}
+      className={SLIDE_OVER_BACKDROP_CLASS}
       role="dialog"
       aria-modal="true"
       aria-label={`Panorama de ${displayName}`}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[100vw] sm:max-w-2xl h-full bg-[#09090B] border-l border-[#27272A] shadow-2xl flex flex-col overflow-x-clip"
+        data-state={drawerState}
+        className={`w-full max-w-[100vw] sm:max-w-2xl h-full bg-[#09090B] border-l border-[#27272A] shadow-2xl flex flex-col overflow-x-clip ${SLIDE_OVER_PANEL_MOTION_CLASS}`}
       >
         {/* Header do Panorama */}
         <div className="p-5 bg-[#141417] border-b border-[#27272A] flex items-start justify-between gap-4">
@@ -1157,7 +1176,7 @@ export default function TalentOverviewModal({
           <button
             type="button"
             data-drawer-close="true"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Fechar panorama"
             className="p-2 rounded-lg bg-[#09090B] border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:border-zinc-500 transition-colors cursor-pointer shrink-0"
           >
@@ -1586,7 +1605,7 @@ export default function TalentOverviewModal({
                   <button
                     type="button"
                     onClick={() => {
-                      onClose();
+                      requestClose();
                       navigate('/calendario');
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#27272A] bg-[#141417] hover:bg-[#27272A]/60 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
@@ -2000,7 +2019,7 @@ export default function TalentOverviewModal({
             )}
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               className="px-4 py-2 sm:py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-medium transition-colors cursor-pointer"
             >
               Fechar
@@ -2325,6 +2344,7 @@ export default function TalentOverviewModal({
         onUpdate={(eventId, updates) => updateCalendarEvent(eventId, updates, user)}
         onDelete={(eventId) => deleteCalendarEvent(eventId)}
       />
-    </div>
+    </div>,
+    document.body
   );
 }

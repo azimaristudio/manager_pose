@@ -36,15 +36,11 @@ import {
 } from '../../services/projectsService';
 import { stripEmojis } from '../../utils/fichaValidation';
 import SmartImage from '../ui/SmartImage';
-
-const DRAWER_TRANSITION_MS = 280;
-
-function prefersReducedMotion() {
-  return (
-    typeof window !== 'undefined' &&
-    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
-  );
-}
+import {
+  SLIDE_OVER_BACKDROP_CLASS,
+  SLIDE_OVER_PANEL_MOTION_CLASS,
+  useSlideOverDrawer,
+} from '../../hooks/useSlideOverDrawer';
 
 export default function ProjectDetailDrawer({
   project,
@@ -58,11 +54,17 @@ export default function ProjectDetailDrawer({
 }) {
   const { user } = useAuth();
 
-  const [renderedProject, setRenderedProject] = useState(project || null);
-  const [isMounted, setIsMounted] = useState(Boolean(isOpen && project));
-  const [isVisible, setIsVisible] = useState(false);
-  const closeTimerRef = useRef(null);
-  const enterRafRef = useRef(null);
+  const {
+    isMounted,
+    drawerState,
+    activeData: activeProject,
+    requestClose,
+  } = useSlideOverDrawer({
+    isOpen: Boolean(isOpen && project),
+    data: project,
+    onClose,
+    suppressEscape,
+  });
 
   const [newDeliverable, setNewDeliverable] = useState('');
   const [updatingStatus, setUpdatingStatus] = useState(false);
@@ -111,87 +113,6 @@ export default function ProjectDetailDrawer({
   );
 
   useEffect(() => clearToastTimer, [clearToastTimer]);
-
-  const clearAnimationHandles = useCallback(() => {
-    if (closeTimerRef.current !== null) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-    if (enterRafRef.current !== null) {
-      cancelAnimationFrame(enterRafRef.current);
-      enterRafRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => clearAnimationHandles, [clearAnimationHandles]);
-
-  useEffect(() => {
-    if (isOpen && project) {
-      clearAnimationHandles();
-      setRenderedProject(project);
-      setIsMounted(true);
-
-      if (prefersReducedMotion()) {
-        setIsVisible(true);
-        return undefined;
-      }
-
-      enterRafRef.current = requestAnimationFrame(() => {
-        enterRafRef.current = requestAnimationFrame(() => {
-          enterRafRef.current = null;
-          setIsVisible(true);
-        });
-      });
-      return undefined;
-    }
-
-    if (!isOpen && isMounted) {
-      clearAnimationHandles();
-      setIsVisible(false);
-      const delay = prefersReducedMotion() ? 0 : DRAWER_TRANSITION_MS;
-      closeTimerRef.current = setTimeout(() => {
-        closeTimerRef.current = null;
-        setIsMounted(false);
-        setRenderedProject(null);
-      }, delay);
-    }
-
-    return undefined;
-  }, [isOpen, project, isMounted, clearAnimationHandles]);
-
-  const requestClose = useCallback(() => {
-    clearAnimationHandles();
-
-    if (prefersReducedMotion()) {
-      setIsVisible(false);
-      setIsMounted(false);
-      setRenderedProject(null);
-      onClose?.();
-      return;
-    }
-
-    setIsVisible(false);
-    closeTimerRef.current = setTimeout(() => {
-      closeTimerRef.current = null;
-      setIsMounted(false);
-      setRenderedProject(null);
-      onClose?.();
-    }, DRAWER_TRANSITION_MS);
-  }, [clearAnimationHandles, onClose]);
-
-  useEffect(() => {
-    if (!isMounted || !isVisible || suppressEscape) return undefined;
-
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        requestClose();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isMounted, isVisible, suppressEscape, requestClose]);
 
   useEffect(() => {
     setNewDeliverable('');
@@ -254,8 +175,6 @@ export default function ProjectDetailDrawer({
         : [],
     [packages]
   );
-
-  const activeProject = project || renderedProject;
 
   useEffect(() => {
     if (shouldScrollToEvalRef.current && activeProject?.status === 'CONCLUIDO') {
@@ -528,9 +447,8 @@ export default function ProjectDetailDrawer({
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm transition-opacity duration-[280ms] ease-out motion-reduce:transition-none ${
-        isVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
-      }`}
+      data-state={drawerState}
+      className={SLIDE_OVER_BACKDROP_CLASS}
       role="dialog"
       aria-modal="true"
       aria-label={`Detalhes de ${activeProject.name || 'projeto'}`}
@@ -539,9 +457,8 @@ export default function ProjectDetailDrawer({
       }}
     >
       <aside
-        className={`w-full max-w-2xl h-full bg-[#141417] border-l border-[#27272A] shadow-2xl flex flex-col overflow-hidden transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform ${
-          isVisible ? 'translate-x-0' : 'translate-x-full'
-        }`}
+        data-state={drawerState}
+        className={`w-full max-w-2xl h-full bg-[#141417] border-l border-[#27272A] shadow-2xl flex flex-col overflow-hidden ${SLIDE_OVER_PANEL_MOTION_CLASS}`}
       >
         {/* Drawer Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-[#27272A] flex items-start justify-between gap-4">

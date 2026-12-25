@@ -122,6 +122,10 @@ html[data-theme-fallback-transition='true'] body {
   .sliding-indicator {
     transition: none !important;
   }
+  .slide-over-backdrop,
+  .slide-over-panel {
+    transition: none !important;
+  }
   .theme-ripple-fallback {
     animation: none !important;
     display: none !important;
@@ -130,6 +134,32 @@ html[data-theme-fallback-transition='true'] body {
   html[data-theme-transitioning='true']::view-transition-new(root) {
     animation: none !important;
   }
+}
+
+.slide-over-backdrop {
+  transition: opacity 280ms ease-out;
+}
+
+.slide-over-backdrop[data-state='open'] {
+  opacity: 1;
+}
+
+.slide-over-backdrop[data-state='closed'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.slide-over-panel {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.slide-over-panel[data-state='open'] {
+  transform: translateX(0);
+}
+
+.slide-over-panel[data-state='closed'] {
+  transform: translateX(100%);
 }
 
 @keyframes skeleton-shimmer {
