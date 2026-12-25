@@ -27,6 +27,7 @@ import {
   formatCurrencyValue,
   getDefaultYearRange,
   normalizeCurrencyCode,
+  resolveActiveAgencyContext,
 } from '../../utils/statisticsUtils';
 
 const MAIN_TABS = [
@@ -63,9 +64,19 @@ export default function StatisticsLayout({
   talents: propTalents = [],
   contactsData: propContacts = null,
   packages: propPackages = [],
+  workspaceName = 'Évora Models',
 }) {
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
   const defaultRange = useMemo(() => getDefaultYearRange(), []);
+  const agencyContext = useMemo(
+    () =>
+      resolveActiveAgencyContext({
+        user,
+        userProfile,
+        workspaceName,
+      }),
+    [user, userProfile, workspaceName]
+  );
 
   const [activeMainTab, setActiveMainTab] = useState('ranking');
   const [activeRankingSubMenu, setActiveRankingSubMenu] = useState('talentos');
@@ -137,6 +148,7 @@ export default function StatisticsLayout({
         fallbackTalents: propTalents,
         fallbackContacts: propContacts,
         fallbackPackages: propPackages,
+        agencyContext,
       });
       setSnapshot(nextSnapshot);
       if (nextSnapshot.partialErrors.length > 0) {
@@ -152,7 +164,7 @@ export default function StatisticsLayout({
     } finally {
       setIsLoading(false);
     }
-  }, [propTalents, propContacts, propPackages]);
+  }, [propTalents, propContacts, propPackages, agencyContext]);
 
   useEffect(() => {
     loadStatisticsData();
@@ -235,6 +247,7 @@ export default function StatisticsLayout({
         calendarEvents: snapshot.calendarEvents,
         filters: appliedFilters,
         currentUser: user,
+        agencyContext,
       }),
     [
       activeRankingSubMenu,
@@ -245,8 +258,13 @@ export default function StatisticsLayout({
       snapshot.calendarEvents,
       appliedFilters,
       user,
+      agencyContext,
     ]
   );
+
+  const showPackagesColumn =
+    activeRankingSubMenu === 'clientes' ||
+    activeRankingSubMenu === 'departamentos';
 
   const currencyCode = normalizeCurrencyCode(appliedFilters.currency);
 
@@ -314,7 +332,7 @@ export default function StatisticsLayout({
       {/* Editorial Header + Main Segmented Control */}
       <PageHeader
         title="Estatísticas"
-        subtitle="Rankings de faturamento, conversão e performance"
+        subtitle={`${agencyContext.agencyName} • Rankings de faturamento, conversão e performance`}
         headerClassName="flex flex-col lg:flex-row lg:items-center justify-between gap-4"
       >
         <div className="bg-[#141417] border border-[#27272A] p-1 rounded-xl inline-flex flex-wrap items-center gap-1 self-start lg:self-auto">
@@ -715,10 +733,12 @@ export default function StatisticsLayout({
 
             {!isLoading &&
               rankingStats.rows.length > 0 &&
-              !rankingStats.hasFinancialRecords && (
+              (!rankingStats.hasFinancialRecords ||
+                rankingStats.totalRevenue === 0) && (
                 <p className="text-[11px] text-[#A1A1AA] px-1">
                   Nenhum valor financeiro registrado em {currencyCode} nos
-                  eventos/projetos do período; exibindo volume operacional.
+                  eventos/projetos do período (R$ 0,00); exibindo volume
+                  operacional e conversão.
                 </p>
               )}
 
@@ -733,6 +753,9 @@ export default function StatisticsLayout({
                         {currentRankingConfig.tableColumnHeader}
                       </th>
                       <th className="py-3 px-4 text-right">Trab.</th>
+                      {showPackagesColumn && (
+                        <th className="py-3 px-4 text-right">Pacotes</th>
+                      )}
                       <th className="py-3 px-4 text-right">Faturamento</th>
                     </tr>
                   </thead>
@@ -740,7 +763,7 @@ export default function StatisticsLayout({
                     {isLoading ? (
                       <tr>
                         <td
-                          colSpan={4}
+                          colSpan={showPackagesColumn ? 5 : 4}
                           className="py-12 px-4 text-center text-xs text-[#A1A1AA]"
                         >
                           <span className="inline-flex items-center gap-2">
@@ -752,7 +775,7 @@ export default function StatisticsLayout({
                     ) : rankingStats.rows.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={4}
+                          colSpan={showPackagesColumn ? 5 : 4}
                           className="py-12 px-4 text-center text-xs text-[#A1A1AA]"
                         >
                           Nenhum dado de faturamento ou trabalho para os filtros
@@ -781,6 +804,11 @@ export default function StatisticsLayout({
                           <td className="py-2.5 px-4 text-right text-[#A1A1AA] tabular-nums">
                             {row.jobsCount}
                           </td>
+                          {showPackagesColumn && (
+                            <td className="py-2.5 px-4 text-right text-[#A1A1AA] tabular-nums">
+                              {row.packagesCount || 0}
+                            </td>
+                          )}
                           <td className="py-2.5 px-4 text-right font-medium text-[#F4F4F5] tabular-nums">
                             {formatCurrencyValue(row.revenue, currencyCode)}
                           </td>
@@ -796,6 +824,11 @@ export default function StatisticsLayout({
                       <td className="py-3 px-4 text-right tabular-nums text-[#A1A1AA]">
                         {rankingStats.totalJobs}
                       </td>
+                      {showPackagesColumn && (
+                        <td className="py-3 px-4 text-right tabular-nums text-[#A1A1AA]">
+                          {rankingStats.totalPackages || 0}
+                        </td>
+                      )}
                       <td className="py-3 px-4 text-right tabular-nums text-emerald-400">
                         {formatCurrencyValue(
                           rankingStats.totalRevenue,
@@ -818,6 +851,7 @@ export default function StatisticsLayout({
           projects={snapshot.projects}
           calendarEvents={snapshot.calendarEvents}
           activityLogs={snapshot.activityLogs}
+          agencyContext={agencyContext}
           isLoading={isLoading}
           error={loadError}
           onRefresh={loadStatisticsData}
@@ -827,6 +861,7 @@ export default function StatisticsLayout({
       {activeMainTab === 'pacotes' && (
         <PackagesStats
           packages={effectivePackages}
+          agencyContext={agencyContext}
           isLoading={isLoading}
           error={loadError}
           onRefresh={loadStatisticsData}

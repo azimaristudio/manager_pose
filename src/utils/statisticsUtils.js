@@ -21,12 +21,141 @@ const CLOSED_WORK_CATEGORY_KEYS = new Set([
   'contrato_internacional',
 ]);
 
-function normalizeTextForMatch(value) {
+export function normalizeTextForMatch(value) {
   return stripEmojis(String(value ?? ''))
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
+}
+
+const TECHNICAL_AUDIT_ACTIONS = new Set([
+  'media_trashed',
+  'media_restored',
+  'media_deleted_permanently',
+  'media_expired',
+  'media_updated',
+  'package_trashed',
+  'package_restored',
+  'package_purged',
+  'package_expired',
+  'deleted',
+  'talent_deleted',
+  'talent_purged',
+  'restored',
+  'talent_restored',
+  'updated',
+  'talent_updated',
+  'invite_revoked',
+]);
+
+export function isTechnicalAuditAction(action) {
+  const norm = normalizeTextForMatch(action);
+  if (!norm) return false;
+  if (TECHNICAL_AUDIT_ACTIONS.has(norm)) return true;
+  if (norm.startsWith('media_')) return true;
+  return (
+    norm.endsWith('_trashed') ||
+    norm.endsWith('_purged') ||
+    norm.endsWith('_expired') ||
+    norm.endsWith('_restored')
+  );
+}
+
+export function resolveActiveAgencyContext({
+  user = null,
+  userProfile = null,
+  workspaceName = '',
+} = {}) {
+  const agencyId = stripEmojis(
+    String(
+      userProfile?.agencyId ||
+        user?.agencyId ||
+        userProfile?.workspaceId ||
+        user?.workspaceId ||
+        ''
+    )
+  ).trim();
+
+  const agencyName =
+    stripEmojis(
+      String(
+        workspaceName ||
+          userProfile?.agencyName ||
+          user?.agencyName ||
+          userProfile?.agencyUnit ||
+          user?.agencyUnit ||
+          'Évora Models'
+      )
+    ).trim() || 'Évora Models';
+
+  const aliases = new Set();
+  const addAlias = (raw) => {
+    const norm = normalizeTextForMatch(raw);
+    if (norm) aliases.add(norm);
+  };
+
+  addAlias(agencyName);
+  addAlias(userProfile?.agencyUnit);
+  addAlias(user?.agencyUnit);
+
+  const normAgency = normalizeTextForMatch(agencyName);
+  const words = normAgency.split(/\s+/).filter(Boolean);
+  if (words.length > 1 && words[0].length >= 4) {
+    aliases.add(words[0]);
+  }
+  if (normAgency.includes('evora')) {
+    aliases.add('evora models');
+    aliases.add('evora');
+    aliases.add('equipe evora');
+  }
+
+  return {
+    agencyId,
+    agencyName,
+    aliases,
+  };
+}
+
+export function matchesAgencyScope(record, agencyContext) {
+  if (!record || typeof record !== 'object') return false;
+  if (!agencyContext || typeof agencyContext !== 'object') return true;
+
+  const targetAgencyId = String(agencyContext.agencyId || '').trim();
+  const recordAgencyId = String(
+    record.agencyId || record.workspaceId || ''
+  ).trim();
+
+  if (targetAgencyId && recordAgencyId) {
+    return recordAgencyId === targetAgencyId;
+  }
+
+  const rawUnit = stripEmojis(
+    String(record.agencyUnit || record.unit || '')
+  ).trim();
+  const normUnit = normalizeTextForMatch(rawUnit);
+
+  if (normUnit && normUnit !== '0' && normUnit !== 'sem unidade') {
+    const aliases = agencyContext.aliases;
+    if (aliases instanceof Set && aliases.size > 0) {
+      for (const alias of aliases) {
+        if (normUnit === alias || normUnit.includes(alias) || alias.includes(normUnit)) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export function isAgencyOwnName(rawName, agencyContext) {
+  const norm = normalizeTextForMatch(rawName);
+  if (!norm) return false;
+  const aliases = agencyContext?.aliases;
+  if (!(aliases instanceof Set) || aliases.size === 0) return false;
+  return aliases.has(norm);
 }
 
 export function getDefaultYearRange() {
@@ -249,17 +378,42 @@ function resolveTalentBooker(talent) {
   ).trim();
 }
 
+function resolveTalentDepartmentsList(talent) {
+  if (!talent || typeof talent !== 'object') return ['Geral'];
+  const rawList = [];
+  const pushVal = (v) => {
+    const clean = stripEmojis(String(v ?? '')).trim();
+    if (clean) rawList.push(toBrazilianTitleCase(clean) || clean);
+  };
+
+  if (talent.division) pushVal(talent.division);
+  if (talent.department) pushVal(talent.department);
+  if (talent.category) pushVal(talent.category);
+  if (Array.isArray(talent.categories)) {
+    talent.categories.forEach((c) => pushVal(c));
+  }
+  if (typeof talent.overview?.info?.categorias === 'string') {
+    talent.overview.info.categorias
+      .split(/[,;/|]+/)
+      .forEach((c) => pushVal(c));
+  } else if (Array.isArray(talent.overview?.info?.categorias)) {
+    talent.overview.info.categorias.forEach((c) => pushVal(c));
+  }
+
+  const deduped = [];
+  const seen = new Set();
+  rawList.forEach((item) => {
+    const key = normalizeTextForMatch(item);
+    if (key && !seen.has(key)) {
+      seen.add(key);
+      deduped.push(item);
+    }
+  });
+  return deduped.length > 0 ? deduped : ['Geral'];
+}
+
 function resolveTalentDepartment(talent) {
-  if (!talent || typeof talent !== 'object') return 'Geral';
-  const raw =
-    talent.division ||
-    talent.department ||
-    talent.category ||
-    (Array.isArray(talent.categories) ? talent.categories[0] : '') ||
-    talent.overview?.info?.categorias ||
-    'Geral';
-  const clean = stripEmojis(String(raw)).trim();
-  return clean || 'Geral';
+  return resolveTalentDepartmentsList(talent)[0] || 'Geral';
 }
 
 export function matchesCurrentUser(value, currentUser, uidValue = '') {
@@ -376,15 +530,27 @@ export function computeRankingStats({
   calendarEvents = [],
   filters = {},
   currentUser = null,
+  agencyContext = null,
 } = {}) {
+  const resolvedAgency =
+    agencyContext || resolveActiveAgencyContext({ user: currentUser });
+
   const safeTalents = Array.isArray(talents)
-    ? talents.filter((t) => t && t.isDeleted !== true)
+    ? talents.filter(
+        (t) => t && t.isDeleted !== true && matchesAgencyScope(t, resolvedAgency)
+      )
     : [];
-  const safeProjects = Array.isArray(projects) ? projects : [];
+  const safeProjects = Array.isArray(projects)
+    ? projects.filter((p) => matchesAgencyScope(p, resolvedAgency))
+    : [];
   const safePackages = Array.isArray(packages)
-    ? packages.filter((p) => p && p.isDeleted !== true)
+    ? packages.filter(
+        (p) => p && p.isDeleted !== true && matchesAgencyScope(p, resolvedAgency)
+      )
     : [];
-  const safeEvents = Array.isArray(calendarEvents) ? calendarEvents : [];
+  const safeEvents = Array.isArray(calendarEvents)
+    ? calendarEvents.filter((e) => matchesAgencyScope(e, resolvedAgency))
+    : [];
 
   const talentsById = new Map();
   const talentsByName = new Map();
@@ -395,13 +561,24 @@ export function computeRankingStats({
   });
 
   const clientsIndex = new Map();
+  const clientsById = new Map();
   const clientContacts = Array.isArray(contactsData?.clientes)
     ? contactsData.clientes
     : [];
   clientContacts.forEach((c) => {
-    const key = normalizeTextForMatch(c?.name);
+    if (!c) return;
+    if (c.id) clientsById.set(String(c.id), c);
+    const key = normalizeTextForMatch(c.name);
     if (key && !clientsIndex.has(key)) clientsIndex.set(key, c);
   });
+
+  const shouldExcludeAgencyClient = (clientLabel, clientId = '') => {
+    if (!isAgencyOwnName(clientLabel, resolvedAgency)) return false;
+    const hasExplicitClientRecord =
+      (clientId && clientsById.has(String(clientId))) ||
+      clientsIndex.has(normalizeTextForMatch(clientLabel));
+    return !hasExplicitClientRecord;
+  };
 
   const fromMs = parseFlexibleDate(filters.dateFrom, { endOfDay: false });
   const toMs = parseFlexibleDate(filters.dateTo, { endOfDay: true });
@@ -500,8 +677,11 @@ export function computeRankingStats({
     } else if (dimension === 'clientes') {
       const clientLabel = stripEmojis(String(ev.client || '')).trim();
       if (!clientLabel) return;
+      if (shouldExcludeAgencyClient(clientLabel, ev.clientId)) return;
       const key = `client_${normalizeTextForMatch(clientLabel)}`;
-      const contactMeta = clientsIndex.get(normalizeTextForMatch(clientLabel));
+      const contactMeta =
+        (ev.clientId && clientsById.get(String(ev.clientId))) ||
+        clientsIndex.get(normalizeTextForMatch(clientLabel));
       const bucket = ensureBucket(key, {
         name: toBrazilianTitleCase(clientLabel) || clientLabel,
         subtitle: contactMeta?.category || contactMeta?.location || '',
@@ -585,8 +765,11 @@ export function computeRankingStats({
     } else if (dimension === 'clientes') {
       const clientLabel = stripEmojis(String(proj.clientName || '')).trim();
       if (!clientLabel) return;
+      if (shouldExcludeAgencyClient(clientLabel, proj.clientId)) return;
       const key = `client_${normalizeTextForMatch(clientLabel)}`;
-      const contactMeta = clientsIndex.get(normalizeTextForMatch(clientLabel));
+      const contactMeta =
+        (proj.clientId && clientsById.get(String(proj.clientId))) ||
+        clientsIndex.get(normalizeTextForMatch(clientLabel));
       const bucket = ensureBucket(key, {
         name: toBrazilianTitleCase(clientLabel) || clientLabel,
         subtitle: contactMeta?.category || contactMeta?.location || '',
@@ -629,8 +812,11 @@ export function computeRankingStats({
       if (dimension === 'clientes') {
         const clientLabel = stripEmojis(String(pkg.clientName || '')).trim();
         if (!clientLabel) return;
+        if (shouldExcludeAgencyClient(clientLabel, pkg.clientId)) return;
         const key = `client_${normalizeTextForMatch(clientLabel)}`;
-        const contactMeta = clientsIndex.get(normalizeTextForMatch(clientLabel));
+        const contactMeta =
+          (pkg.clientId && clientsById.get(String(pkg.clientId))) ||
+          clientsIndex.get(normalizeTextForMatch(clientLabel));
         const bucket = ensureBucket(key, {
           name: toBrazilianTitleCase(clientLabel) || clientLabel,
           subtitle: contactMeta?.category || contactMeta?.location || '',
@@ -699,11 +885,13 @@ export function computeRankingStats({
 
   const totalRevenue = rows.reduce((acc, r) => acc + (r.revenue || 0), 0);
   const totalJobs = rows.reduce((acc, r) => acc + (r.jobsCount || 0), 0);
+  const totalPackages = rows.reduce((acc, r) => acc + (r.packagesCount || 0), 0);
 
   return {
     rows,
     totalRevenue,
     totalJobs,
+    totalPackages,
     hasFinancialRecords,
     totalUnfilteredRows: sortedAll.length,
   };
@@ -820,69 +1008,118 @@ export function computeActivitiesStats({
   projects = [],
   talents = [],
   filters = {},
+  agencyContext = null,
 } = {}) {
-  const safeLogs = Array.isArray(activityLogs) ? activityLogs : [];
-  const safeEvents = Array.isArray(calendarEvents) ? calendarEvents : [];
-  const safePackages = Array.isArray(packages)
-    ? packages.filter((p) => p && p.isDeleted !== true)
+  const resolvedAgency = agencyContext || resolveActiveAgencyContext();
+
+  const safeLogs = Array.isArray(activityLogs)
+    ? activityLogs.filter((l) => l && matchesAgencyScope(l, resolvedAgency))
     : [];
-  const safeProjects = Array.isArray(projects) ? projects : [];
+  const safeEvents = Array.isArray(calendarEvents)
+    ? calendarEvents.filter((e) => e && matchesAgencyScope(e, resolvedAgency))
+    : [];
+  const safePackages = Array.isArray(packages)
+    ? packages.filter(
+        (p) => p && p.isDeleted !== true && matchesAgencyScope(p, resolvedAgency)
+      )
+    : [];
+  const safeProjects = Array.isArray(projects)
+    ? projects.filter((p) => p && matchesAgencyScope(p, resolvedAgency))
+    : [];
   const safeTalents = Array.isArray(talents)
-    ? talents.filter((t) => t && t.isDeleted !== true)
+    ? talents.filter(
+        (t) => t && t.isDeleted !== true && matchesAgencyScope(t, resolvedAgency)
+      )
     : [];
 
   const talentsById = new Map();
+  const talentsByName = new Map();
   safeTalents.forEach((t) => {
     if (t?.id) talentsById.set(String(t.id), t);
+    const norm = normalizeTextForMatch(resolveTalentDisplayName(t));
+    if (norm && !talentsByName.has(norm)) talentsByName.set(norm, t);
   });
 
+  const cleanBookerLabel = (raw, fallback = 'Equipe') => {
+    const clean = stripEmojis(String(raw ?? '')).trim();
+    if (!clean) return fallback;
+    return toBrazilianTitleCase(clean) || clean;
+  };
+
+  const cleanDeptList = (rawDept, matchedTalent) => {
+    const explicit = stripEmojis(String(rawDept ?? '')).trim();
+    const list = [];
+    if (explicit) {
+      explicit
+        .split(/[,;/|]+/)
+        .map((part) => stripEmojis(part).trim())
+        .filter(Boolean)
+        .forEach((part) => list.push(toBrazilianTitleCase(part) || part));
+    }
+    if (matchedTalent) {
+      resolveTalentDepartmentsList(matchedTalent).forEach((d) => {
+        if (d && d !== 'Geral') list.push(d);
+      });
+    }
+    const deduped = [];
+    const seen = new Set();
+    list.forEach((d) => {
+      const k = normalizeTextForMatch(d);
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        deduped.push(d);
+      }
+    });
+    return deduped.length > 0 ? deduped : ['Geral'];
+  };
+
   const unified = [];
+  const includedPackageTokens = new Set();
 
   safeEvents.forEach((ev) => {
     if (!ev) return;
     const ms = parseFlexibleDate(ev.dateIso || ev.dateKey || ev.createdAt) || 0;
-    const matchedTalent = ev.talentId ? talentsById.get(String(ev.talentId)) : null;
+    const matchedTalent =
+      (ev.talentId && talentsById.get(String(ev.talentId))) ||
+      (ev.talentName && talentsByName.get(normalizeTextForMatch(ev.talentName))) ||
+      null;
+    const talentId = matchedTalent?.id
+      ? String(matchedTalent.id)
+      : ev.talentId
+      ? String(ev.talentId)
+      : '';
+    const talentCode = matchedTalent?.code ? String(matchedTalent.code) : '';
     const talentName = matchedTalent
       ? resolveTalentDisplayName(matchedTalent)
       : toBrazilianTitleCase(ev.talentName || '') || 'Elenco';
-    const department =
-      stripEmojis(String(ev.division || '')).trim() ||
-      (matchedTalent ? resolveTalentDepartment(matchedTalent) : 'Geral');
+    const talentNames =
+      talentName && talentName !== 'Elenco' ? [talentName] : [];
+    const departments = cleanDeptList(
+      ev.division || ev.department,
+      matchedTalent
+    );
     unified.push({
       id: `cal_${ev.id}`,
       timestampMs: ms,
       dateLabel: ev.dateKey || (ms ? new Date(ms).toLocaleDateString('pt-BR') : '—'),
       sourceType: 'calendar',
+      businessBucket: 'calendar',
+      isTechnical: false,
       actionKey: ev.categoryKey || 'compromisso',
       categoryLabel: ev.type || 'Agenda',
+      talentId,
+      talentIds: talentId ? [talentId] : [],
+      talentCode,
       talentName,
-      bookerName: ev.bookerName || ev.createdBy || 'Booker',
-      department,
+      talentNames,
+      bookerUid: ev.createdByUid ? String(ev.createdByUid) : '',
+      bookerEmail: '',
+      bookerName: cleanBookerLabel(ev.bookerName || ev.createdBy, 'Booker'),
+      department: departments[0],
+      departments,
       details: ev.client
         ? `${ev.title || ev.type} • Cliente: ${ev.client}`
         : ev.title || ev.notes || ev.type || 'Evento de agenda',
-    });
-  });
-
-  safeLogs.forEach((log) => {
-    if (!log) return;
-    const ms = getActivityTimestampMs(log);
-    const meta = getActivityActionMeta(log.action);
-    const matchedTalent = log.talentId ? talentsById.get(String(log.talentId)) : null;
-    const department = matchedTalent
-      ? resolveTalentDepartment(matchedTalent)
-      : 'Geral';
-    unified.push({
-      id: `log_${log.id}`,
-      timestampMs: ms,
-      dateLabel: ms ? new Date(ms).toLocaleDateString('pt-BR') : '—',
-      sourceType: 'audit',
-      actionKey: log.action || 'updated',
-      categoryLabel: meta.label,
-      talentName: toBrazilianTitleCase(log.talentName || 'Talento'),
-      bookerName: log.actorName || 'Usuário',
-      department,
-      details: log.details || meta.label,
     });
   });
 
@@ -890,46 +1127,111 @@ export function computeActivitiesStats({
     if (!proj) return;
     const ms =
       parseFlexibleDate(proj.startDate || proj.updatedAt || proj.createdAt) || 0;
-    const firstTalent = proj.linkedTalentIds?.[0]
-      ? talentsById.get(String(proj.linkedTalentIds[0]))
-      : null;
+    const linkedIds = Array.isArray(proj.linkedTalentIds)
+      ? proj.linkedTalentIds.map(String).filter(Boolean)
+      : [];
+    const linkedTalents = linkedIds
+      .map((id) => talentsById.get(id))
+      .filter(Boolean);
+    const firstTalent = linkedTalents[0] || null;
+    const talentNames = linkedTalents.map(resolveTalentDisplayName);
+    const departments = cleanDeptList(
+      proj.department || proj.division,
+      firstTalent
+    );
+    if (
+      departments.length === 1 &&
+      departments[0] === 'Geral' &&
+      !proj.department &&
+      !proj.division
+    ) {
+      departments[0] = 'Projetos';
+    }
     unified.push({
       id: `proj_${proj.id}`,
       timestampMs: ms,
       dateLabel: ms ? new Date(ms).toLocaleDateString('pt-BR') : '—',
       sourceType: 'project',
+      businessBucket: 'project',
+      isTechnical: false,
       actionKey: 'created',
       categoryLabel: 'Projeto',
-      talentName: firstTalent
-        ? resolveTalentDisplayName(firstTalent)
-        : proj.clientName || proj.name || 'Projeto',
-      bookerName: proj.responsibleBooker || proj.createdBy || 'Booker',
-      department: firstTalent ? resolveTalentDepartment(firstTalent) : 'Projetos',
-      details: `${proj.name}${proj.clientName ? ` • ${proj.clientName}` : ''}`,
+      talentId: firstTalent?.id ? String(firstTalent.id) : linkedIds[0] || '',
+      talentIds: linkedIds,
+      talentCode: firstTalent?.code ? String(firstTalent.code) : '',
+      talentName:
+        talentNames.length > 0
+          ? talentNames.join(', ')
+          : proj.clientName || proj.name || 'Projeto',
+      talentNames,
+      bookerUid: proj.createdByUid ? String(proj.createdByUid) : '',
+      bookerEmail: '',
+      bookerName: cleanBookerLabel(
+        proj.responsibleBooker || proj.createdBy,
+        'Booker'
+      ),
+      department: departments[0],
+      departments,
+      details: `${proj.name || 'Projeto'}${
+        proj.clientName ? ` • ${proj.clientName}` : ''
+      }`,
     });
   });
 
   if (filters.showSentPackages) {
     safePackages.forEach((pkg) => {
       if (!pkg) return;
-      const ms = parseFlexibleDate(pkg.sentAt || pkg.createdAt || pkg.updatedAt) || 0;
+      const dispatchStatus = resolvePackageDispatchStatus(pkg);
+      const isOpenedOrResponded =
+        dispatchStatus === 'aberto' || Boolean(pkg.clientSelection);
+      const isSent =
+        dispatchStatus !== 'link_gerado' ||
+        Boolean(pkg.sentAt) ||
+        isOpenedOrResponded;
+      if (!isSent) return;
+
+      const token = String(pkg.token || pkg.id || '').trim();
+      if (token) includedPackageTokens.add(token);
+
+      const ms =
+        parseFlexibleDate(pkg.sentAt || pkg.createdAt || pkg.updatedAt) || 0;
       const pkgTalents = Array.isArray(pkg.talents) ? pkg.talents : [];
+      const talentIds = pkgTalents
+        .map((t) => (t?.talentId ? String(t.talentId) : ''))
+        .filter(Boolean);
       const talentNames = pkgTalents
         .map((t) => toBrazilianTitleCase(t?.nomeArtistico || ''))
         .filter(Boolean);
-      const firstLive = pkgTalents[0]?.talentId
-        ? talentsById.get(String(pkgTalents[0].talentId))
-        : null;
+      const firstLive = talentIds[0] ? talentsById.get(talentIds[0]) : null;
+      const deptSet = new Set();
+      talentIds.forEach((tId) => {
+        const live = talentsById.get(tId);
+        if (live) {
+          resolveTalentDepartmentsList(live).forEach((d) => deptSet.add(d));
+        }
+      });
+      const departments =
+        deptSet.size > 0 ? Array.from(deptSet) : ['Pacotes'];
+
       unified.push({
-        id: `pkg_${pkg.token || pkg.id}`,
+        id: `pkg_${token || Math.random().toString(36).slice(2)}`,
         timestampMs: ms,
         dateLabel: ms ? new Date(ms).toLocaleDateString('pt-BR') : '—',
         sourceType: 'package',
+        businessBucket: 'package',
+        isTechnical: false,
         actionKey: 'package_created',
-        categoryLabel: 'Pacote enviado',
+        categoryLabel: isOpenedOrResponded ? 'Pacote avaliado' : 'Pacote enviado',
+        talentId: talentIds[0] || '',
+        talentIds,
+        talentCode: firstLive?.code ? String(firstLive.code) : '',
         talentName: talentNames.join(', ') || pkg.clientName || 'Pacote',
-        bookerName: pkg.sentBy || pkg.createdBy || 'Booker',
-        department: firstLive ? resolveTalentDepartment(firstLive) : 'Pacotes',
+        talentNames,
+        bookerUid: String(pkg.sentByUid || pkg.createdByUid || ''),
+        bookerEmail: String(pkg.createdByEmail || ''),
+        bookerName: cleanBookerLabel(pkg.sentBy || pkg.createdBy, 'Booker'),
+        department: departments[0],
+        departments,
         details: `${pkg.title || 'Pacote'} (${formatPackageTypesLabel(pkg)}) • ${
           pkg.clientName || 'Cliente'
         }`,
@@ -937,40 +1239,220 @@ export function computeActivitiesStats({
     });
   }
 
+  const FICHA_ACTIONS = new Set([
+    'ficha_online',
+    'pola_submitted',
+    'invite_created',
+    'created',
+    'approved',
+    'stand_by',
+    'status_changed',
+  ]);
+
+  safeLogs.forEach((log) => {
+    if (!log) return;
+    const actionKey = String(log.action || 'updated').trim();
+    if (
+      !filters.showSentPackages &&
+      actionKey === 'package_created'
+    ) {
+      return;
+    }
+    if (
+      filters.showSentPackages &&
+      actionKey === 'package_created' &&
+      log.packageToken &&
+      includedPackageTokens.has(String(log.packageToken))
+    ) {
+      return;
+    }
+
+    const ms = getActivityTimestampMs(log);
+    const meta = getActivityActionMeta(actionKey);
+    const matchedTalent =
+      (log.talentId && talentsById.get(String(log.talentId))) ||
+      (log.talentName &&
+        talentsByName.get(normalizeTextForMatch(log.talentName))) ||
+      null;
+    const talentId = matchedTalent?.id
+      ? String(matchedTalent.id)
+      : log.talentId
+      ? String(log.talentId)
+      : '';
+    const talentName = matchedTalent
+      ? resolveTalentDisplayName(matchedTalent)
+      : toBrazilianTitleCase(log.talentName || 'Talento');
+    const talentNames =
+      talentName && talentName !== 'Talento' ? [talentName] : [];
+    const departments = cleanDeptList(
+      log.department || log.division,
+      matchedTalent
+    );
+    const isTechnical = isTechnicalAuditAction(actionKey);
+    const businessBucket = isTechnical
+      ? 'technical'
+      : FICHA_ACTIONS.has(actionKey)
+      ? 'ficha'
+      : 'dispatch';
+
+    unified.push({
+      id: `log_${log.id}`,
+      timestampMs: ms,
+      dateLabel: ms ? new Date(ms).toLocaleDateString('pt-BR') : '—',
+      sourceType: 'audit',
+      businessBucket,
+      isTechnical,
+      actionKey,
+      categoryLabel: meta.label,
+      talentId,
+      talentIds: talentId ? [talentId] : [],
+      talentCode: String(log.talentCode || matchedTalent?.code || ''),
+      talentName,
+      talentNames,
+      bookerUid: log.actorUid ? String(log.actorUid) : '',
+      bookerEmail: log.actorEmail ? String(log.actorEmail) : '',
+      bookerName: cleanBookerLabel(log.actorName, 'Equipe'),
+      department: departments[0],
+      departments,
+      details: log.details || meta.label,
+    });
+  });
+
   const fromMs = parseFlexibleDate(filters.dateFrom, { endOfDay: false });
   const toMs = parseFlexibleDate(filters.dateTo, { endOfDay: true });
   const queryNorm = normalizeTextForMatch(filters.talentQuery);
   const filterBy = filters.filterBy || 'Talento';
+  const includeTechnicalLogs = Boolean(filters.includeTechnicalLogs);
+
+  const matchesDimensionQuery = (item) => {
+    if (!queryNorm) return true;
+    if (filterBy === 'Booker') {
+      return (
+        normalizeTextForMatch(item.bookerName).includes(queryNorm) ||
+        normalizeTextForMatch(item.bookerUid).includes(queryNorm) ||
+        normalizeTextForMatch(item.bookerEmail).includes(queryNorm)
+      );
+    }
+    if (filterBy === 'Departamento') {
+      const deptMatch = Array.isArray(item.departments)
+        ? item.departments.some((d) =>
+            normalizeTextForMatch(d).includes(queryNorm)
+          )
+        : normalizeTextForMatch(item.department).includes(queryNorm);
+      return (
+        deptMatch ||
+        normalizeTextForMatch(item.categoryLabel).includes(queryNorm)
+      );
+    }
+    const talentNameMatch =
+      normalizeTextForMatch(item.talentName).includes(queryNorm) ||
+      (Array.isArray(item.talentNames) &&
+        item.talentNames.some((n) =>
+          normalizeTextForMatch(n).includes(queryNorm)
+        ));
+    const talentIdMatch =
+      normalizeTextForMatch(item.talentId).includes(queryNorm) ||
+      (Array.isArray(item.talentIds) &&
+        item.talentIds.some((id) =>
+          normalizeTextForMatch(id).includes(queryNorm)
+        ));
+    const talentCodeMatch = normalizeTextForMatch(item.talentCode).includes(
+      queryNorm
+    );
+    return (
+      talentNameMatch ||
+      talentIdMatch ||
+      talentCodeMatch ||
+      normalizeTextForMatch(item.details).includes(queryNorm)
+    );
+  };
+
+  let hiddenTechnicalCount = 0;
 
   const items = unified
     .filter((item) => {
-      if ((fromMs !== null || toMs !== null) && !isTimestampInRange(item.timestampMs, fromMs, toMs)) {
+      if (
+        (fromMs !== null || toMs !== null) &&
+        !isTimestampInRange(item.timestampMs, fromMs, toMs)
+      ) {
         return false;
       }
-      if (!queryNorm) return true;
-      if (filterBy === 'Booker') {
-        return normalizeTextForMatch(item.bookerName).includes(queryNorm);
+      if (!matchesDimensionQuery(item)) return false;
+      if (item.isTechnical && !includeTechnicalLogs) {
+        hiddenTechnicalCount += 1;
+        return false;
       }
-      if (filterBy === 'Departamento') {
-        return normalizeTextForMatch(item.department).includes(queryNorm);
-      }
-      return (
-        normalizeTextForMatch(item.talentName).includes(queryNorm) ||
-        normalizeTextForMatch(item.details).includes(queryNorm)
-      );
+      return true;
     })
     .sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
 
   const categoryCounts = new Map();
   const monthCounts = new Map();
+  const segmentCounts = new Map();
   let calendarCount = 0;
+  let projectsCount = 0;
   let packagesCount = 0;
+  let fichasCount = 0;
   let auditCount = 0;
+  let technicalCount = 0;
+
+  const pushSegment = (key, label, sublabel = '') => {
+    if (!key) return;
+    const prev = segmentCounts.get(key) || {
+      key,
+      label,
+      sublabel,
+      count: 0,
+    };
+    prev.count += 1;
+    if (!prev.sublabel && sublabel) prev.sublabel = sublabel;
+    segmentCounts.set(key, prev);
+  };
 
   items.forEach((item) => {
     if (item.sourceType === 'calendar') calendarCount += 1;
+    else if (item.sourceType === 'project') projectsCount += 1;
     else if (item.sourceType === 'package') packagesCount += 1;
     else if (item.sourceType === 'audit') auditCount += 1;
+
+    if (item.businessBucket === 'ficha') fichasCount += 1;
+    if (item.isTechnical) technicalCount += 1;
+
+    if (filterBy === 'Booker') {
+      const bLabel = item.bookerName || 'Equipe';
+      const bKey =
+        item.bookerUid || `booker_${normalizeTextForMatch(bLabel)}`;
+      pushSegment(bKey, bLabel, item.bookerEmail || 'Booker');
+    } else if (filterBy === 'Departamento') {
+      const depts =
+        Array.isArray(item.departments) && item.departments.length > 0
+          ? item.departments
+          : [item.department || 'Geral'];
+      const seenItemDepts = new Set();
+      depts.forEach((d) => {
+        const dKey = `dept_${normalizeTextForMatch(d)}`;
+        if (seenItemDepts.has(dKey)) return;
+        seenItemDepts.add(dKey);
+        pushSegment(dKey, d, 'Departamento / Categoria');
+      });
+    } else {
+      const tNames =
+        Array.isArray(item.talentNames) && item.talentNames.length > 0
+          ? item.talentNames
+          : item.talentName &&
+            item.talentName !== 'Elenco' &&
+            item.talentName !== 'Talento'
+          ? [item.talentName]
+          : ['Sem talento vinculado'];
+      const seenItemTalents = new Set();
+      tNames.forEach((tName, idx) => {
+        const tId = item.talentIds?.[idx] || '';
+        const tKey = tId ? `talent_${tId}` : `talent_${normalizeTextForMatch(tName)}`;
+        if (seenItemTalents.has(tKey)) return;
+        seenItemTalents.add(tKey);
+        pushSegment(tKey, tName, item.talentCode || item.categoryLabel);
+      });
+    }
 
     const cat = item.categoryLabel || 'Outro';
     categoryCounts.set(cat, (categoryCounts.get(cat) || 0) + 1);
@@ -984,6 +1466,17 @@ export function computeActivitiesStats({
       monthCounts.set(key, prev);
     }
   });
+
+  const segmentEntries = Array.from(segmentCounts.values()).sort((a, b) => {
+    if (b.count !== a.count) return b.count - a.count;
+    return a.label.localeCompare(b.label, 'pt-BR');
+  });
+  const maxSegmentCount = Math.max(1, ...segmentEntries.map((s) => s.count));
+  const bySegment = segmentEntries.slice(0, 8).map((s) => ({
+    ...s,
+    percent: Math.round((s.count / Math.max(1, items.length)) * 100),
+    barPercent: Math.round((s.count / maxSegmentCount) * 100),
+  }));
 
   const maxCatCount = Math.max(1, ...Array.from(categoryCounts.values()));
   const byCategory = Array.from(categoryCounts.entries())
@@ -1004,10 +1497,20 @@ export function computeActivitiesStats({
     items,
     summary: {
       total: items.length,
+      uniqueSegments: segmentCounts.size,
+      topSegmentLabel: bySegment[0]?.label || '—',
+      topSegmentCount: bySegment[0]?.count || 0,
       calendarCount,
+      projectsCount,
       packagesCount,
+      fichasCount,
       auditCount,
+      technicalCount,
+      hiddenTechnicalCount,
+      businessOpsCount: calendarCount + projectsCount,
+      packagesAndIntakeCount: packagesCount + fichasCount,
     },
+    bySegment,
     byCategory,
     byMonth,
   };
@@ -1017,9 +1520,15 @@ export function computePackagesStats({
   packages = [],
   filters = {},
   currentUser = null,
+  agencyContext = null,
 } = {}) {
+  const resolvedAgency =
+    agencyContext || resolveActiveAgencyContext({ user: currentUser });
+
   const safePackages = Array.isArray(packages)
-    ? packages.filter((p) => p && p.isDeleted !== true)
+    ? packages.filter(
+        (p) => p && p.isDeleted !== true && matchesAgencyScope(p, resolvedAgency)
+      )
     : [];
 
   const fromMs = parseFlexibleDate(filters.dateFrom, { endOfDay: false });
@@ -1060,56 +1569,59 @@ export function computePackagesStats({
 
   const groupsMap = new Map();
 
-  const pushToGroup = (groupKey, label, pkg, selectedCount) => {
+  const pushToGroup = (groupKey, label, { isSent, isLinkOnly, isOpenedOrResponded }, selectedCount) => {
     if (!groupsMap.has(groupKey)) {
       groupsMap.set(groupKey, {
         key: groupKey,
         label,
         totalPackages: 0,
         sentPackages: 0,
+        linksGenerated: 0,
         openedOrResponded: 0,
         selectedTalentsCount: 0,
       });
     }
     const g = groupsMap.get(groupKey);
-    const dispatchStatus = resolvePackageDispatchStatus(pkg);
-    const isSent = dispatchStatus !== 'link_gerado' || Boolean(pkg.sentAt);
-    const isResponded =
-      pkg.status === 'client_responded' ||
-      pkg.status === 'reviewed' ||
-      Boolean(pkg.clientSelection);
-
     g.totalPackages += 1;
     if (isSent) g.sentPackages += 1;
-    if (isResponded) g.openedOrResponded += 1;
+    if (isLinkOnly) g.linksGenerated += 1;
+    if (isOpenedOrResponded) g.openedOrResponded += 1;
     g.selectedTalentsCount += selectedCount;
   };
 
   let totalSent = 0;
+  let totalLinksGenerated = 0;
   let totalResponded = 0;
 
   filteredPackages.forEach((pkg) => {
     const dispatchStatus = resolvePackageDispatchStatus(pkg);
-    const isSent = dispatchStatus !== 'link_gerado' || Boolean(pkg.sentAt);
-    const isResponded =
-      pkg.status === 'client_responded' ||
-      pkg.status === 'reviewed' ||
-      Boolean(pkg.clientSelection);
-    if (isSent) totalSent += 1;
-    if (isResponded) totalResponded += 1;
+    const isOpenedOrResponded =
+      dispatchStatus === 'aberto' || Boolean(pkg.clientSelection);
+    const isSent =
+      dispatchStatus !== 'link_gerado' ||
+      Boolean(pkg.sentAt) ||
+      isOpenedOrResponded;
+    const isLinkOnly = !isSent;
 
+    if (isSent) totalSent += 1;
+    if (isLinkOnly) totalLinksGenerated += 1;
+    if (isOpenedOrResponded) totalResponded += 1;
+
+    const statusFlags = { isSent, isLinkOnly, isOpenedOrResponded };
     const selectedIds = Array.isArray(pkg.clientSelection?.selectedTalentIds)
       ? pkg.clientSelection.selectedTalentIds
       : [];
 
     if (byFilter === 'Cliente') {
+      const rawClient = stripEmojis(String(pkg.clientName || '')).trim();
       const clientLabel =
-        toBrazilianTitleCase(stripEmojis(String(pkg.clientName || '')).trim()) ||
-        'Cliente não informado';
+        isAgencyOwnName(rawClient, resolvedAgency)
+          ? 'Uso interno (sem cliente externo)'
+          : toBrazilianTitleCase(rawClient) || 'Cliente não informado';
       pushToGroup(
         `client_${normalizeTextForMatch(clientLabel)}`,
         clientLabel,
-        pkg,
+        statusFlags,
         selectedIds.length
       );
     } else if (byFilter === 'Talento') {
@@ -1127,7 +1639,7 @@ export function computePackagesStats({
         pushToGroup(
           `talent_${tId || normalizeTextForMatch(tName)}`,
           tName,
-          pkg,
+          statusFlags,
           wasSelected
         );
       });
@@ -1139,7 +1651,7 @@ export function computePackagesStats({
       pushToGroup(
         `user_${normalizeTextForMatch(userLabel)}`,
         userLabel,
-        pkg,
+        statusFlags,
         selectedIds.length
       );
     }
@@ -1149,8 +1661,8 @@ export function computePackagesStats({
     .map((g) => ({
       ...g,
       conversionRate:
-        g.totalPackages > 0
-          ? Math.round((g.openedOrResponded / g.totalPackages) * 100)
+        g.sentPackages > 0
+          ? Math.min(100, Math.round((g.openedOrResponded / g.sentPackages) * 100))
           : 0,
     }))
     .sort((a, b) => {
@@ -1163,13 +1675,16 @@ export function computePackagesStats({
 
   const totalPackages = filteredPackages.length;
   const overallConversionRate =
-    totalPackages > 0 ? Math.round((totalResponded / totalPackages) * 100) : 0;
+    totalSent > 0
+      ? Math.min(100, Math.round((totalResponded / totalSent) * 100))
+      : 0;
 
   return {
     rows,
     summary: {
       totalPackages,
       totalSent,
+      totalLinksGenerated,
       totalResponded,
       overallConversionRate,
     },

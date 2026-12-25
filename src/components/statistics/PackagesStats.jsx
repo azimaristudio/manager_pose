@@ -12,6 +12,7 @@ import { computePackagesStats } from '../../utils/statisticsUtils';
 
 export default function PackagesStats({
   packages = [],
+  agencyContext = null,
   isLoading = false,
   error = '',
   onRefresh = null,
@@ -24,44 +25,39 @@ export default function PackagesStats({
   const [clientQuery, setClientQuery] = useState('');
   const [talentQuery, setTalentQuery] = useState('');
 
-  const [appliedFilters, setAppliedFilters] = useState({
-    byFilter: 'Usuário',
-    sentByYou: 'Todos',
-    dateFrom: '',
-    dateTo: '',
-    clientQuery: '',
-    talentQuery: '',
-  });
-
   const stats = useMemo(
     () =>
       computePackagesStats({
         packages,
-        filters: appliedFilters,
+        agencyContext,
+        filters: {
+          byFilter,
+          sentByYou,
+          dateFrom: stripEmojis(dateFrom).trim(),
+          dateTo: stripEmojis(dateTo).trim(),
+          clientQuery: stripEmojis(clientQuery).trim(),
+          talentQuery: stripEmojis(talentQuery).trim(),
+        },
         currentUser: user,
       }),
-    [packages, appliedFilters, user]
+    [
+      packages,
+      agencyContext,
+      byFilter,
+      sentByYou,
+      dateFrom,
+      dateTo,
+      clientQuery,
+      talentQuery,
+      user,
+    ]
   );
 
   const handleSearch = async () => {
-    const cleanFrom = stripEmojis(dateFrom).trim();
-    const cleanTo = stripEmojis(dateTo).trim();
-    const cleanClient = stripEmojis(clientQuery).trim();
-    const cleanTalent = stripEmojis(talentQuery).trim();
-
-    setDateFrom(cleanFrom);
-    setDateTo(cleanTo);
-    setClientQuery(cleanClient);
-    setTalentQuery(cleanTalent);
-
-    setAppliedFilters({
-      byFilter,
-      sentByYou,
-      dateFrom: cleanFrom,
-      dateTo: cleanTo,
-      clientQuery: cleanClient,
-      talentQuery: cleanTalent,
-    });
+    setDateFrom((prev) => stripEmojis(prev).trim());
+    setDateTo((prev) => stripEmojis(prev).trim());
+    setClientQuery((prev) => stripEmojis(prev).trim());
+    setTalentQuery((prev) => stripEmojis(prev).trim());
 
     if (typeof onRefresh === 'function') {
       await onRefresh();
@@ -198,6 +194,14 @@ export default function PackagesStats({
           <p className="text-2xl font-bold text-[#F4F4F5] mt-1 tabular-nums">
             {stats.summary.totalSent}
           </p>
+          {stats.summary.totalLinksGenerated > 0 && (
+            <p className="text-[10px] text-zinc-500 mt-1 tabular-nums truncate">
+              {stats.summary.totalLinksGenerated}{' '}
+              {stats.summary.totalLinksGenerated === 1
+                ? 'link gerado sem envio'
+                : 'links gerados sem envio'}
+            </p>
+          )}
         </div>
         <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-4">
           <p className="text-[11px] text-[#A1A1AA]">Abertos / Avaliados</p>
@@ -209,6 +213,9 @@ export default function PackagesStats({
           <p className="text-[11px] text-[#A1A1AA]">Taxa de conversão</p>
           <p className="text-2xl font-bold text-emerald-400 mt-1 tabular-nums">
             {stats.summary.overallConversionRate}%
+          </p>
+          <p className="text-[10px] text-zinc-500 mt-1 truncate">
+            Avaliados sobre enviados
           </p>
         </div>
       </div>
@@ -238,7 +245,7 @@ export default function PackagesStats({
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="bg-[#09090B]/80 border-b border-[#27272A] text-[11px] uppercase tracking-wider text-[#A1A1AA] font-medium">
-                  <th className="py-3 px-4">{appliedFilters.byFilter}</th>
+                  <th className="py-3 px-4">{byFilter}</th>
                   <th className="py-3 px-4 text-right">Pacotes</th>
                   <th className="py-3 px-4 text-right">Enviados</th>
                   <th className="py-3 px-4 text-right">Abertos / Avaliados</th>

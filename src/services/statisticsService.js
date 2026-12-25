@@ -21,6 +21,7 @@ import {
 } from './calendarEventsService';
 import { stripEmojis } from '../utils/fichaValidation';
 import { toBrazilianTitleCase } from '../utils/textFormatters';
+import { matchesAgencyScope } from '../utils/statisticsUtils';
 
 function normalizeCalendarEventSnapshot(docSnap) {
   const data = docSnap?.data ? docSnap.data() : docSnap;
@@ -52,13 +53,21 @@ function normalizeCalendarEventSnapshot(docSnap) {
     talentId: data.talentId ? String(data.talentId) : '',
     talentName: rawTalentName ? toBrazilianTitleCase(rawTalentName) : '',
     client: stripEmojis(String(data.client || '')).trim(),
+    clientId: data.clientId ? String(data.clientId) : '',
     division: stripEmojis(
       String(data.division || data.department || '')
+    ).trim(),
+    department: stripEmojis(
+      String(data.department || data.division || '')
     ).trim(),
     bookerName: stripEmojis(
       String(data.bookerName || data.createdBy || '')
     ).trim(),
     createdBy: stripEmojis(String(data.createdBy || '')).trim(),
+    createdByUid: data.createdByUid ? String(data.createdByUid) : '',
+    agencyId: data.agencyId ? String(data.agencyId) : '',
+    agencyUnit: stripEmojis(String(data.agencyUnit || data.unit || '')).trim(),
+    workspaceId: data.workspaceId ? String(data.workspaceId) : '',
     budgetAmount: data.budgetAmount ?? data.budget ?? data.amount ?? '',
     budgetCurrency: data.budgetCurrency || data.currency || 'BRL',
     budgetExtraPercent: data.budgetExtraPercent ?? data.extraCommissionPercent ?? 0,
@@ -71,7 +80,7 @@ function normalizeActivityLogSnapshot(docSnap) {
   return {
     id: docSnap.id,
     action: data.action || 'updated',
-    talentId: data.talentId || '',
+    talentId: data.talentId ? String(data.talentId) : '',
     talentName: data.talentName || 'Talento',
     talentCode: data.talentCode || '',
     talentPhoto: data.talentPhoto || null,
@@ -81,6 +90,11 @@ function normalizeActivityLogSnapshot(docSnap) {
     actorUid: data.actorUid || null,
     packageToken: data.packageToken || '',
     dispatchMeta: data.dispatchMeta || null,
+    department: stripEmojis(String(data.department || data.division || '')).trim(),
+    division: stripEmojis(String(data.division || data.department || '')).trim(),
+    agencyId: data.agencyId ? String(data.agencyId) : '',
+    agencyUnit: stripEmojis(String(data.agencyUnit || data.unit || '')).trim(),
+    workspaceId: data.workspaceId ? String(data.workspaceId) : '',
     createdAt: data.createdAt || null,
     createdAtIso: data.createdAtIso || '',
   };
@@ -94,9 +108,15 @@ export async function fetchAgencyStatisticsSnapshot({
   fallbackTalents = [],
   fallbackContacts = null,
   fallbackPackages = [],
+  agencyContext = null,
 } = {}) {
   const safeFallbackTalents = Array.isArray(fallbackTalents)
-    ? fallbackTalents.filter((t) => t && t.isDeleted !== true)
+    ? fallbackTalents.filter(
+        (t) =>
+          t &&
+          t.isDeleted !== true &&
+          (!agencyContext || matchesAgencyScope(t, agencyContext))
+      )
     : [];
   const safeFallbackContacts =
     fallbackContacts && typeof fallbackContacts === 'object'
@@ -113,7 +133,12 @@ export async function fetchAgencyStatisticsSnapshot({
         }
       : { ...EMPTY_CONTACTS_DATA };
   const safeFallbackPackages = Array.isArray(fallbackPackages)
-    ? fallbackPackages.filter((p) => p && p.isDeleted !== true)
+    ? fallbackPackages.filter(
+        (p) =>
+          p &&
+          p.isDeleted !== true &&
+          (!agencyContext || matchesAgencyScope(p, agencyContext))
+      )
     : [];
 
   if (!auth.currentUser) {
@@ -157,7 +182,12 @@ export async function fetchAgencyStatisticsSnapshot({
   if (talentsRes.status === 'fulfilled') {
     talents = talentsRes.value.docs
       .map(normalizeTalentDoc)
-      .filter((t) => t && t.isDeleted !== true);
+      .filter(
+        (t) =>
+          t &&
+          t.isDeleted !== true &&
+          (!agencyContext || matchesAgencyScope(t, agencyContext))
+      );
   } else {
     partialErrors.push('Talentos');
   }
@@ -167,6 +197,7 @@ export async function fetchAgencyStatisticsSnapshot({
     const grouped = { clientes: [], fornecedores: [], outros: [] };
     contactsRes.value.docs.forEach((docSnap) => {
       const data = docSnap.data() || {};
+      if (agencyContext && !matchesAgencyScope(data, agencyContext)) return;
       const group = normalizeContactGroup(data.group);
       grouped[group].push({
         ...data,
@@ -183,7 +214,7 @@ export async function fetchAgencyStatisticsSnapshot({
   if (projectsRes.status === 'fulfilled') {
     projects = projectsRes.value.docs
       .map((d) => normalizeProject(d))
-      .filter(Boolean);
+      .filter((p) => p && (!agencyContext || matchesAgencyScope(p, agencyContext)));
   } else {
     partialErrors.push('Projetos');
   }
@@ -196,7 +227,12 @@ export async function fetchAgencyStatisticsSnapshot({
         id: d.id,
         ...(d.data() || {}),
       }))
-      .filter((p) => p && p.isDeleted !== true);
+      .filter(
+        (p) =>
+          p &&
+          p.isDeleted !== true &&
+          (!agencyContext || matchesAgencyScope(p, agencyContext))
+      );
   } else {
     partialErrors.push('Pacotes');
   }
@@ -205,14 +241,16 @@ export async function fetchAgencyStatisticsSnapshot({
   if (calendarRes.status === 'fulfilled') {
     calendarEvents = calendarRes.value.docs
       .map(normalizeCalendarEventSnapshot)
-      .filter(Boolean);
+      .filter((e) => e && (!agencyContext || matchesAgencyScope(e, agencyContext)));
   } else {
     partialErrors.push('Agenda');
   }
 
   let activityLogs = [];
   if (logsRes.status === 'fulfilled') {
-    activityLogs = logsRes.value.docs.map(normalizeActivityLogSnapshot);
+    activityLogs = logsRes.value.docs
+      .map(normalizeActivityLogSnapshot)
+      .filter((l) => l && (!agencyContext || matchesAgencyScope(l, agencyContext)));
   } else {
     partialErrors.push('Logs de Atividade');
   }

@@ -726,6 +726,7 @@ function AppRoutes() {
                   talents={activeTalents}
                   contactsData={contactsData}
                   packages={activePackages}
+                  workspaceName="Évora Models"
                 />
               </AppLayout>
             </ProtectedRoute>
