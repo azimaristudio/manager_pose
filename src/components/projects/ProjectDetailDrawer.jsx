@@ -659,9 +659,9 @@ export default function ProjectDetailDrawer({
                   <Loader2 className="w-4 h-4 animate-spin text-[#A1A1AA] shrink-0" />
                 )}
               </div>
-              {statusMeta.description && (
+              {(statusMeta.tooltip || statusMeta.description) && (
                 <p className="text-[11px] text-[#71717A]">
-                  {statusMeta.description}
+                  {statusMeta.tooltip || statusMeta.description}
                 </p>
               )}
             </div>

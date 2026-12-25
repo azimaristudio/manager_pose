@@ -20,6 +20,7 @@ import ProjectDetailDrawer from './ProjectDetailDrawer';
 import { useAuth } from '../../context/AuthContext';
 import { auth } from '../../firebase';
 import {
+  PROJECT_STATUS_ALL_TOOLTIP,
   PROJECT_STATUS_META,
   PROJECT_STATUS_OPTIONS,
   computeProjectProgress,
@@ -260,38 +261,63 @@ export default function ProjectsList({ talents = [], packages = [] }) {
           )}
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-          <button
-            type="button"
-            onClick={() => setStatusFilter('ALL')}
-            className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-colors cursor-pointer ${
-              statusFilter === 'ALL'
-                ? 'bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA]'
-                : 'bg-[#09090B] text-[#A1A1AA] border-[#27272A] hover:text-[#F4F4F5]'
-            }`}
-          >
-            Todos ({projects.length})
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative group/pill">
+            <button
+              type="button"
+              onClick={() => setStatusFilter('ALL')}
+              aria-describedby="project-status-tooltip-ALL"
+              className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA]/40 ${
+                statusFilter === 'ALL'
+                  ? 'bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA]'
+                  : 'bg-[#09090B] text-[#A1A1AA] border-[#27272A] hover:text-[#F4F4F5]'
+              }`}
+            >
+              Todos ({projects.length})
+            </button>
+            <span
+              id="project-status-tooltip-ALL"
+              role="tooltip"
+              className="project-status-tooltip pointer-events-none absolute bottom-full left-0 mb-2 z-50 w-max max-w-[240px] rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 py-1.5 text-[11px] leading-snug font-normal text-[#F4F4F5] shadow-lg whitespace-normal text-left opacity-0 translate-y-1 transition-all duration-150 delay-150 group-hover/pill:opacity-100 group-hover/pill:translate-y-0 group-focus-within/pill:opacity-100 group-focus-within/pill:translate-y-0"
+            >
+              {PROJECT_STATUS_ALL_TOOLTIP}
+            </span>
+          </div>
 
-          {PROJECT_STATUS_OPTIONS.map((opt) => {
+          {PROJECT_STATUS_OPTIONS.map((opt, idx) => {
             const count = projects.filter(
               (p) => resolveEffectiveProjectStatus(p) === opt.key
             ).length;
             const active = statusFilter === opt.key;
+            const isLast = idx === PROJECT_STATUS_OPTIONS.length - 1;
+            const positionClass = isLast
+              ? 'right-0 sm:left-1/2 sm:right-auto sm:-translate-x-1/2'
+              : 'left-1/2 -translate-x-1/2';
+            const tooltipId = `project-status-tooltip-${opt.key}`;
+
             return (
-              <button
-                key={opt.key}
-                type="button"
-                onClick={() => setStatusFilter(opt.key)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA]'
-                    : 'bg-[#09090B] text-[#A1A1AA] border-[#27272A] hover:text-[#F4F4F5]'
-                }`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${opt.dotClass}`} />
-                {opt.label} ({count})
-              </button>
+              <div key={opt.key} className="relative group/pill">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(opt.key)}
+                  aria-describedby={tooltipId}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA]/40 ${
+                    active
+                      ? 'bg-[#FAFAFA] text-[#09090B] border-[#FAFAFA]'
+                      : 'bg-[#09090B] text-[#A1A1AA] border-[#27272A] hover:text-[#F4F4F5]'
+                  }`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${opt.dotClass}`} />
+                  {opt.label} ({count})
+                </button>
+                <span
+                  id={tooltipId}
+                  role="tooltip"
+                  className={`project-status-tooltip pointer-events-none absolute bottom-full ${positionClass} mb-2 z-50 w-max max-w-[240px] rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 py-1.5 text-[11px] leading-snug font-normal text-[#F4F4F5] shadow-lg whitespace-normal text-left opacity-0 translate-y-1 transition-all duration-150 delay-150 group-hover/pill:opacity-100 group-hover/pill:translate-y-0 group-focus-within/pill:opacity-100 group-focus-within/pill:translate-y-0`}
+                >
+                  {opt.tooltip || opt.description}
+                </span>
+              </div>
             );
           })}
         </div>

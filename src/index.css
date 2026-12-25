@@ -276,6 +276,13 @@ html[data-theme='light']
   background-color: #ffffff !important;
 }
 
+html[data-theme='light'] .project-status-tooltip {
+  background-color: #ffffff !important;
+  border-color: #e4e4e7 !important;
+  color: #09090b !important;
+  box-shadow: 0 8px 24px -4px rgba(9, 9, 11, 0.12) !important;
+}
+
 html[data-theme='light']
   .bg-\[\#1C1C21\]:not(.theme-dark-preserve):not(.theme-dark-preserve *):not([data-drawer-tab]),
 html[data-theme='light']

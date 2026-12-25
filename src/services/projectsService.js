@@ -13,12 +13,16 @@ import { toBrazilianTitleCase } from '../utils/textFormatters';
 
 export const PROJECTS_COLLECTION = 'projects';
 
+export const PROJECT_STATUS_ALL_TOOLTIP =
+  'Exibe todos os projetos cadastrados, independente do status.';
+
 export const PROJECT_STATUS_META = {
   PLANEJADO: {
     key: 'PLANEJADO',
     label: 'Planejado',
     dropdownLabel: 'Planejado — início agendado',
     description: 'Projeto agendado com data de início futura',
+    tooltip: 'Projeto com data de início no futuro e nenhuma entrega iniciada.',
     badgeClass:
       'bg-indigo-500/15 text-indigo-400 border border-indigo-500/30',
     dotClass: 'bg-indigo-400',
@@ -28,6 +32,8 @@ export const PROJECT_STATUS_META = {
     label: 'Ativo',
     dropdownLabel: 'Ativo — em andamento',
     description: 'Projeto aberto aguardando entregas',
+    tooltip:
+      'Dentro do período do projeto, aguardando a primeira entrega do checklist.',
     badgeClass:
       'bg-sky-500/15 text-sky-400 border border-sky-500/30',
     dotClass: 'bg-sky-400',
@@ -37,6 +43,8 @@ export const PROJECT_STATUS_META = {
     label: 'Em produção',
     dropdownLabel: 'Em produção — checklist ativo',
     description: 'Checklist de entregas em execução',
+    tooltip:
+      'Atualizado automaticamente ao concluir a 1ª entrega do checklist.',
     badgeClass:
       'bg-amber-500/15 text-amber-400 border border-amber-500/30',
     dotClass: 'bg-amber-400',
@@ -46,6 +54,8 @@ export const PROJECT_STATUS_META = {
     label: 'Confirmado',
     dropdownLabel: 'Confirmado — job aprovado',
     description: 'Aprovação do cliente antes ou fora do checklist',
+    tooltip:
+      'Projeto aprovado / 100% das entregas concluídas, pronto para finalizar.',
     badgeClass:
       'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
     dotClass: 'bg-emerald-400',
@@ -55,6 +65,8 @@ export const PROJECT_STATUS_META = {
     label: 'Concluído',
     dropdownLabel: 'Concluído — encerrado',
     description: 'Projeto finalizado e pronto para avaliação',
+    tooltip:
+      'Finalizado manualmente pelo booker. Libera a avaliação do projeto.',
     badgeClass:
       'bg-zinc-500/15 text-zinc-300 border border-zinc-500/30',
     dotClass: 'bg-zinc-400',
@@ -64,6 +76,8 @@ export const PROJECT_STATUS_META = {
     label: 'Pausado',
     dropdownLabel: 'Pausado — interrompido',
     description: 'Execução pausada manualmente',
+    tooltip:
+      'Definido manualmente (permite registrar motivo opcional). Pausa automações.',
     badgeClass:
       'bg-orange-500/15 text-orange-400 border border-orange-500/30',
     dotClass: 'bg-orange-400',
@@ -73,6 +87,8 @@ export const PROJECT_STATUS_META = {
     label: 'Cancelado',
     dropdownLabel: 'Cancelado — encerrado',
     description: 'Projeto cancelado manualmente',
+    tooltip:
+      'Encerrado manualmente (permite motivo opcional e avaliação do projeto).',
     badgeClass:
       'bg-rose-500/15 text-rose-400 border border-rose-500/30',
     dotClass: 'bg-rose-400',
