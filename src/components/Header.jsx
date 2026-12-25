@@ -173,11 +173,25 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const navIndicator = useSlidingIndicator(activeNavLabel, [
     location.pathname,
     totalPendingCount,
+    notificationsCount,
+    trashCount,
   ]);
+
+  useEffect(() => {
+    const navEl = navIndicator.containerRef.current;
+    if (!navEl) return undefined;
+    const handleNavScroll = () => {
+      navIndicator.measure();
+    };
+    navEl.addEventListener('scroll', handleNavScroll, { passive: true });
+    return () => {
+      navEl.removeEventListener('scroll', handleNavScroll);
+    };
+  }, [navIndicator.containerRef, navIndicator.measure]);
 
   return (
     <div className="sticky top-0 z-40 w-full bg-[#09090B]">
-      <header className="flex items-center justify-between gap-3 lg:gap-4 xl:gap-6 w-full bg-[#09090B] border-b border-[#27272A] px-4 md:px-5 xl:px-8 h-16">
+      <header className="flex items-center justify-between gap-2 lg:gap-3 xl:gap-4 w-full bg-[#09090B] border-b border-[#27272A] px-3 md:px-4 xl:px-6 h-16">
         <Link
           to="/dashboard"
           onClick={(e) => {
@@ -190,13 +204,13 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
           <img
             src="/pose manager.png"
             alt="Pose Manager"
-            className="h-12 md:h-14 xl:h-16 w-auto object-contain transition-opacity group-hover:opacity-90"
+            className="h-10 md:h-11 lg:h-12 xl:h-14 w-auto object-contain transition-opacity group-hover:opacity-90"
           />
         </Link>
 
         <nav
           ref={navIndicator.containerRef}
-          className="hidden md:flex relative items-center flex-1 min-w-0 gap-0.5 xl:gap-1 overflow-x-auto no-scrollbar"
+          className="hidden md:flex relative items-center flex-1 min-w-0 gap-0.5 xl:gap-1 overflow-x-auto no-scrollbar pr-4"
         >
           <SlidingIndicator
             style={navIndicator.indicatorStyle}
@@ -220,7 +234,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                   if (!isEnabled) return;
                   navigateWithTransition(item.path);
                 }}
-                className={`relative z-10 shrink-0 px-2 lg:px-2.5 xl:px-3 py-1.5 rounded-lg text-xs xl:text-[13px] whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
+                className={`relative z-10 shrink-0 px-1.5 lg:px-2 xl:px-2.5 py-1.5 rounded-lg text-[12px] lg:text-[12.5px] xl:text-[13px] whitespace-nowrap transition-colors inline-flex items-center gap-1 ${
                   !isEnabled
                     ? 'opacity-45 text-[#71717A] cursor-not-allowed'
                     : active
@@ -243,8 +257,8 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
         </nav>
 
         {/* Grupo Superior Direito */}
-        <div className="flex items-center gap-1.5 lg:gap-2 xl:gap-3 text-[#A1A1AA] shrink-0">
-          <div className="hidden md:flex items-center gap-1.5 lg:gap-2 xl:gap-2.5">
+        <div className="flex items-center gap-1 lg:gap-1.5 xl:gap-2 text-[#A1A1AA] shrink-0">
+          <div className="hidden md:flex items-center gap-0.5 lg:gap-1 xl:gap-1.5">
             {/* 1º Ícone: CompoMake */}
             <button
               type="button"
@@ -255,7 +269,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                 if (onOpenCompoMake) onOpenCompoMake();
               }}
               title="Abrir CompoMake (Criar Composite)"
-              className="p-1.5 hover:bg-[#141417] rounded-lg transition-all cursor-pointer group"
+              className="p-1 lg:p-1.5 hover:bg-[#141417] rounded-lg transition-all cursor-pointer group"
             >
               <div className="w-7 h-5 border border-[#27272A] bg-[#141417] rounded-[3px] p-0.5 flex items-center gap-0.5 group-hover:border-[#FAFAFA]/40 transition-colors">
                 <div className="w-1/2 h-full bg-[#09090B] flex items-end justify-center overflow-hidden">
@@ -276,14 +290,14 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                 type="button"
                 onClick={handleToggleContracts}
                 title="Contratos"
-                className={`relative flex items-center gap-1 p-1.5 rounded-lg transition-colors cursor-pointer ${
+                className={`relative flex items-center gap-0.5 lg:gap-1 p-1 lg:p-1.5 rounded-lg transition-colors cursor-pointer ${
                   isContractsOpen
                     ? 'bg-[#27272A] text-[#F4F4F5]'
                     : 'hover:bg-[#141417] hover:text-[#F4F4F5]'
                 }`}
               >
                 <Folder className="w-4 h-4" />
-                <span className="px-1.5 py-0.5 bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold rounded leading-none tabular-nums">
+                <span className="px-1 py-0.5 bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold rounded leading-none tabular-nums">
                   1
                 </span>
               </button>
@@ -297,14 +311,14 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                 type="button"
                 onClick={handleToggleTasks}
                 title="Tarefas"
-                className={`relative flex items-center gap-1 p-1.5 rounded-lg transition-colors cursor-pointer ${
+                className={`relative flex items-center gap-0.5 lg:gap-1 p-1 lg:p-1.5 rounded-lg transition-colors cursor-pointer ${
                   isTasksOpen
                     ? 'bg-[#27272A] text-[#F4F4F5]'
                     : 'hover:bg-[#141417] hover:text-[#F4F4F5]'
                 }`}
               >
                 <Flag className="w-4 h-4" />
-                <span className="px-1.5 py-0.5 bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold rounded leading-none tabular-nums">
+                <span className="px-1 py-0.5 bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold rounded leading-none tabular-nums">
                   0
                 </span>
               </button>
@@ -317,14 +331,14 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               type="button"
               onClick={handleOpenBackgroundJobs}
               title="Background Trabalhos"
-              className={`relative flex items-center gap-1 p-1.5 rounded-lg transition-colors cursor-pointer ${
+              className={`relative flex items-center gap-0.5 lg:gap-1 p-1 lg:p-1.5 rounded-lg transition-colors cursor-pointer ${
                 location.pathname === '/background-jobs'
                   ? 'bg-[#27272A] text-[#F4F4F5]'
                   : 'hover:bg-[#141417] hover:text-[#F4F4F5]'
               }`}
             >
               <Hourglass className="w-4 h-4" />
-              <span className="px-1.5 py-0.5 bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold rounded leading-none tabular-nums">
+              <span className="px-1 py-0.5 bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold rounded leading-none tabular-nums">
                 0
               </span>
             </button>
@@ -340,13 +354,13 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               }}
               title="Lixeira de Mídias (30 dias)"
               aria-label="Lixeira de Mídias"
-              className="relative flex items-center gap-1 p-1.5 rounded-lg hover:bg-[#141417] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+              className="relative flex items-center gap-0.5 lg:gap-1 p-1 lg:p-1.5 rounded-lg hover:bg-[#141417] hover:text-[#F4F4F5] transition-colors cursor-pointer"
             >
               <Trash2 className="w-4 h-4" />
               {trashCount > 0 && (
                 <span
                   data-trash-count-badge="true"
-                  className="px-1.5 py-0.5 bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold rounded leading-none tabular-nums"
+                  className="px-1 py-0.5 bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold rounded leading-none tabular-nums"
                 >
                   {trashCount}
                 </span>
@@ -357,7 +371,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
             <button
               type="button"
               title="Suporte e Tutoriais"
-              className="p-1.5 hover:bg-[#141417] hover:text-[#F4F4F5] rounded-lg transition-colors cursor-pointer"
+              className="p-1 lg:p-1.5 hover:bg-[#141417] hover:text-[#F4F4F5] rounded-lg transition-colors cursor-pointer"
             >
               <LifeBuoy className="w-4 h-4" />
             </button>
@@ -370,7 +384,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               onClick={handleToggleNotifications}
               title="Notificações"
               aria-label="Notificações"
-              className={`relative flex items-center gap-1 p-1.5 rounded-lg transition-colors cursor-pointer ${
+              className={`relative flex items-center gap-0.5 lg:gap-1 p-1 lg:p-1.5 rounded-lg transition-colors cursor-pointer ${
                 isNotificationsOpen
                   ? 'bg-[#27272A] text-[#F4F4F5]'
                   : 'hover:bg-[#141417] hover:text-[#F4F4F5]'
@@ -399,12 +413,12 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
           {/* Menu do Usuário / Avatar */}
           <div
             ref={userMenuContainerRef}
-            className="relative md:pl-3 md:border-l md:border-[#27272A] flex items-center gap-2"
+            className="relative md:pl-2 lg:pl-2.5 md:border-l md:border-[#27272A] flex items-center gap-1.5"
           >
             <img
               src="/mini_posemanager.png"
               alt="Pose Manager"
-              className="hidden md:block h-8 w-8 object-contain rounded-md border border-[#27272A] shrink-0"
+              className="hidden md:block h-7 w-7 object-contain rounded-md border border-[#27272A] shrink-0"
             />
             <button
               type="button"
