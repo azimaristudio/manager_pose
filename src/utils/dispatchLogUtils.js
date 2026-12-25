@@ -32,12 +32,111 @@ export const DISPATCH_STATUS_META = {
     badgeClass: 'bg-sky-500/10 text-sky-400 border border-sky-500/30',
     dotClass: 'bg-[#38BDF8]',
   },
+  utilizado: {
+    label: 'Utilizado',
+    badgeClass: 'bg-emerald-500/10 text-[#10B981] border border-emerald-500/30',
+    dotClass: 'bg-[#10B981]',
+  },
+  encerrado: {
+    label: 'Encerrado',
+    badgeClass: 'bg-zinc-500/15 text-[#A1A1AA] border border-zinc-500/30',
+    dotClass: 'bg-[#A1A1AA]',
+  },
+  expirado: {
+    label: 'Expirado',
+    badgeClass: 'bg-zinc-500/15 text-[#A1A1AA] border border-zinc-500/30',
+    dotClass: 'bg-[#A1A1AA]',
+  },
   devolvido: {
     label: 'Devolvido',
     badgeClass: 'bg-red-500/10 text-[#EF4444] border border-red-500/35',
     dotClass: 'bg-[#EF4444]',
   },
 };
+
+export const TERMINAL_DISPATCH_STATUSES = new Set([
+  'utilizado',
+  'encerrado',
+  'expirado',
+]);
+
+export function resolveInviteDispatchState(invite, nowMs = Date.now()) {
+  if (!invite) {
+    return {
+      status: 'encerrado',
+      awaitingReturn: false,
+      isTerminal: true,
+      effectiveStatus: 'expired',
+    };
+  }
+
+  const effectiveStatus = resolveInviteEffectiveStatus(invite, nowMs);
+  const rawStatus = String(invite.status || '').trim().toLowerCase();
+
+  if (
+    effectiveStatus === 'used' ||
+    rawStatus === 'used' ||
+    rawStatus === 'utilized' ||
+    rawStatus === 'consumed' ||
+    rawStatus === 'submitted' ||
+    rawStatus === 'completed' ||
+    rawStatus === 'utilizado' ||
+    rawStatus === 'concluido'
+  ) {
+    return {
+      status: 'utilizado',
+      awaitingReturn: false,
+      isTerminal: true,
+      effectiveStatus: 'used',
+    };
+  }
+
+  if (
+    effectiveStatus === 'revoked' ||
+    rawStatus === 'revoked' ||
+    rawStatus === 'closed' ||
+    rawStatus === 'cancelled' ||
+    rawStatus === 'canceled' ||
+    rawStatus === 'encerrado' ||
+    rawStatus === 'cancelado'
+  ) {
+    return {
+      status: 'encerrado',
+      awaitingReturn: false,
+      isTerminal: true,
+      effectiveStatus: 'revoked',
+    };
+  }
+
+  if (
+    effectiveStatus === 'expired' ||
+    rawStatus === 'expired' ||
+    rawStatus === 'expirado'
+  ) {
+    return {
+      status: 'expirado',
+      awaitingReturn: false,
+      isTerminal: true,
+      effectiveStatus: 'expired',
+    };
+  }
+
+  if (effectiveStatus === 'active') {
+    return {
+      status: 'aberto',
+      awaitingReturn: true,
+      isTerminal: false,
+      effectiveStatus: 'active',
+    };
+  }
+
+  return {
+    status: 'enviado',
+    awaitingReturn: true,
+    isTerminal: false,
+    effectiveStatus: 'pending',
+  };
+}
 
 export function toMillisSafe(tsOrDate) {
   if (!tsOrDate) return 0;
@@ -102,6 +201,11 @@ export function buildUnifiedDispatchList({
   const safeInvites = Array.isArray(invites) ? invites : [];
   const safeUpdates = Array.isArray(pendingUpdates) ? pendingUpdates : [];
   const safeLogs = Array.isArray(activityLogs) ? activityLogs : [];
+  const invitesByToken = new Map();
+  safeInvites.forEach((inv) => {
+    const token = String(inv?.id || inv?.token || '').trim();
+    if (token) invitesByToken.set(token, inv);
+  });
 
   safePackages.forEach((pkg) => {
     if (!pkg || pkg.isDeleted === true) return;
@@ -180,7 +284,8 @@ export function buildUnifiedDispatchList({
     if (!token) return;
 
     const { maxUses, usesCount, isBatch } = getInviteQuota(inv);
-    const effectiveStatus = resolveInviteEffectiveStatus(inv);
+    const inviteState = resolveInviteDispatchState(inv);
+    const { effectiveStatus } = inviteState;
     const inviteUrl = buildInviteUrl(token);
     const recipientRaw =
       inv.recipientName || inv.batchLabel || 'Talento Convidado';
@@ -217,12 +322,8 @@ export function buildUnifiedDispatchList({
       replyTo: String(inv.createdByEmail || currentUserEmail || '').trim(),
       expectsReply: true,
       sentBy: String(inv.createdBy || 'Booker').trim(),
-      status:
-        effectiveStatus === 'used' || effectiveStatus === 'active'
-          ? 'aberto'
-          : 'enviado',
-      awaitingReturn:
-        effectiveStatus === 'pending' || effectiveStatus === 'active',
+      status: inviteState.status,
+      awaitingReturn: inviteState.awaitingReturn,
       timestampMs: toMillisSafe(inv.createdAt || inv.lastUsedAt || inv.usedAt),
       packageToken: null,
       inviteUrl,
@@ -303,9 +404,22 @@ export function buildUnifiedDispatchList({
       log.dispatchMeta && typeof log.dispatchMeta === 'object'
         ? log.dispatchMeta
         : {};
-    const statusKey = DISPATCH_STATUS_META[meta.status]
+    let statusKey = DISPATCH_STATUS_META[meta.status]
       ? meta.status
       : 'enviado';
+    const linkedInviteToken = String(
+      meta.inviteToken || log.inviteToken || ''
+    ).trim();
+    const linkedInvite = linkedInviteToken
+      ? invitesByToken.get(linkedInviteToken)
+      : null;
+    const linkedInviteState = linkedInvite
+      ? resolveInviteDispatchState(linkedInvite)
+      : null;
+    if (linkedInviteState?.isTerminal) {
+      statusKey = linkedInviteState.status;
+    }
+
     const recipientName = toBrazilianTitleCase(
       meta.recipientName || log.talentName || 'Destinatário'
     );
@@ -320,6 +434,7 @@ export function buildUnifiedDispatchList({
     ).trim();
 
     const expectsReply = meta.expectsReply !== false;
+    const isTerminalStatus = TERMINAL_DISPATCH_STATUSES.has(statusKey);
 
     items.push({
       id: `log_${log.id}`,
@@ -337,6 +452,7 @@ export function buildUnifiedDispatchList({
       status: statusKey,
       awaitingReturn:
         expectsReply &&
+        !isTerminalStatus &&
         statusKey !== 'devolvido' &&
         statusKey !== 'entregue' &&
         statusKey !== 'aberto',

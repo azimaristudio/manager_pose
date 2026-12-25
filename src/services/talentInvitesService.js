@@ -122,9 +122,37 @@ export function formatInviteDateTime(tsOrDate) {
 
 export function resolveInviteEffectiveStatus(invite, nowMs = Date.now()) {
   if (!invite) return 'expired';
-  if (invite.status === 'revoked') return 'revoked';
+  const rawStatus = String(invite.status || '').trim().toLowerCase();
+
+  if (
+    rawStatus === 'revoked' ||
+    rawStatus === 'closed' ||
+    rawStatus === 'cancelled' ||
+    rawStatus === 'canceled' ||
+    rawStatus === 'encerrado' ||
+    rawStatus === 'cancelado'
+  ) {
+    return 'revoked';
+  }
+
   const { maxUses, usesCount } = getInviteQuota(invite);
-  if (invite.status === 'used' || usesCount >= maxUses) return 'used';
+  if (
+    rawStatus === 'used' ||
+    rawStatus === 'utilized' ||
+    rawStatus === 'consumed' ||
+    rawStatus === 'submitted' ||
+    rawStatus === 'completed' ||
+    rawStatus === 'utilizado' ||
+    rawStatus === 'concluido' ||
+    usesCount >= maxUses
+  ) {
+    return 'used';
+  }
+
+  if (rawStatus === 'expired' || rawStatus === 'expirado') {
+    return 'expired';
+  }
+
   const expMs = toInviteMillis(invite.expiresAt);
   if (!Number.isFinite(expMs) || expMs <= nowMs) return 'expired';
   if (usesCount > 0 && usesCount < maxUses) return 'active';

@@ -32,6 +32,7 @@ import { subscribeToRecentActivityLogs } from '../../services/auditLogService';
 import { stripEmojis } from '../../utils/fichaValidation';
 import {
   DISPATCH_STATUS_META,
+  TERMINAL_DISPATCH_STATUSES,
   buildUnifiedDispatchList,
   formatDispatchDateTimePtBr,
 } from '../../utils/dispatchLogUtils';
@@ -204,7 +205,9 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
     const total = allDispatches.filter((d) => d.status !== 'link_gerado').length;
     const opened = allDispatches.filter((d) => d.status === 'aberto').length;
     const bounced = allDispatches.filter((d) => d.status === 'devolvido').length;
-    const awaiting = allDispatches.filter((d) => d.awaitingReturn).length;
+    const awaiting = allDispatches.filter(
+      (d) => Boolean(d.awaitingReturn) && !TERMINAL_DISPATCH_STATUSES.has(d.status)
+    ).length;
     return { total, opened, bounced, awaiting };
   }, [allDispatches]);
 
@@ -246,7 +249,12 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
       }
       if (kpiFilter === 'aberto' && item.status !== 'aberto') return false;
       if (kpiFilter === 'devolvido' && item.status !== 'devolvido') return false;
-      if (kpiFilter === 'aguardando' && !item.awaitingReturn) return false;
+      if (
+        kpiFilter === 'aguardando' &&
+        (!item.awaitingReturn || TERMINAL_DISPATCH_STATUSES.has(item.status))
+      ) {
+        return false;
+      }
 
       if (!q) return true;
 
