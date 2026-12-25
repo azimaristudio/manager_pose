@@ -202,9 +202,9 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
           className="flex items-center shrink-0 group"
         >
           <img
-            src="/pose manager.png"
+            src="/Management.svg"
             alt="Pose Manager"
-            className="h-10 md:h-11 lg:h-12 xl:h-14 w-auto object-contain transition-opacity group-hover:opacity-90"
+            className="h-7 md:h-8 w-auto shrink-0 object-contain transition-opacity group-hover:opacity-90"
           />
         </Link>
 
