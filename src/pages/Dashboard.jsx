@@ -41,6 +41,7 @@ import TalentOverviewModal from '../components/talents/TalentOverviewModal';
 import PackageEvaluationModal from '../components/packages/PackageEvaluationModal';
 import DashboardCalendarWidget from '../components/dashboard/DashboardCalendarWidget';
 import DashboardEnviosWidget from '../components/dashboard/DashboardEnviosWidget';
+import DashboardProjectsWidget from '../components/dashboard/DashboardProjectsWidget';
 import {
   formatPackageTypesLabel,
   subscribePackages,
@@ -1211,6 +1212,9 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
               talents={activeTalentsFull}
               isParentLoading={isLoading}
             />
+
+            {/* Projetos */}
+            <DashboardProjectsWidget />
 
             {/* Aniversariantes do Mês */}
             <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-4">

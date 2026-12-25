@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Briefcase,
   Calendar,
@@ -34,6 +34,7 @@ import { stripEmojis } from '../../utils/fichaValidation';
 
 export default function ProjectsList({ talents = [], packages = [] }) {
   const { id: routeProjectId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, authLoading } = useAuth();
 
@@ -99,6 +100,16 @@ export default function ProjectsList({ talents = [], packages = [] }) {
       setSelectedProjectId(routeProjectId);
     }
   }, [routeProjectId]);
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setEditingProject(null);
+      setIsCreateModalOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('new');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const selectedProject = useMemo(() => {
     if (!selectedProjectId) return null;
