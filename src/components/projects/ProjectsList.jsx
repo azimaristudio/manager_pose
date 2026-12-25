@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Search,
   Sparkles,
+  Star,
   Users,
 } from 'lucide-react';
 import PageHeader from '../ui/PageHeader';
@@ -23,6 +24,7 @@ import {
   PROJECT_STATUS_OPTIONS,
   computeProjectProgress,
   formatProjectDateBr,
+  hasProjectEvaluation,
   subscribeProjects,
 } from '../../services/projectsService';
 import { stripEmojis } from '../../utils/fichaValidation';
@@ -369,6 +371,9 @@ export default function ProjectsList({ talents = [], packages = [] }) {
             const deliverablesCount = Array.isArray(project.deliverables)
               ? project.deliverables.length
               : 0;
+            const needsEvaluationBadge =
+              project.status === 'CONCLUIDO' || project.status === 'CANCELADO';
+            const evaluated = needsEvaluationBadge && hasProjectEvaluation(project);
 
             return (
               <button
@@ -379,14 +384,28 @@ export default function ProjectsList({ talents = [], packages = [] }) {
               >
                 <div className="space-y-3 w-full">
                   <div className="flex items-start justify-between gap-3">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium ${statusMeta.badgeClass}`}
-                    >
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span
-                        className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`}
-                      />
-                      {statusMeta.label}
-                    </span>
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium ${statusMeta.badgeClass}`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`}
+                        />
+                        {statusMeta.label}
+                      </span>
+                      {needsEvaluationBadge && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+                            evaluated
+                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                              : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                          }`}
+                        >
+                          <Star className="w-2.5 h-2.5" />
+                          {evaluated ? 'Avaliado' : 'Avaliação pendente'}
+                        </span>
+                      )}
+                    </div>
                     {project.responsibleBooker && (
                       <span className="text-[11px] text-[#71717A] truncate max-w-[140px]">
                         {project.responsibleBooker}

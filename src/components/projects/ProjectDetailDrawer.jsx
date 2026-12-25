@@ -1,13 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { serverTimestamp } from 'firebase/firestore';
 import {
+  Ban,
   Calendar,
   Check,
   CheckCircle2,
   Circle,
   Loader2,
   Package,
+  PauseCircle,
   Pencil,
   Plus,
+  Star,
   Trash2,
   UserCheck,
   Users,
@@ -17,10 +21,12 @@ import { useAuth } from '../../context/AuthContext';
 import {
   PROJECT_STATUS_META,
   PROJECT_STATUS_OPTIONS,
+  computeDynamicProjectStatus,
   computeProjectProgress,
   deleteProject,
   formatProjectDateBr,
   getProjectTalentInitials,
+  hasProjectEvaluation,
   resolveProjectTalentName,
   resolveProjectTalentPhoto,
   updateProject,
@@ -62,6 +68,42 @@ export default function ProjectDetailDrawer({
   const [showLinkTalents, setShowLinkTalents] = useState(false);
   const [showLinkPackages, setShowLinkPackages] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const [toastMsg, setToastMsg] = useState('');
+  const toastTimerRef = useRef(null);
+
+  const [pendingReasonStatus, setPendingReasonStatus] = useState(null);
+  const [statusReasonText, setStatusReasonText] = useState('');
+
+  const [evalClientRating, setEvalClientRating] = useState(0);
+  const [evalClientNotes, setEvalClientNotes] = useState('');
+  const [evalProducerRating, setEvalProducerRating] = useState(0);
+  const [evalProducerNotes, setEvalProducerNotes] = useState('');
+  const [evalTalents, setEvalTalents] = useState({});
+  const [savingEvaluation, setSavingEvaluation] = useState(false);
+
+  const clearToastTimer = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+  }, []);
+
+  const showToast = useCallback(
+    (message) => {
+      const clean = stripEmojis(message).trim();
+      if (!clean) return;
+      clearToastTimer();
+      setToastMsg(clean);
+      toastTimerRef.current = setTimeout(() => {
+        toastTimerRef.current = null;
+        setToastMsg('');
+      }, 3200);
+    },
+    [clearToastTimer]
+  );
+
+  useEffect(() => clearToastTimer, [clearToastTimer]);
 
   const clearAnimationHandles = useCallback(() => {
     if (closeTimerRef.current !== null) {
@@ -150,7 +192,20 @@ export default function ProjectDetailDrawer({
     setShowLinkTalents(false);
     setShowLinkPackages(false);
     setErrorMsg('');
-  }, [project?.id, isOpen]);
+    setPendingReasonStatus(null);
+    setStatusReasonText('');
+
+    const existingEval = project?.evaluation || null;
+    setEvalClientRating(Number(existingEval?.client?.rating) || 0);
+    setEvalClientNotes(existingEval?.client?.notes || '');
+    setEvalProducerRating(Number(existingEval?.producer?.rating) || 0);
+    setEvalProducerNotes(existingEval?.producer?.notes || '');
+    setEvalTalents(
+      existingEval?.talents && typeof existingEval.talents === 'object'
+        ? existingEval.talents
+        : {}
+    );
+  }, [project?.id, project?.evaluation, isOpen]);
 
   const talentsById = useMemo(() => {
     const map = new Map();
@@ -209,11 +264,41 @@ export default function ProjectDetailDrawer({
     ? activeProject.linkedPackageTokens
     : [];
 
-  const handleStatusChange = async (nextStatus) => {
+  const handleStatusChange = async (nextStatus, { skipReasonPrompt = false } = {}) => {
+    if (
+      !skipReasonPrompt &&
+      (nextStatus === 'PAUSADO' || nextStatus === 'CANCELADO')
+    ) {
+      setPendingReasonStatus(nextStatus);
+      setStatusReasonText(
+        nextStatus === 'PAUSADO'
+          ? activeProject.pauseReason || ''
+          : activeProject.cancelReason || ''
+      );
+      return;
+    }
+
     setUpdatingStatus(true);
     setErrorMsg('');
     try {
-      await updateProject(activeProject.id, { status: nextStatus }, user);
+      const updates = { status: nextStatus };
+      if (nextStatus === 'PAUSADO') {
+        updates.pauseReason = stripEmojis(statusReasonText).trim();
+        updates.pausedAt = serverTimestamp();
+      } else if (nextStatus === 'CANCELADO') {
+        updates.cancelReason = stripEmojis(statusReasonText).trim();
+        updates.canceledAt = serverTimestamp();
+      }
+      await updateProject(activeProject.id, updates, user);
+      setPendingReasonStatus(null);
+      setStatusReasonText('');
+      if (nextStatus === 'CONCLUIDO') {
+        showToast('Projeto marcado como Concluído.');
+      } else if (nextStatus === 'PAUSADO') {
+        showToast('Projeto pausado.');
+      } else if (nextStatus === 'CANCELADO') {
+        showToast('Projeto cancelado.');
+      }
     } catch (err) {
       console.error('Erro ao atualizar status:', err);
       setErrorMsg('Não foi possível atualizar o status.');
@@ -222,17 +307,36 @@ export default function ProjectDetailDrawer({
     }
   };
 
+  const getAutoStatusToast = (nextStatus) => {
+    if (nextStatus === 'EM_PRODUCAO') {
+      return 'Status atualizado para Em produção.';
+    }
+    if (nextStatus === 'CONFIRMADO') {
+      return 'Todas as entregas concluídas — status atualizado para Confirmado.';
+    }
+    if (nextStatus === 'ATIVO') {
+      return 'Status atualizado para Ativo.';
+    }
+    return '';
+  };
+
   const handleToggleDeliverable = async (deliverableId) => {
     const nextDeliverables = deliverables.map((d) =>
       d.id === deliverableId ? { ...d, done: !d.done } : d
     );
+    const nextStatus = computeDynamicProjectStatus(
+      activeProject,
+      nextDeliverables
+    );
+    const statusChanged = nextStatus !== activeProject.status;
     setErrorMsg('');
     try {
-      await updateProject(
-        activeProject.id,
-        { deliverables: nextDeliverables },
-        user
-      );
+      const updates = { deliverables: nextDeliverables };
+      if (statusChanged) updates.status = nextStatus;
+      await updateProject(activeProject.id, updates, user);
+      if (statusChanged) {
+        showToast(getAutoStatusToast(nextStatus));
+      }
     } catch (err) {
       console.error('Erro ao atualizar entrega:', err);
       setErrorMsg('Não foi possível atualizar a entrega.');
@@ -254,13 +358,19 @@ export default function ProjectDetailDrawer({
         done: false,
       },
     ];
+    const nextStatus = computeDynamicProjectStatus(
+      activeProject,
+      nextDeliverables
+    );
+    const statusChanged = nextStatus !== activeProject.status;
     try {
-      await updateProject(
-        activeProject.id,
-        { deliverables: nextDeliverables },
-        user
-      );
+      const updates = { deliverables: nextDeliverables };
+      if (statusChanged) updates.status = nextStatus;
+      await updateProject(activeProject.id, updates, user);
       setNewDeliverable('');
+      if (statusChanged) {
+        showToast(getAutoStatusToast(nextStatus));
+      }
     } catch (err) {
       console.error('Erro ao adicionar entrega:', err);
       setErrorMsg('Não foi possível adicionar a entrega.');
@@ -271,16 +381,65 @@ export default function ProjectDetailDrawer({
 
   const handleRemoveDeliverable = async (deliverableId) => {
     const nextDeliverables = deliverables.filter((d) => d.id !== deliverableId);
+    const nextStatus = computeDynamicProjectStatus(
+      activeProject,
+      nextDeliverables
+    );
+    const statusChanged = nextStatus !== activeProject.status;
+    setErrorMsg('');
+    try {
+      const updates = { deliverables: nextDeliverables };
+      if (statusChanged) updates.status = nextStatus;
+      await updateProject(activeProject.id, updates, user);
+      if (statusChanged) {
+        showToast(getAutoStatusToast(nextStatus));
+      }
+    } catch (err) {
+      console.error('Erro ao remover entrega:', err);
+      setErrorMsg('Não foi possível remover a entrega.');
+    }
+  };
+
+  const handleTalentEvalChange = (talentId, patch) => {
+    const idStr = String(talentId);
+    setEvalTalents((prev) => ({
+      ...prev,
+      [idStr]: {
+        rating: prev[idStr]?.rating || 0,
+        notes: prev[idStr]?.notes || '',
+        ...patch,
+      },
+    }));
+  };
+
+  const handleSaveEvaluation = async (e) => {
+    e.preventDefault();
+    setSavingEvaluation(true);
     setErrorMsg('');
     try {
       await updateProject(
         activeProject.id,
-        { deliverables: nextDeliverables },
+        {
+          evaluation: {
+            client: {
+              rating: evalClientRating,
+              notes: stripEmojis(evalClientNotes).trim(),
+            },
+            producer: {
+              rating: evalProducerRating,
+              notes: stripEmojis(evalProducerNotes).trim(),
+            },
+            talents: evalTalents,
+          },
+        },
         user
       );
+      showToast('Avaliação do projeto salva.');
     } catch (err) {
-      console.error('Erro ao remover entrega:', err);
-      setErrorMsg('Não foi possível remover a entrega.');
+      console.error('Erro ao salvar avaliação:', err);
+      setErrorMsg('Não foi possível salvar a avaliação do projeto.');
+    } finally {
+      setSavingEvaluation(false);
     }
   };
 
@@ -456,7 +615,7 @@ export default function ProjectDetailDrawer({
               </label>
               <div className="flex items-center gap-2">
                 <select
-                  value={activeProject.status}
+                  value={pendingReasonStatus || activeProject.status}
                   onChange={(e) => handleStatusChange(e.target.value)}
                   disabled={updatingStatus}
                   className="w-full px-3 py-2 rounded-lg bg-[#141417] border border-[#27272A] text-xs font-medium text-[#F4F4F5] focus:outline-none focus:border-[#FAFAFA]/50"
@@ -494,6 +653,114 @@ export default function ProjectDetailDrawer({
               </div>
             </div>
           </div>
+
+          {pendingReasonStatus && (
+            <div className="rounded-xl border border-[#27272A] bg-[#09090B]/80 p-4 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#F4F4F5]">
+                {pendingReasonStatus === 'PAUSADO' ? (
+                  <PauseCircle className="w-4 h-4 text-orange-400 shrink-0" />
+                ) : (
+                  <Ban className="w-4 h-4 text-rose-400 shrink-0" />
+                )}
+                <span>
+                  {pendingReasonStatus === 'PAUSADO'
+                    ? 'Motivo da pausa (opcional)'
+                    : 'Motivo do cancelamento (opcional)'}
+                </span>
+              </div>
+              <textarea
+                rows={2}
+                value={statusReasonText}
+                onChange={(e) => setStatusReasonText(stripEmojis(e.target.value))}
+                placeholder={
+                  pendingReasonStatus === 'PAUSADO'
+                    ? 'Descreva brevemente o motivo da pausa...'
+                    : 'Descreva brevemente o motivo do cancelamento...'
+                }
+                className="w-full px-3 py-2 rounded-lg bg-[#141417] border border-[#27272A] text-base sm:text-xs text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-[#FAFAFA]/50 resize-none"
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingReasonStatus(null);
+                    setStatusReasonText('');
+                  }}
+                  disabled={updatingStatus}
+                  className="px-3 py-1.5 rounded-lg border border-[#27272A] text-xs text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleStatusChange(pendingReasonStatus, {
+                      skipReasonPrompt: true,
+                    })
+                  }
+                  disabled={updatingStatus}
+                  className="px-3.5 py-1.5 rounded-lg bg-[#FAFAFA] text-[#09090B] hover:bg-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {updatingStatus && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  {pendingReasonStatus === 'PAUSADO'
+                    ? 'Confirmar pausa'
+                    : 'Confirmar cancelamento'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeProject.status === 'PAUSADO' && activeProject.pauseReason && (
+            <div className="rounded-xl border border-orange-500/30 bg-orange-500/10 p-4 space-y-1">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-orange-400">
+                <PauseCircle className="w-3.5 h-3.5" />
+                Motivo da pausa
+              </span>
+              <p className="text-xs text-[#F4F4F5] whitespace-pre-line leading-relaxed">
+                {activeProject.pauseReason}
+              </p>
+            </div>
+          )}
+
+          {activeProject.status === 'CANCELADO' && activeProject.cancelReason && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 space-y-1">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-rose-400">
+                <Ban className="w-3.5 h-3.5" />
+                Motivo do cancelamento
+              </span>
+              <p className="text-xs text-[#F4F4F5] whitespace-pre-line leading-relaxed">
+                {activeProject.cancelReason}
+              </p>
+            </div>
+          )}
+
+          {activeProject.status === 'CONFIRMADO' && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold text-emerald-400">
+                  Todas as entregas foram concluídas
+                </p>
+                <p className="text-[11px] text-[#A1A1AA]">
+                  O projeto está confirmado e pronto para ser finalizado.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleStatusChange('CONCLUIDO')}
+                disabled={updatingStatus}
+                className="px-3.5 py-2 rounded-lg bg-[#FAFAFA] text-[#09090B] hover:bg-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                {updatingStatus ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                Concluir projeto
+              </button>
+            </div>
+          )}
 
           {activeProject.description && (
             <div className="rounded-xl border border-[#27272A] bg-[#09090B]/60 p-4 space-y-1.5">
@@ -776,7 +1043,217 @@ export default function ProjectDetailDrawer({
               </div>
             )}
           </div>
+
+          {/* Avaliação do Projeto (Concluído ou Cancelado) */}
+          {(activeProject.status === 'CONCLUIDO' ||
+            activeProject.status === 'CANCELADO') && (
+            <form
+              onSubmit={handleSaveEvaluation}
+              className="rounded-xl border border-[#27272A] bg-[#09090B]/60 p-4 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] inline-flex items-center gap-1.5">
+                    <Star className="w-3.5 h-3.5 text-amber-400" />
+                    Avaliação do Projeto
+                  </span>
+                  {activeProject.evaluation?.evaluator && (
+                    <p className="text-[11px] text-[#71717A] mt-0.5">
+                      Última avaliação por {activeProject.evaluation.evaluator}
+                    </p>
+                  )}
+                </div>
+                {hasProjectEvaluation(activeProject) && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                    <Check className="w-2.5 h-2.5" />
+                    Avaliado
+                  </span>
+                )}
+              </div>
+
+              {/* Cliente / Marca */}
+              <div className="rounded-lg bg-[#141417] border border-[#27272A] p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#F4F4F5]">
+                    Cliente / Marca
+                  </span>
+                  <div className="flex items-center gap-1" role="group" aria-label="Nota para Cliente / Marca">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() =>
+                          setEvalClientRating((prev) => (prev === star ? 0 : star))
+                        }
+                        aria-label={`${star} estrela${star > 1 ? 's' : ''}`}
+                        className="p-0.5 cursor-pointer"
+                      >
+                        <Star
+                          className={`w-4 h-4 transition-colors ${
+                            star <= evalClientRating
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'text-[#52525B] hover:text-[#A1A1AA]'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <textarea
+                  rows={2}
+                  value={evalClientNotes}
+                  onChange={(e) => setEvalClientNotes(stripEmojis(e.target.value))}
+                  placeholder="Observações sobre o cliente ou marca (opcional)..."
+                  className="w-full px-3 py-2 rounded-lg bg-[#09090B] border border-[#27272A] text-base sm:text-xs text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-[#FAFAFA]/50 resize-none"
+                />
+              </div>
+
+              {/* Produtora / Agência */}
+              <div className="rounded-lg bg-[#141417] border border-[#27272A] p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#F4F4F5]">
+                    Produtora / Agência
+                  </span>
+                  <div className="flex items-center gap-1" role="group" aria-label="Nota para Produtora / Agência">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() =>
+                          setEvalProducerRating((prev) => (prev === star ? 0 : star))
+                        }
+                        aria-label={`${star} estrela${star > 1 ? 's' : ''}`}
+                        className="p-0.5 cursor-pointer"
+                      >
+                        <Star
+                          className={`w-4 h-4 transition-colors ${
+                            star <= evalProducerRating
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'text-[#52525B] hover:text-[#A1A1AA]'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <textarea
+                  rows={2}
+                  value={evalProducerNotes}
+                  onChange={(e) =>
+                    setEvalProducerNotes(stripEmojis(e.target.value))
+                  }
+                  placeholder="Observações sobre a produção ou logística (opcional)..."
+                  className="w-full px-3 py-2 rounded-lg bg-[#09090B] border border-[#27272A] text-base sm:text-xs text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-[#FAFAFA]/50 resize-none"
+                />
+              </div>
+
+              {/* Talentos vinculados */}
+              {linkedTalentIds.length > 0 && (
+                <div className="space-y-2">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
+                    Talentos vinculados ({linkedTalentIds.length})
+                  </span>
+                  <div className="space-y-2">
+                    {linkedTalentIds.map((tId) => {
+                      const talent = talentsById.get(String(tId));
+                      const displayName = talent
+                        ? resolveProjectTalentName(talent)
+                        : `Talento (${tId})`;
+                      const currentEval = evalTalents[String(tId)] || {
+                        rating: 0,
+                        notes: '',
+                      };
+                      return (
+                        <div
+                          key={tId}
+                          className="rounded-lg bg-[#141417] border border-[#27272A] p-3 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-medium text-[#F4F4F5] truncate">
+                              {displayName}
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <button
+                                  key={star}
+                                  type="button"
+                                  onClick={() =>
+                                    handleTalentEvalChange(tId, {
+                                      rating:
+                                        currentEval.rating === star ? 0 : star,
+                                    })
+                                  }
+                                  aria-label={`${star} estrela${star > 1 ? 's' : ''} para ${displayName}`}
+                                  className="p-0.5 cursor-pointer"
+                                >
+                                  <Star
+                                    className={`w-3.5 h-3.5 transition-colors ${
+                                      star <= (currentEval.rating || 0)
+                                        ? 'fill-amber-400 text-amber-400'
+                                        : 'text-[#52525B] hover:text-[#A1A1AA]'
+                                    }`}
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <input
+                            type="text"
+                            value={currentEval.notes || ''}
+                            onChange={(e) =>
+                              handleTalentEvalChange(tId, {
+                                notes: stripEmojis(e.target.value),
+                              })
+                            }
+                            placeholder="Nota rápida sobre pontualidade ou postura (opcional)..."
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] text-base sm:text-xs text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-[#FAFAFA]/50"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="submit"
+                  disabled={savingEvaluation}
+                  className="px-4 py-2 rounded-xl bg-[#FAFAFA] text-[#09090B] hover:bg-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {savingEvaluation && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  Salvar avaliação
+                </button>
+              </div>
+            </form>
+          )}
         </div>
+
+        {toastMsg && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mx-5 sm:mx-6 mb-4 px-3.5 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] text-xs font-medium text-[#F4F4F5] shadow-lg flex items-center justify-between gap-3"
+          >
+            <span className="inline-flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              {toastMsg}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                clearToastTimer();
+                setToastMsg('');
+              }}
+              aria-label="Fechar aviso"
+              className="text-[#71717A] hover:text-[#F4F4F5] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </aside>
     </div>
   );

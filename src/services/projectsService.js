@@ -60,6 +60,85 @@ export const PROJECT_STATUS_META = {
 
 export const PROJECT_STATUS_OPTIONS = Object.values(PROJECT_STATUS_META);
 
+export const LOCKED_PROJECT_STATUSES = ['PAUSADO', 'CANCELADO', 'CONCLUIDO'];
+
+/**
+ * Computes the automatic project status based on deliverables progress.
+ * Never overrides manually locked statuses (PAUSADO, CANCELADO, CONCLUIDO).
+ */
+export function computeDynamicProjectStatus(project, nextDeliverables = null) {
+  const currentStatus = normalizeStatus(project?.status);
+  if (LOCKED_PROJECT_STATUSES.includes(currentStatus)) {
+    return currentStatus;
+  }
+
+  const list = Array.isArray(nextDeliverables)
+    ? nextDeliverables
+    : Array.isArray(project?.deliverables)
+    ? project.deliverables
+    : [];
+
+  const total = list.length;
+  const completed = list.filter((d) => Boolean(d?.done)).length;
+
+  if (total > 0 && completed === total) {
+    return 'CONFIRMADO';
+  }
+  if (completed > 0 && completed < total) {
+    return 'EM_PRODUCAO';
+  }
+  return 'ATIVO';
+}
+
+const clampRating = (value) => {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.min(5, Math.max(1, Math.round(num)));
+};
+
+export function normalizeProjectEvaluation(rawEval) {
+  if (!rawEval || typeof rawEval !== 'object') return null;
+
+  const clientRating = clampRating(rawEval.client?.rating);
+  const clientNotes = cleanText(rawEval.client?.notes ?? '');
+  const producerRating = clampRating(rawEval.producer?.rating);
+  const producerNotes = cleanText(rawEval.producer?.notes ?? '');
+
+  const talentsMap = {};
+  if (rawEval.talents && typeof rawEval.talents === 'object') {
+    Object.entries(rawEval.talents).forEach(([tId, entry]) => {
+      const cleanId = cleanText(tId);
+      if (!cleanId || !entry || typeof entry !== 'object') return;
+      const rating = clampRating(entry.rating);
+      const notes = cleanText(entry.notes ?? '');
+      if (rating > 0 || notes) {
+        talentsMap[cleanId] = { rating, notes };
+      }
+    });
+  }
+
+  const hasAny =
+    clientRating > 0 ||
+    Boolean(clientNotes) ||
+    producerRating > 0 ||
+    Boolean(producerNotes) ||
+    Object.keys(talentsMap).length > 0;
+
+  if (!hasAny) return null;
+
+  return {
+    client: { rating: clientRating, notes: clientNotes },
+    producer: { rating: producerRating, notes: producerNotes },
+    talents: talentsMap,
+    evaluator: cleanText(rawEval.evaluator ?? ''),
+    updatedAt: rawEval.updatedAt ?? null,
+  };
+}
+
+export function hasProjectEvaluation(project) {
+  return Boolean(normalizeProjectEvaluation(project?.evaluation));
+}
+
 const cleanText = (value) => stripEmojis(String(value ?? '')).trim();
 
 /**
@@ -193,6 +272,11 @@ export function normalizeProject(docSnap) {
     linkedPackageTokens: normalizeStringArray(raw.linkedPackageTokens),
     linkedTalentIds: normalizeStringArray(raw.linkedTalentIds),
     deliverables: normalizeDeliverables(raw.deliverables),
+    pauseReason: cleanText(raw.pauseReason ?? ''),
+    pausedAt: raw.pausedAt ?? null,
+    cancelReason: cleanText(raw.cancelReason ?? ''),
+    canceledAt: raw.canceledAt ?? null,
+    evaluation: normalizeProjectEvaluation(raw.evaluation),
     createdBy: cleanText(raw.createdBy ?? ''),
     createdAt: raw.createdAt ?? null,
     updatedAt: raw.updatedAt ?? null,
@@ -339,6 +423,33 @@ export async function updateProject(projectId, updates = {}, actor = null) {
   }
   if (updates.deliverables !== undefined) {
     patch.deliverables = normalizeDeliverables(updates.deliverables);
+  }
+  if (updates.pauseReason !== undefined) {
+    patch.pauseReason = cleanText(updates.pauseReason);
+  }
+  if (updates.pausedAt !== undefined) {
+    patch.pausedAt = updates.pausedAt;
+  }
+  if (updates.cancelReason !== undefined) {
+    patch.cancelReason = cleanText(updates.cancelReason);
+  }
+  if (updates.canceledAt !== undefined) {
+    patch.canceledAt = updates.canceledAt;
+  }
+  if (updates.evaluation !== undefined) {
+    const normalizedEval = normalizeProjectEvaluation(updates.evaluation);
+    if (normalizedEval) {
+      const actorName = cleanText(
+        actor?.displayName || actor?.name || actor?.email || normalizedEval.evaluator || ''
+      );
+      patch.evaluation = {
+        ...normalizedEval,
+        evaluator: actorName,
+        updatedAt: serverTimestamp(),
+      };
+    } else {
+      patch.evaluation = null;
+    }
   }
   if (actor) {
     const actorName = cleanText(
