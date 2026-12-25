@@ -177,76 +177,74 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
 
   return (
     <div className="sticky top-0 z-40 w-full bg-[#09090B]">
-      <header className="flex justify-between items-center w-full bg-[#09090B] border-b border-[#27272A] px-4 md:px-8 h-16">
-        <div className="flex items-center gap-3 md:gap-6 lg:gap-10 min-w-0">
-          <Link
-            to="/dashboard"
-            onClick={(e) => {
-              e.preventDefault();
-              navigateWithTransition('/dashboard');
-            }}
-            title="Ir para o Dashboard"
-            className="flex items-center shrink-0 group"
-          >
-            <img
-              src="/pose manager.png"
-              alt="Pose Manager"
-              className="h-12 md:h-16 w-auto object-contain transition-opacity group-hover:opacity-90"
-            />
-          </Link>
+      <header className="flex items-center justify-between gap-3 lg:gap-4 xl:gap-6 w-full bg-[#09090B] border-b border-[#27272A] px-4 md:px-5 xl:px-8 h-16">
+        <Link
+          to="/dashboard"
+          onClick={(e) => {
+            e.preventDefault();
+            navigateWithTransition('/dashboard');
+          }}
+          title="Ir para o Dashboard"
+          className="flex items-center shrink-0 group"
+        >
+          <img
+            src="/pose manager.png"
+            alt="Pose Manager"
+            className="h-12 md:h-14 xl:h-16 w-auto object-contain transition-opacity group-hover:opacity-90"
+          />
+        </Link>
 
-          <nav
-            ref={navIndicator.containerRef}
-            className="hidden md:flex relative items-center gap-1 overflow-x-auto no-scrollbar"
-          >
-            <SlidingIndicator
-              style={navIndicator.indicatorStyle}
-              variant="pill"
-            />
-            {NAV_ITEMS.map((item) => {
-              const isEnabled = LAUNCH_ENABLED_MODULES.has(item.label);
-              const active = isEnabled && isNavActive(item.label);
-              const showBadge =
-                isEnabled && item.label === 'Talentos' && totalPendingCount > 0;
-              return (
-                <button
-                  key={item.label}
-                  ref={navIndicator.registerItem(item.label)}
-                  type="button"
-                  disabled={!isEnabled}
-                  aria-disabled={!isEnabled || undefined}
-                  aria-label={item.label}
-                  title={!isEnabled ? `${item.label} — Em breve` : undefined}
-                  onClick={() => {
-                    if (!isEnabled) return;
-                    navigateWithTransition(item.path);
-                  }}
-                  className={`relative z-10 px-2.5 lg:px-3 py-1.5 rounded-lg text-xs lg:text-[13px] whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
-                    !isEnabled
-                      ? 'opacity-45 text-[#71717A] cursor-not-allowed'
-                      : active
-                      ? 'text-white font-medium cursor-pointer'
-                      : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417]/70 font-normal cursor-pointer'
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  {showBadge && (
-                    <span
-                      data-nav-pending-badge="true"
-                      className="theme-dark-preserve inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-amber-500 text-[#09090B] text-[10px] font-bold leading-none tabular-nums"
-                    >
-                      {totalPendingCount}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+        <nav
+          ref={navIndicator.containerRef}
+          className="hidden md:flex relative items-center flex-1 min-w-0 gap-0.5 xl:gap-1 overflow-x-auto no-scrollbar"
+        >
+          <SlidingIndicator
+            style={navIndicator.indicatorStyle}
+            variant="pill"
+          />
+          {NAV_ITEMS.map((item) => {
+            const isEnabled = LAUNCH_ENABLED_MODULES.has(item.label);
+            const active = isEnabled && isNavActive(item.label);
+            const showBadge =
+              isEnabled && item.label === 'Talentos' && totalPendingCount > 0;
+            return (
+              <button
+                key={item.label}
+                ref={navIndicator.registerItem(item.label)}
+                type="button"
+                disabled={!isEnabled}
+                aria-disabled={!isEnabled || undefined}
+                aria-label={item.label}
+                title={!isEnabled ? `${item.label} — Em breve` : undefined}
+                onClick={() => {
+                  if (!isEnabled) return;
+                  navigateWithTransition(item.path);
+                }}
+                className={`relative z-10 shrink-0 px-2 lg:px-2.5 xl:px-3 py-1.5 rounded-lg text-xs xl:text-[13px] whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
+                  !isEnabled
+                    ? 'opacity-45 text-[#71717A] cursor-not-allowed'
+                    : active
+                    ? 'text-white font-medium cursor-pointer'
+                    : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417]/70 font-normal cursor-pointer'
+                }`}
+              >
+                <span>{item.label}</span>
+                {showBadge && (
+                  <span
+                    data-nav-pending-badge="true"
+                    className="theme-dark-preserve inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-amber-500 text-[#09090B] text-[10px] font-bold leading-none tabular-nums"
+                  >
+                    {totalPendingCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
 
         {/* Grupo Superior Direito */}
-        <div className="flex items-center gap-2 md:gap-4 text-[#A1A1AA] shrink-0">
-          <div className="hidden md:flex items-center gap-2.5 md:gap-3">
+        <div className="flex items-center gap-1.5 lg:gap-2 xl:gap-3 text-[#A1A1AA] shrink-0">
+          <div className="hidden md:flex items-center gap-1.5 lg:gap-2 xl:gap-2.5">
             {/* 1º Ícone: CompoMake */}
             <button
               type="button"
