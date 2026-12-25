@@ -722,7 +722,11 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <StatisticsLayout />
+                <StatisticsLayout
+                  talents={activeTalents}
+                  contactsData={contactsData}
+                  packages={activePackages}
+                />
               </AppLayout>
             </ProtectedRoute>
           }

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
   ListOrdered,
   Activity,
@@ -6,9 +6,28 @@ import {
   Download,
   ChevronDown,
   BarChart3,
+  Users,
+  Building2,
+  Layers,
+  Loader2,
+  AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
+import PageHeader from '../ui/PageHeader';
 import ActivitiesStats from './ActivitiesStats';
 import PackagesStats from './PackagesStats';
+import { useAuth } from '../../context/AuthContext';
+import { fetchAgencyStatisticsSnapshot } from '../../services/statisticsService';
+import { stripEmojis } from '../../utils/fichaValidation';
+import {
+  computeRankingStats,
+  exportRankingToCsv,
+  exportRankingToJson,
+  extractAvailableBookers,
+  formatCurrencyValue,
+  getDefaultYearRange,
+  normalizeCurrencyCode,
+} from '../../utils/statisticsUtils';
 
 const MAIN_TABS = [
   { key: 'ranking', label: 'Ranking', Icon: ListOrdered },
@@ -22,36 +41,40 @@ const RANKING_SUB_MENUS = [
     label: 'Talentos',
     pageTitle: 'Ranking de Talentos',
     tableColumnHeader: 'Talento',
+    Icon: Users,
   },
   {
     key: 'clientes',
     label: 'Clientes',
     pageTitle: 'Ranking de Clientes',
     tableColumnHeader: 'Cliente',
+    Icon: Building2,
   },
   {
     key: 'departamentos',
     label: 'Departamentos',
     pageTitle: 'Ranking de Departamentos',
     tableColumnHeader: 'Departamento',
+    Icon: Layers,
   },
 ];
 
-function getCurrencySymbol(currencyLabel) {
-  if (currencyLabel.startsWith('USD')) return '$';
-  if (currencyLabel.startsWith('EUR')) return '€';
-  return 'R$';
-}
+export default function StatisticsLayout({
+  talents: propTalents = [],
+  contactsData: propContacts = null,
+  packages: propPackages = [],
+}) {
+  const { user } = useAuth();
+  const defaultRange = useMemo(() => getDefaultYearRange(), []);
 
-export default function StatisticsLayout() {
   const [activeMainTab, setActiveMainTab] = useState('ranking');
   const [activeRankingSubMenu, setActiveRankingSubMenu] = useState('talentos');
 
-  const [dateFrom, setDateFrom] = useState('01/01/2026');
-  const [dateTo, setDateTo] = useState('31/10/2026');
+  const [dateFrom, setDateFrom] = useState(defaultRange.from);
+  const [dateTo, setDateTo] = useState(defaultRange.to);
   const [currency, setCurrency] = useState('BRL - Brazil Real');
   const [gender, setGender] = useState('Todos');
-  const [booker, setBooker] = useState('Você');
+  const [booker, setBooker] = useState('Todos');
   const [responsibleBooker, setResponsibleBooker] = useState('Qualquer');
   const [jobType, setJobType] = useState('Apenas trabalhos fechados');
   const [analyzeByClosingDate, setAnalyzeByClosingDate] = useState(false);
@@ -60,8 +83,80 @@ export default function StatisticsLayout() {
     useState(false);
   const [includeExtraCommission, setIncludeExtraCommission] = useState(true);
 
+  const [appliedFilters, setAppliedFilters] = useState({
+    dateFrom: defaultRange.from,
+    dateTo: defaultRange.to,
+    currency: 'BRL - Brazil Real',
+    gender: 'Todos',
+    booker: 'Todos',
+    responsibleBooker: 'Qualquer',
+    jobType: 'Apenas trabalhos fechados',
+    analyzeByClosingDate: false,
+    classificationLimit: '10',
+    showActiveTalentsWithoutJobs: false,
+    includeExtraCommission: true,
+  });
+
+  const [snapshot, setSnapshot] = useState(() => ({
+    talents: Array.isArray(propTalents) ? propTalents : [],
+    contactsData: propContacts || { clientes: [], fornecedores: [], outros: [] },
+    projects: [],
+    packages: Array.isArray(propPackages) ? propPackages : [],
+    calendarEvents: [],
+    activityLogs: [],
+    loadedAt: null,
+    partialErrors: [],
+  }));
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [feedbackMsg, setFeedbackMsg] = useState(null);
   const [isExportDropdownOpen, setIsExportDropdownOpen] = useState(false);
+
   const exportRef = useRef(null);
+  const feedbackTimerRef = useRef(null);
+
+  const showFeedback = useCallback((type, text) => {
+    setFeedbackMsg({ type, text });
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = setTimeout(() => {
+      setFeedbackMsg(null);
+    }, 4000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
+
+  const loadStatisticsData = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError('');
+    try {
+      const nextSnapshot = await fetchAgencyStatisticsSnapshot({
+        fallbackTalents: propTalents,
+        fallbackContacts: propContacts,
+        fallbackPackages: propPackages,
+      });
+      setSnapshot(nextSnapshot);
+      if (nextSnapshot.partialErrors.length > 0) {
+        setLoadError(
+          `Algumas coleções não puderam ser carregadas (${nextSnapshot.partialErrors.join(', ')}). Exibindo dados disponíveis.`
+        );
+      }
+    } catch (err) {
+      console.error('[Estatisticas] Erro ao carregar dados:', err);
+      setLoadError(
+        'Não foi possível carregar os dados estatísticos do Firestore. Tente novamente.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [propTalents, propContacts, propPackages]);
+
+  useEffect(() => {
+    loadStatisticsData();
+  }, [user?.uid]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -73,26 +168,155 @@ export default function StatisticsLayout() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const currentRankingConfig =
-    RANKING_SUB_MENUS.find((item) => item.key === activeRankingSubMenu) ||
-    RANKING_SUB_MENUS[0];
+  const effectiveTalents = useMemo(
+    () =>
+      snapshot.talents.length > 0
+        ? snapshot.talents
+        : Array.isArray(propTalents)
+        ? propTalents
+        : [],
+    [snapshot.talents, propTalents]
+  );
 
-  const currencySymbol = getCurrencySymbol(currency);
-  const currencyCode = currency.split(' ')[0] || 'BRL';
+  const effectivePackages = useMemo(
+    () =>
+      snapshot.packages.length > 0
+        ? snapshot.packages
+        : Array.isArray(propPackages)
+        ? propPackages
+        : [],
+    [snapshot.packages, propPackages]
+  );
+
+  const effectiveContacts = useMemo(() => {
+    const snapCount =
+      (snapshot.contactsData?.clientes?.length || 0) +
+      (snapshot.contactsData?.fornecedores?.length || 0) +
+      (snapshot.contactsData?.outros?.length || 0);
+    if (snapCount > 0) return snapshot.contactsData;
+    return propContacts || snapshot.contactsData;
+  }, [snapshot.contactsData, propContacts]);
+
+  const availableBookers = useMemo(
+    () =>
+      extractAvailableBookers({
+        talents: effectiveTalents,
+        contactsData: effectiveContacts,
+        projects: snapshot.projects,
+        calendarEvents: snapshot.calendarEvents,
+        packages: effectivePackages,
+        currentUser: user,
+      }),
+    [
+      effectiveTalents,
+      effectiveContacts,
+      snapshot.projects,
+      snapshot.calendarEvents,
+      effectivePackages,
+      user,
+    ]
+  );
+
+  const currentRankingConfig = useMemo(
+    () =>
+      RANKING_SUB_MENUS.find((item) => item.key === activeRankingSubMenu) ||
+      RANKING_SUB_MENUS[0],
+    [activeRankingSubMenu]
+  );
+
+  const rankingStats = useMemo(
+    () =>
+      computeRankingStats({
+        dimension: activeRankingSubMenu,
+        talents: effectiveTalents,
+        contactsData: effectiveContacts,
+        projects: snapshot.projects,
+        packages: effectivePackages,
+        calendarEvents: snapshot.calendarEvents,
+        filters: appliedFilters,
+        currentUser: user,
+      }),
+    [
+      activeRankingSubMenu,
+      effectiveTalents,
+      effectiveContacts,
+      snapshot.projects,
+      effectivePackages,
+      snapshot.calendarEvents,
+      appliedFilters,
+      user,
+    ]
+  );
+
+  const currencyCode = normalizeCurrencyCode(appliedFilters.currency);
+
+  const handleApplyAndLoad = async () => {
+    const nextFilters = {
+      dateFrom: stripEmojis(dateFrom).trim(),
+      dateTo: stripEmojis(dateTo).trim(),
+      currency,
+      gender,
+      booker,
+      responsibleBooker,
+      jobType,
+      analyzeByClosingDate,
+      classificationLimit,
+      showActiveTalentsWithoutJobs,
+      includeExtraCommission,
+    };
+    setDateFrom(nextFilters.dateFrom);
+    setDateTo(nextFilters.dateTo);
+    setAppliedFilters(nextFilters);
+    await loadStatisticsData();
+  };
+
+  const handleExport = (format) => {
+    setIsExportDropdownOpen(false);
+    if (rankingStats.rows.length === 0) {
+      showFeedback(
+        'warning',
+        'Não há linhas filtradas para exportar no período selecionado.'
+      );
+      return;
+    }
+
+    const ok =
+      format === 'json'
+        ? exportRankingToJson({
+            rows: rankingStats.rows,
+            dimension: activeRankingSubMenu,
+            dimensionLabel: currentRankingConfig.tableColumnHeader,
+            currencyCode,
+            dateFrom: appliedFilters.dateFrom,
+            dateTo: appliedFilters.dateTo,
+            totalRevenue: rankingStats.totalRevenue,
+            totalJobs: rankingStats.totalJobs,
+          })
+        : exportRankingToCsv({
+            rows: rankingStats.rows,
+            dimension: activeRankingSubMenu,
+            dimensionLabel: currentRankingConfig.tableColumnHeader,
+            currencyCode,
+          });
+
+    if (ok) {
+      showFeedback(
+        'success',
+        `Ranking exportado em ${format.toUpperCase()} (${rankingStats.rows.length} ${
+          rankingStats.rows.length === 1 ? 'registro' : 'registros'
+        }).`
+      );
+    }
+  };
 
   return (
     <div className="w-full space-y-6 pb-12 select-none">
       {/* Editorial Header + Main Segmented Control */}
-      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="border-l-2 border-white pl-4">
-          <h1 className="font-serif text-3xl text-[#F4F4F5] tracking-tight">
-            Estatísticas
-          </h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            Rankings de faturamento, conversão e performance
-          </p>
-        </div>
-
+      <PageHeader
+        title="Estatísticas"
+        subtitle="Rankings de faturamento, conversão e performance"
+        headerClassName="flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+      >
         <div className="bg-[#141417] border border-[#27272A] p-1 rounded-xl inline-flex flex-wrap items-center gap-1 self-start lg:self-auto">
           {MAIN_TABS.map(({ key, label, Icon }) => {
             const isActive = activeMainTab === key;
@@ -101,7 +325,7 @@ export default function StatisticsLayout() {
                 key={key}
                 type="button"
                 onClick={() => setActiveMainTab(key)}
-                className={`px-4 py-2 rounded-lg inline-flex items-center gap-2 text-xs transition-colors cursor-pointer ${
+                className={`px-4 py-2 rounded-lg inline-flex items-center gap-2 text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60 ${
                   isActive
                     ? 'bg-[#27272A] text-white border border-zinc-600/60 font-medium'
                     : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-white/[0.03] border border-transparent'
@@ -113,27 +337,82 @@ export default function StatisticsLayout() {
             );
           })}
         </div>
-      </header>
+      </PageHeader>
+
+      {loadError && (
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-xs text-amber-300">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={loadStatisticsData}
+            disabled={isLoading}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-amber-500/35 hover:bg-amber-500/15 text-[11px] font-medium shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Tentar novamente</span>
+          </button>
+        </div>
+      )}
+
+      {feedbackMsg && (
+        <div
+          className={`rounded-xl px-4 py-2.5 text-xs border ${
+            feedbackMsg.type === 'warning'
+              ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+          }`}
+        >
+          {feedbackMsg.text}
+        </div>
+      )}
 
       {/* Tab Content: Ranking (12-column structured layout) */}
       {activeMainTab === 'ranking' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Vertical Navigation Card */}
-          <aside className="lg:col-span-2 bg-[#141417] border border-[#27272A] rounded-2xl p-2 flex lg:flex-col gap-1 overflow-x-auto">
+          {/* Left: Standardized Side Navigation Rail */}
+          <aside
+            data-stats-rail="true"
+            aria-label="Dimensões do ranking"
+            className="lg:col-span-2 bg-[#141417] border border-[#27272A] rounded-2xl p-2 flex lg:flex-col gap-1.5 overflow-x-auto"
+          >
+            <div className="hidden lg:flex items-center justify-between px-3 pt-1.5 pb-2 border-b border-[#27272A] mb-0.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                Dimensão
+              </span>
+            </div>
+
             {RANKING_SUB_MENUS.map((sub) => {
               const isSubActive = activeRankingSubMenu === sub.key;
+              const SubIcon = sub.Icon;
               return (
                 <button
                   key={sub.key}
                   type="button"
+                  data-stats-rail-item={isSubActive ? 'active' : 'inactive'}
                   onClick={() => setActiveRankingSubMenu(sub.key)}
-                  className={`w-auto lg:w-full whitespace-nowrap text-left px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                  aria-current={isSubActive ? 'page' : undefined}
+                  className={`relative w-auto lg:w-full whitespace-nowrap text-left px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer inline-flex items-center gap-2.5 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60 ${
                     isSubActive
-                      ? 'bg-[#27272A] text-white border border-zinc-600/60 font-medium'
-                      : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-white/[0.03] border border-transparent'
+                      ? 'bg-[#27272A] text-[#F4F4F5] border-zinc-600/60 font-medium shadow-sm'
+                      : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-white/[0.03] border-transparent'
                   }`}
                 >
-                  {sub.label}
+                  {isSubActive && (
+                    <span
+                      data-stats-rail-bar="true"
+                      aria-hidden="true"
+                      className="hidden lg:block absolute left-1 top-2 bottom-2 w-[3px] rounded-full bg-[#FAFAFA]"
+                    />
+                  )}
+                  <SubIcon
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isSubActive ? 'text-[#F4F4F5] lg:ml-1' : 'text-[#A1A1AA]'
+                    }`}
+                  />
+                  <span>{sub.label}</span>
                 </button>
               );
             })}
@@ -164,8 +443,9 @@ export default function StatisticsLayout() {
                 <input
                   type="text"
                   value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                  className="w-full h-9 px-3 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-xs text-[#F4F4F5] outline-none tabular-nums"
+                  onChange={(e) => setDateFrom(stripEmojis(e.target.value))}
+                  placeholder="dd/mm/aaaa"
+                  className="w-full h-9 px-3 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] outline-none tabular-nums"
                 />
               </div>
 
@@ -177,8 +457,9 @@ export default function StatisticsLayout() {
                 <input
                   type="text"
                   value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
-                  className="w-full h-9 px-3 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-xs text-[#F4F4F5] outline-none tabular-nums"
+                  onChange={(e) => setDateTo(stripEmojis(e.target.value))}
+                  placeholder="dd/mm/aaaa"
+                  className="w-full h-9 px-3 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] outline-none tabular-nums"
                 />
               </div>
 
@@ -191,7 +472,7 @@ export default function StatisticsLayout() {
                   <select
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value)}
-                    className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
+                    className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
                   >
                     <option value="BRL - Brazil Real">BRL - Brazil Real</option>
                     <option value="USD - US Dollar">USD - US Dollar</option>
@@ -211,7 +492,7 @@ export default function StatisticsLayout() {
                     <select
                       value={gender}
                       onChange={(e) => setGender(e.target.value)}
-                      className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
+                      className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
                     >
                       <option value="Todos">Todos</option>
                       <option value="Feminino">Feminino</option>
@@ -234,10 +515,10 @@ export default function StatisticsLayout() {
                       <select
                         value={booker}
                         onChange={(e) => setBooker(e.target.value)}
-                        className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
+                        className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
                       >
-                        <option value="Você">Você</option>
                         <option value="Todos">Todos</option>
+                        <option value="Você">Você</option>
                       </select>
                       <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
@@ -251,12 +532,14 @@ export default function StatisticsLayout() {
                       <select
                         value={responsibleBooker}
                         onChange={(e) => setResponsibleBooker(e.target.value)}
-                        className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
+                        className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
                       >
                         <option value="Qualquer">Qualquer</option>
-                        <option value="Mozart de Marias">
-                          Mozart de Marias
-                        </option>
+                        {availableBookers.map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))}
                       </select>
                       <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
@@ -273,7 +556,7 @@ export default function StatisticsLayout() {
                   <select
                     value={jobType}
                     onChange={(e) => setJobType(e.target.value)}
-                    className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
+                    className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
                   >
                     <option value="Apenas trabalhos fechados">
                       Apenas trabalhos fechados
@@ -297,7 +580,7 @@ export default function StatisticsLayout() {
                     <select
                       value={classificationLimit}
                       onChange={(e) => setClassificationLimit(e.target.value)}
-                      className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
+                      className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
                     >
                       <option value="10">Top 10</option>
                       <option value="25">Top 25</option>
@@ -356,9 +639,12 @@ export default function StatisticsLayout() {
             <div className="pt-2 flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-medium transition-colors cursor-pointer"
+                onClick={handleApplyAndLoad}
+                disabled={isLoading}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-medium transition-colors cursor-pointer disabled:opacity-60"
               >
-                <span>Carregar dados</span>
+                {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{isLoading ? 'Carregando...' : 'Carregar dados'}</span>
               </button>
 
               <div ref={exportRef} className="relative">
@@ -373,20 +659,20 @@ export default function StatisticsLayout() {
                 </button>
 
                 {isExportDropdownOpen && (
-                  <div className="absolute left-0 mt-1.5 w-40 bg-[#141417] border border-[#27272A] rounded-xl shadow-2xl py-1.5 z-30 text-xs text-[#F4F4F5]">
+                  <div className="absolute left-0 mt-1.5 w-44 bg-[#141417] border border-[#27272A] rounded-xl shadow-2xl py-1.5 z-30 text-xs text-[#F4F4F5]">
                     <button
                       type="button"
-                      onClick={() => setIsExportDropdownOpen(false)}
+                      onClick={() => handleExport('csv')}
                       className="w-full px-3.5 py-2 text-left hover:bg-[#27272A]/60 transition-colors cursor-pointer"
                     >
-                      Exportar Excel
+                      Exportar CSV (.csv)
                     </button>
                     <button
                       type="button"
-                      onClick={() => setIsExportDropdownOpen(false)}
+                      onClick={() => handleExport('json')}
                       className="w-full px-3.5 py-2 text-left hover:bg-[#27272A]/60 transition-colors cursor-pointer"
                     >
-                      Exportar PDF
+                      Exportar JSON (.json)
                     </button>
                   </div>
                 )}
@@ -417,13 +703,24 @@ export default function StatisticsLayout() {
                   Faturamento total
                 </p>
                 <p className="text-[11px] text-zinc-500 mt-0.5 tabular-nums">
-                  {dateFrom} — {dateTo}
+                  {appliedFilters.dateFrom || 'Início'} —{' '}
+                  {appliedFilters.dateTo || 'Hoje'} • {rankingStats.totalJobs}{' '}
+                  {rankingStats.totalJobs === 1 ? 'trabalho' : 'trabalhos'}
                 </p>
               </div>
               <span className="text-xl font-bold text-[#F4F4F5] tabular-nums">
-                {currencySymbol} 0,00
+                {formatCurrencyValue(rankingStats.totalRevenue, currencyCode)}
               </span>
             </div>
+
+            {!isLoading &&
+              rankingStats.rows.length > 0 &&
+              !rankingStats.hasFinancialRecords && (
+                <p className="text-[11px] text-[#A1A1AA] px-1">
+                  Nenhum valor financeiro registrado em {currencyCode} nos
+                  eventos/projetos do período; exibindo volume operacional.
+                </p>
+              )}
 
             {/* Ranking Table */}
             <div className="border border-[#27272A] rounded-xl overflow-hidden bg-[#09090B]/40">
@@ -431,30 +728,79 @@ export default function StatisticsLayout() {
                 <table className="w-full border-collapse text-left">
                   <thead>
                     <tr className="bg-[#09090B]/80 border-b border-[#27272A] text-[11px] uppercase tracking-wider text-[#A1A1AA] font-medium">
-                      <th className="py-3 px-4">#</th>
+                      <th className="py-3 px-4 w-10">#</th>
                       <th className="py-3 px-4">
                         {currentRankingConfig.tableColumnHeader}
                       </th>
+                      <th className="py-3 px-4 text-right">Trab.</th>
                       <th className="py-3 px-4 text-right">Faturamento</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    <tr>
-                      <td
-                        colSpan={3}
-                        className="py-12 px-4 text-center text-xs text-[#A1A1AA]"
-                      >
-                        Nenhum dado de faturamento para os filtros selecionados.
-                      </td>
-                    </tr>
+                  <tbody className="divide-y divide-[#27272A]/60 text-xs">
+                    {isLoading ? (
+                      <tr>
+                        <td
+                          colSpan={4}
+                          className="py-12 px-4 text-center text-xs text-[#A1A1AA]"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Apurando registros da agência...</span>
+                          </span>
+                        </td>
+                      </tr>
+                    ) : rankingStats.rows.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={4}
+                          className="py-12 px-4 text-center text-xs text-[#A1A1AA]"
+                        >
+                          Nenhum dado de faturamento ou trabalho para os filtros
+                          selecionados.
+                        </td>
+                      </tr>
+                    ) : (
+                      rankingStats.rows.map((row, idx) => (
+                        <tr
+                          key={row.key}
+                          className="hover:bg-white/[0.02] transition-colors"
+                        >
+                          <td className="py-2.5 px-4 text-[#A1A1AA] tabular-nums font-medium">
+                            {idx + 1}
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <div className="font-medium text-[#F4F4F5] truncate max-w-[180px]">
+                              {row.name}
+                            </div>
+                            {row.subtitle && (
+                              <div className="text-[11px] text-[#A1A1AA] truncate max-w-[180px]">
+                                {row.subtitle}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-4 text-right text-[#A1A1AA] tabular-nums">
+                            {row.jobsCount}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-medium text-[#F4F4F5] tabular-nums">
+                            {formatCurrencyValue(row.revenue, currencyCode)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                   <tfoot>
                     <tr className="bg-[#141417] border-t border-[#27272A] text-xs font-semibold text-[#F4F4F5]">
                       <td colSpan={2} className="py-3 px-4">
-                        Total
+                        Total ({rankingStats.rows.length})
+                      </td>
+                      <td className="py-3 px-4 text-right tabular-nums text-[#A1A1AA]">
+                        {rankingStats.totalJobs}
                       </td>
                       <td className="py-3 px-4 text-right tabular-nums text-emerald-400">
-                        {currencySymbol} 0,00
+                        {formatCurrencyValue(
+                          rankingStats.totalRevenue,
+                          currencyCode
+                        )}
                       </td>
                     </tr>
                   </tfoot>
@@ -465,9 +811,27 @@ export default function StatisticsLayout() {
         </div>
       )}
 
-      {activeMainTab === 'atividades' && <ActivitiesStats />}
+      {activeMainTab === 'atividades' && (
+        <ActivitiesStats
+          talents={effectiveTalents}
+          packages={effectivePackages}
+          projects={snapshot.projects}
+          calendarEvents={snapshot.calendarEvents}
+          activityLogs={snapshot.activityLogs}
+          isLoading={isLoading}
+          error={loadError}
+          onRefresh={loadStatisticsData}
+        />
+      )}
 
-      {activeMainTab === 'pacotes' && <PackagesStats />}
+      {activeMainTab === 'pacotes' && (
+        <PackagesStats
+          packages={effectivePackages}
+          isLoading={isLoading}
+          error={loadError}
+          onRefresh={loadStatisticsData}
+        />
+      )}
     </div>
   );
 }
