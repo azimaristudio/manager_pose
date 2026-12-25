@@ -32,6 +32,8 @@ import {
   normalizeCountryName,
   normalizeStateName,
 } from '../../constants/locations';
+import { useAccounting } from '../../context/AccountingContext';
+import { formatCurrencyByCode } from '../../utils/accountingLedger';
 
 const FALLBACK = 'Não informado';
 
@@ -199,6 +201,7 @@ export default function TalentInfoTab({
   mergedInfo,
 }) {
   const [copiedPaymentTarget, setCopiedPaymentTarget] = useState(null);
+  const { ledger: accountingLedger } = useAccounting();
 
   useEffect(() => {
     setCopiedPaymentTarget(null);
@@ -723,6 +726,56 @@ export default function TalentInfoTab({
             {FALLBACK}
           </div>
         )}
+
+        {/* Resumo Financeiro sincronizado com Contabilidade */}
+        {(() => {
+          const stmt =
+            accountingLedger?.talentStatementSummariesById?.[
+              String(talent.id)
+            ] || null;
+          const curr = stmt?.moeda || 'BRL';
+          const linkedCount = Array.isArray(stmt?.linkedEntries)
+            ? stmt.linkedEntries.length
+            : 0;
+          return (
+            <div className="bg-[#141417] border border-[#27272A] rounded-xl p-4 space-y-3 mt-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-semibold uppercase tracking-wider text-[#FAFAFA]">
+                  Resumo Financeiro (Contabilidade)
+                </span>
+                <span className="text-[11px] text-[#A1A1AA]">
+                  {linkedCount} lançamento(s)
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <span className="block text-[10px] uppercase tracking-wider text-[#71717A]">
+                    Líquido
+                  </span>
+                  <span className="block text-sm font-medium text-[#F4F4F5] mt-0.5 tabular-nums">
+                    {formatCurrencyByCode(stmt?.liquido ?? 0, curr)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase tracking-wider text-[#71717A]">
+                    Recebido
+                  </span>
+                  <span className="block text-sm font-medium text-emerald-400 mt-0.5 tabular-nums">
+                    {formatCurrencyByCode(stmt?.recebido ?? 0, curr)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase tracking-wider text-[#71717A]">
+                    Pendente
+                  </span>
+                  <span className="block text-sm font-medium text-amber-400 mt-0.5 tabular-nums">
+                    {formatCurrencyByCode(stmt?.pendente ?? 0, curr)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </section>
 
       {/* 7. Dados para Recebimento (PIX & Bancário) */}
@@ -895,6 +948,56 @@ export default function TalentInfoTab({
             {FALLBACK}
           </div>
         )}
+
+        {/* Resumo Financeiro sincronizado com Contabilidade */}
+        {(() => {
+          const stmt =
+            accountingLedger?.talentStatementSummariesById?.[
+              String(talent.id)
+            ] || null;
+          const curr = stmt?.moeda || 'BRL';
+          const linkedCount = Array.isArray(stmt?.linkedEntries)
+            ? stmt.linkedEntries.length
+            : 0;
+          return (
+            <div className="bg-[#141417] border border-[#27272A] rounded-xl p-4 space-y-3 mt-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-semibold uppercase tracking-wider text-[#FAFAFA]">
+                  Resumo Financeiro (Contabilidade)
+                </span>
+                <span className="text-[11px] text-[#A1A1AA]">
+                  {linkedCount} lançamento(s)
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <span className="block text-[10px] uppercase tracking-wider text-[#71717A]">
+                    Líquido
+                  </span>
+                  <span className="block text-sm font-medium text-[#F4F4F5] mt-0.5 tabular-nums">
+                    {formatCurrencyByCode(stmt?.liquido ?? 0, curr)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase tracking-wider text-[#71717A]">
+                    Recebido
+                  </span>
+                  <span className="block text-sm font-medium text-emerald-400 mt-0.5 tabular-nums">
+                    {formatCurrencyByCode(stmt?.recebido ?? 0, curr)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase tracking-wider text-[#71717A]">
+                    Pendente
+                  </span>
+                  <span className="block text-sm font-medium text-amber-400 mt-0.5 tabular-nums">
+                    {formatCurrencyByCode(stmt?.pendente ?? 0, curr)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </section>
     </div>
   );

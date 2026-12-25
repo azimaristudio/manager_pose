@@ -22,6 +22,8 @@ import {
 import { stripEmojis } from '../utils/fichaValidation';
 import { toBrazilianTitleCase } from '../utils/textFormatters';
 import { matchesAgencyScope } from '../utils/statisticsUtils';
+import { ACCOUNTING_ENTRIES_COLLECTION } from './accountingService';
+import { normalizeAccountingEntry } from '../utils/accountingLedger';
 
 function normalizeCalendarEventSnapshot(docSnap) {
   const data = docSnap?.data ? docSnap.data() : docSnap;
@@ -149,6 +151,7 @@ export async function fetchAgencyStatisticsSnapshot({
       packages: safeFallbackPackages,
       calendarEvents: [],
       activityLogs: [],
+      accountingEntries: [],
       loadedAt: Date.now(),
       partialErrors: [],
     };
@@ -161,6 +164,7 @@ export async function fetchAgencyStatisticsSnapshot({
     packagesRes,
     calendarRes,
     logsRes,
+    accountingRes,
   ] = await Promise.allSettled([
     getDocs(collection(db, 'talents')),
     getDocs(collection(db, CONTACTS_COLLECTION)),
@@ -174,6 +178,7 @@ export async function fetchAgencyStatisticsSnapshot({
         limit(250)
       )
     ),
+    getDocs(collection(db, ACCOUNTING_ENTRIES_COLLECTION)),
   ]);
 
   const partialErrors = [];
@@ -255,6 +260,15 @@ export async function fetchAgencyStatisticsSnapshot({
     partialErrors.push('Logs de Atividade');
   }
 
+  let accountingEntries = [];
+  if (accountingRes.status === 'fulfilled') {
+    accountingEntries = accountingRes.value.docs
+      .map(normalizeAccountingEntry)
+      .filter((e) => e && (!agencyContext || matchesAgencyScope(e, agencyContext)));
+  } else {
+    partialErrors.push('Contabilidade');
+  }
+
   return {
     talents,
     contactsData,
@@ -262,6 +276,7 @@ export async function fetchAgencyStatisticsSnapshot({
     packages,
     calendarEvents,
     activityLogs,
+    accountingEntries,
     loadedAt: Date.now(),
     partialErrors,
   };

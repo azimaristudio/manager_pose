@@ -19,6 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useAccounting } from '../../context/AccountingContext';
+import { formatCurrencyByCode } from '../../utils/accountingLedger';
 import {
   PROJECT_STATUS_META,
   PROJECT_STATUS_OPTIONS,
@@ -53,6 +55,7 @@ export default function ProjectDetailDrawer({
   suppressEscape = false,
 }) {
   const { user } = useAuth();
+  const { ledger: accountingLedger } = useAccounting();
 
   const {
     isMounted,
@@ -999,6 +1002,49 @@ export default function ProjectDetailDrawer({
               </div>
             )}
           </div>
+
+          {/* Resumo Financeiro (Contabilidade) */}
+          {(() => {
+            const projFin =
+              accountingLedger?.projectFinancialsById?.[
+                String(activeProject.id)
+              ] || null;
+            return (
+              <div className="rounded-xl border border-[#27272A] bg-[#09090B]/60 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                    Resumo Financeiro ({projFin?.entriesCount || 0} lançamento(s))
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="p-2.5 rounded-lg bg-[#141417] border border-[#27272A]">
+                    <span className="block text-[10px] text-[#A1A1AA]">Faturado</span>
+                    <span className="text-xs font-semibold text-[#F4F4F5] tabular-nums">
+                      {formatCurrencyByCode(projFin?.totalBilled || 0, 'BRL')}
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#141417] border border-[#27272A]">
+                    <span className="block text-[10px] text-[#A1A1AA]">Recebido</span>
+                    <span className="text-xs font-semibold text-emerald-400 tabular-nums">
+                      {formatCurrencyByCode(projFin?.totalReceived || 0, 'BRL')}
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#141417] border border-[#27272A]">
+                    <span className="block text-[10px] text-[#A1A1AA]">Despesas</span>
+                    <span className="text-xs font-semibold text-red-400 tabular-nums">
+                      {formatCurrencyByCode(projFin?.totalExpenses || 0, 'BRL')}
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#141417] border border-[#27272A]">
+                    <span className="block text-[10px] text-[#A1A1AA]">Margem líquida</span>
+                    <span className="text-xs font-semibold text-[#F4F4F5] tabular-nums">
+                      {formatCurrencyByCode(projFin?.netMargin || 0, 'BRL')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Avaliação do Projeto (Concluído ou Cancelado) */}
           {(activeProject.status === 'CONCLUIDO' ||

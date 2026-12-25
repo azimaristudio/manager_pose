@@ -1,0 +1,284 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import { useAuth } from './AuthContext';
+import { auth } from '../firebase';
+import {
+  createAccountTransfer,
+  createAccountingEntry,
+  createBalanceAdjustmentEntry,
+  deleteAccountingEntry,
+  importAccountingBatch,
+  reconcileAccountingEntries,
+  subscribeAccountingAccounts,
+  subscribeAccountingEntries,
+  subscribeTalentStatements,
+  updateAccountingEntry,
+  upsertBankAccount,
+  upsertTalentStatement,
+} from '../services/accountingService';
+import {
+  computeAccountingLedger,
+  normalizeAccountingEntry,
+} from '../utils/accountingLedger';
+
+const AccountingContext = createContext(null);
+
+export function AccountingProvider({
+  children,
+  talents = [],
+  projects = [],
+}) {
+  const { user, authLoading } = useAuth();
+  const [entries, setEntries] = useState([]);
+  const [accounts, setAccounts] = useState([]);
+  const [talentStatements, setTalentStatements] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (authLoading) return undefined;
+    if (!user || !auth.currentUser) {
+      setEntries([]);
+      setAccounts([]);
+      setTalentStatements([]);
+      setLoading(false);
+      setError(null);
+      return undefined;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    const unsubEntries = subscribeAccountingEntries(
+      (items) => {
+        setEntries(Array.isArray(items) ? items : []);
+        setLoading(false);
+      },
+      (err) => {
+        console.error('[AccountingContext] Erro ao assinar lançamentos:', err);
+        setError(err);
+        setLoading(false);
+      }
+    );
+
+    const unsubAccounts = subscribeAccountingAccounts(
+      (items) => {
+        setAccounts(Array.isArray(items) ? items : []);
+      },
+      (err) => {
+        console.error('[AccountingContext] Erro ao assinar contas:', err);
+      }
+    );
+
+    const unsubStatements = subscribeTalentStatements(
+      (items) => {
+        setTalentStatements(Array.isArray(items) ? items : []);
+      },
+      (err) => {
+        console.error('[AccountingContext] Erro ao assinar extratos:', err);
+      }
+    );
+
+    return () => {
+      if (typeof unsubEntries === 'function') unsubEntries();
+      if (typeof unsubAccounts === 'function') unsubAccounts();
+      if (typeof unsubStatements === 'function') unsubStatements();
+    };
+  }, [user?.uid, authLoading]);
+
+  const ledger = useMemo(
+    () =>
+      computeAccountingLedger({
+        entries,
+        accounts,
+        talentStatements,
+        talents,
+        projects,
+      }),
+    [entries, accounts, talentStatements, talents, projects]
+  );
+
+  const addEntry = useCallback(
+    async (payload) => {
+      const tempId = `opt_${Date.now()}`;
+      const optimistic = normalizeAccountingEntry({
+        id: tempId,
+        ...payload,
+        createdAtIso: new Date().toISOString(),
+      });
+      const prevEntries = entries;
+      setEntries((curr) => [optimistic, ...curr]);
+      try {
+        const saved = await createAccountingEntry(payload, user);
+        setEntries((curr) =>
+          curr.map((item) => (item.id === tempId ? saved : item))
+        );
+        return saved;
+      } catch (err) {
+        setEntries(prevEntries);
+        throw err;
+      }
+    },
+    [entries, user]
+  );
+
+  const editEntry = useCallback(
+    async (entryId, patch) => {
+      const prevEntries = entries;
+      setEntries((curr) =>
+        curr.map((item) =>
+          item.id === entryId
+            ? normalizeAccountingEntry({ ...item, ...patch, id: entryId })
+            : item
+        )
+      );
+      try {
+        await updateAccountingEntry(entryId, patch, user);
+      } catch (err) {
+        setEntries(prevEntries);
+        throw err;
+      }
+    },
+    [entries, user]
+  );
+
+  const removeEntry = useCallback(
+    async (entry) => {
+      const entryId = typeof entry === 'string' ? entry : entry?.id;
+      const prevEntries = entries;
+      setEntries((curr) => curr.filter((item) => item.id !== entryId));
+      try {
+        await deleteAccountingEntry(entry, user);
+      } catch (err) {
+        setEntries(prevEntries);
+        throw err;
+      }
+    },
+    [entries, user]
+  );
+
+  const addTransfer = useCallback(
+    async (payload) => {
+      const created = await createAccountTransfer(payload, user);
+      return created;
+    },
+    [user]
+  );
+
+  const toggleReconcile = useCallback(
+    async (entryIds, reconciled) => {
+      const idSet = new Set((Array.isArray(entryIds) ? entryIds : []).map(String));
+      const prevEntries = entries;
+      setEntries((curr) =>
+        curr.map((item) =>
+          idSet.has(String(item.id))
+            ? { ...item, reconciled: Boolean(reconciled) }
+            : item
+        )
+      );
+      try {
+        await reconcileAccountingEntries(entryIds, reconciled, user);
+      } catch (err) {
+        setEntries(prevEntries);
+        throw err;
+      }
+    },
+    [entries, user]
+  );
+
+  const saveAccount = useCallback(
+    async (payload) => upsertBankAccount(payload, user),
+    [user]
+  );
+
+  const adjustAccountBalance = useCallback(
+    async (payload) => createBalanceAdjustmentEntry(payload, user),
+    [user]
+  );
+
+  const saveTalentStatement = useCallback(
+    async (payload) => upsertTalentStatement(payload, user),
+    [user]
+  );
+
+  const importBatch = useCallback(
+    async ({ targetType, rows }) =>
+      importAccountingBatch({ targetType, rows, actor: user }),
+    [user]
+  );
+
+  const value = useMemo(
+    () => ({
+      entries,
+      accounts: ledger.bankAccountSummaries,
+      rawAccounts: accounts,
+      talentStatements,
+      ledger,
+      loading,
+      error,
+      addEntry,
+      editEntry,
+      removeEntry,
+      addTransfer,
+      toggleReconcile,
+      saveAccount,
+      adjustAccountBalance,
+      saveTalentStatement,
+      importBatch,
+    }),
+    [
+      entries,
+      accounts,
+      talentStatements,
+      ledger,
+      loading,
+      error,
+      addEntry,
+      editEntry,
+      removeEntry,
+      addTransfer,
+      toggleReconcile,
+      saveAccount,
+      adjustAccountBalance,
+      saveTalentStatement,
+      importBatch,
+    ]
+  );
+
+  return (
+    <AccountingContext.Provider value={value}>
+      {children}
+    </AccountingContext.Provider>
+  );
+}
+
+export function useAccounting() {
+  const ctx = useContext(AccountingContext);
+  if (!ctx) {
+    return {
+      entries: [],
+      accounts: [],
+      rawAccounts: [],
+      talentStatements: [],
+      ledger: computeAccountingLedger(),
+      loading: false,
+      error: null,
+      addEntry: async () => {},
+      editEntry: async () => {},
+      removeEntry: async () => {},
+      addTransfer: async () => {},
+      toggleReconcile: async () => {},
+      saveAccount: async () => {},
+      adjustAccountBalance: async () => {},
+      saveTalentStatement: async () => {},
+      importBatch: async () => 0,
+    };
+  }
+  return ctx;
+}

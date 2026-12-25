@@ -31,6 +31,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { PendingActionsContext } from './context/PendingActionsContext';
 import { MediaTrashContext } from './context/MediaTrashContext';
+import { AccountingProvider } from './context/AccountingContext';
 import MediaTrashModal from './components/MediaTrashModal';
 import ErrorBoundary from './components/ErrorBoundary';
 import { auth } from './firebase';
@@ -421,7 +422,8 @@ function AppRoutes() {
   return (
     <PendingActionsContext.Provider value={pendingActionsValue}>
       <MediaTrashContext.Provider value={mediaTrashValue}>
-        <div className="relative min-h-screen">
+        <AccountingProvider talents={activeTalents}>
+          <div className="relative min-h-screen">
           <Routes>
         {/* Rota Inicial (/): Protegida — exibe Dashboard se autenticado ou redireciona para /login */}
         <Route
@@ -744,7 +746,10 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <AccountingLayout />
+                <AccountingLayout
+                  talents={activeTalents}
+                  contactsData={contactsData}
+                />
               </AppLayout>
             </ProtectedRoute>
           }
@@ -840,6 +845,7 @@ function AppRoutes() {
         talents={talents}
       />
       </div>
+        </AccountingProvider>
       </MediaTrashContext.Provider>
     </PendingActionsContext.Provider>
   );

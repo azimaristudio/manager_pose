@@ -1,202 +1,251 @@
-import React, { useState } from 'react';
-import { X, ChevronDown } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import {
+  ACCOUNTING_CURRENCIES,
+  ACCOUNTING_DATE_INPUT_CLASS,
+  ACCOUNTING_INPUT_CLASS,
+  ACCOUNTING_LABEL_CLASS,
+  ACCOUNTING_SELECT_CLASS,
+  ACCOUNTING_TEXTAREA_CLASS,
+  AccountingModalShell,
+} from './AccountingModalShared';
+import { useAccounting } from '../../../context/AccountingContext';
+import {
+  TRANSFER_CATEGORIES,
+  parseAccountingAmount,
+} from '../../../utils/accountingLedger';
+import { stripEmojis } from '../../../utils/fichaValidation';
 
-export default function TransferModal({ isOpen, onClose }) {
-  const [sourceAccount, setSourceAccount] = useState('');
-  const [amount, setAmount] = useState('0.00');
-  const [targetAccount, setTargetAccount] = useState('');
-  const [category, setCategory] = useState('');
-  const [subCategory, setSubCategory] = useState('');
-  const [date, setDate] = useState('30/10/2026');
+export default function TransferModal({
+  isOpen,
+  onClose,
+  initialSourceAccountId = '',
+  onSuccess,
+}) {
+  const { accounts, addTransfer } = useAccounting();
+
+  const [sourceAccountId, setSourceAccountId] = useState('');
+  const [targetAccountId, setTargetAccountId] = useState('');
+  const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState('BRL');
+  const [category, setCategory] = useState(TRANSFER_CATEGORIES[0]);
+  const [subCategory, setSubCategory] = useState('Padrão');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState('');
   const [notes, setNotes] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    setErrorMsg('');
+    setSourceAccountId(initialSourceAccountId || accounts[0]?.id || '');
+    setTargetAccountId(accounts[1]?.id || '');
+    setAmount('');
+    setCurrency('BRL');
+    setCategory(TRANSFER_CATEGORIES[0]);
+    setSubCategory('Padrão');
+    setDate(new Date().toISOString().slice(0, 10));
+    setDescription('');
+    setNotes('');
+  }, [isOpen, initialSourceAccountId, accounts]);
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    onClose();
+  const handleSubmit = async () => {
+    setErrorMsg('');
+    const parsedAmount = parseAccountingAmount(amount);
+    if (!sourceAccountId || !targetAccountId) {
+      setErrorMsg('Selecione a conta de origem e a conta de destino.');
+      return;
+    }
+    if (String(sourceAccountId) === String(targetAccountId)) {
+      setErrorMsg('A conta de destino deve ser diferente da conta de origem.');
+      return;
+    }
+    if (parsedAmount <= 0) {
+      setErrorMsg('Informe um valor válido maior que zero.');
+      return;
+    }
+
+    const sourceAcc = accounts.find((a) => a.id === sourceAccountId);
+    const targetAcc = accounts.find((a) => a.id === targetAccountId);
+
+    setBusy(true);
+    try {
+      await addTransfer({
+        sourceAccountId,
+        sourceAccountName: sourceAcc?.name || 'Conta Origem',
+        targetAccountId,
+        targetAccountName: targetAcc?.name || 'Conta Destino',
+        amount: parsedAmount,
+        currency,
+        category,
+        subCategory: stripEmojis(subCategory).trim() || 'Padrão',
+        date,
+        description: stripEmojis(description).trim(),
+        notes: stripEmojis(notes).trim(),
+      });
+      onSuccess?.('Transferência entre contas registrada com sucesso.');
+      onClose?.();
+    } catch (err) {
+      console.error('[TransferModal] Erro ao transferir:', err);
+      setErrorMsg(
+        err?.message || 'Não foi possível registrar a transferência.'
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center overflow-y-auto py-8 px-4"
-      onClick={onClose}
+    <AccountingModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Transferência entre contas"
+      subtitle="Movimentação interna entre contas bancárias da agência"
+      maxWidth="max-w-lg"
+      errorMsg={errorMsg}
+      busy={busy}
+      onSubmit={handleSubmit}
+      cancelLabel="Fechar"
+      submitLabel="Salvar transferência"
     >
-      <div
-        className="bg-[#141417] w-full max-w-[500px] rounded-xs shadow-2xl border border-[#27272A] overflow-hidden my-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Cabeçalho (Imagem 57) */}
-        <div className="relative flex items-center justify-center px-6 py-4 border-b border-[#27272A]">
-          <h2 className="text-[15px] text-white font-normal">
-            Transferência entre contas
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            title="Fechar"
-            className="absolute right-4 top-1/2 -translate-y-1/2 text-[#A1A1AA] hover:text-white p-1 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4 stroke-[2.5]" />
-          </button>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Conta de origem *</label>
+          <div className="relative">
+            <select
+              value={sourceAccountId}
+              onChange={(e) => setSourceAccountId(e.target.value)}
+              className={ACCOUNTING_SELECT_CLASS}
+            >
+              <option value="">Selecionar uma conta</option>
+              {accounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>
+                  {acc.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
         </div>
 
-        {/* Corpo do Modal */}
-        <form onSubmit={handleSubmit}>
-          <div className="px-6 py-6 space-y-3 text-[11px] text-[#A1A1AA]">
-            {/* Conta Origem + Input de Valor abaixo */}
-            <div className="grid grid-cols-12 items-start gap-3">
-              <label className="col-span-4 text-right text-white pt-1.5">
-                Conta Origem
-              </label>
-              <div className="col-span-8 space-y-2">
-                <div className="relative w-56">
-                  <select
-                    value={sourceAccount}
-                    onChange={(e) => setSourceAccount(e.target.value)}
-                    className="w-full h-8 px-2.5 pr-7 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-[#A1A1AA] appearance-none focus:outline-none focus:border-[#FAFAFA]/45"
-                  >
-                    <option value="">Selecionar an Conta</option>
-                    <option value="DEFAULT ACCOUNT -">DEFAULT ACCOUNT -</option>
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-
-                <input
-                  type="text"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  className="w-36 h-8 px-2.5 bg-[#141417] border border-[#27272A] rounded-xs text-right text-[11px] text-[#A1A1AA] focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-              </div>
-            </div>
-
-            {/* Conta Destino */}
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-right text-white">
-                Conta Destino
-              </label>
-              <div className="col-span-8">
-                <div className="relative w-56">
-                  <select
-                    value={targetAccount}
-                    onChange={(e) => setTargetAccount(e.target.value)}
-                    className="w-full h-8 px-2.5 pr-7 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-[#A1A1AA] appearance-none focus:outline-none focus:border-[#FAFAFA]/45"
-                  >
-                    <option value="">Selecionar an Conta</option>
-                    <option value="DEFAULT ACCOUNT -">DEFAULT ACCOUNT -</option>
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-              </div>
-            </div>
-
-            {/* Categoria */}
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-right text-white">
-                Categoria
-              </label>
-              <div className="col-span-8">
-                <div className="relative w-56">
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full h-8 px-2.5 pr-7 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-[#A1A1AA] appearance-none focus:outline-none focus:border-[#FAFAFA]/45"
-                  >
-                    <option value="">Selecionar a Categoria</option>
-                    <option value="Transferência">Transferência</option>
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-              </div>
-            </div>
-
-            {/* Sub categoria */}
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-right text-white">
-                Sub categoria
-              </label>
-              <div className="col-span-8">
-                <div className="relative w-56">
-                  <select
-                    value={subCategory}
-                    onChange={(e) => setSubCategory(e.target.value)}
-                    className="w-full h-8 px-2.5 pr-7 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-[#A1A1AA] appearance-none focus:outline-none focus:border-[#FAFAFA]/45"
-                  >
-                    <option value="">Selecionar a Sub categoria</option>
-                    <option value="Padrão">Padrão</option>
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-              </div>
-            </div>
-
-            {/* Data */}
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-right text-white">
-                Data
-              </label>
-              <div className="col-span-8">
-                <input
-                  type="text"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="w-36 h-8 px-2.5 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-[#A1A1AA] focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-              </div>
-            </div>
-
-            {/* Descrição */}
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-right text-white">
-                Descrição
-              </label>
-              <div className="col-span-8">
-                <input
-                  type="text"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="w-56 h-8 px-2.5 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-              </div>
-            </div>
-
-            {/* Notas */}
-            <div className="grid grid-cols-12 items-start gap-3">
-              <label className="col-span-4 text-right text-white pt-1.5">
-                Notas
-              </label>
-              <div className="col-span-8">
-                <textarea
-                  rows={2}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-56 p-2 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Rodapé: FECHAR e SALVAR MUDANÇAS */}
-          <div className="px-6 py-4 border-t border-[#27272A] flex items-center justify-end gap-2 bg-[#141417]">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-2 bg-[#141417] hover:bg-[#141417] border border-[#27272A] rounded-xs text-[10px] text-[#A1A1AA] uppercase font-medium cursor-pointer"
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Conta de destino *</label>
+          <div className="relative">
+            <select
+              value={targetAccountId}
+              onChange={(e) => setTargetAccountId(e.target.value)}
+              className={ACCOUNTING_SELECT_CLASS}
             >
-              FECHAR
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-[10px] font-semibold uppercase rounded-xs transition-colors cursor-pointer"
-            >
-              SALVAR MUDANÇAS
-            </button>
+              <option value="">Selecionar uma conta</option>
+              {accounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>
+                  {acc.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
-        </form>
+        </div>
+
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Valor *</label>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(stripEmojis(e.target.value))}
+            placeholder="0,00"
+            className={`${ACCOUNTING_INPUT_CLASS} text-right tabular-nums font-medium`}
+          />
+        </div>
+
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Moeda</label>
+          <div className="relative">
+            <select
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value)}
+              className={ACCOUNTING_SELECT_CLASS}
+            >
+              {ACCOUNTING_CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+        </div>
+
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Categoria</label>
+          <div className="relative">
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className={ACCOUNTING_SELECT_CLASS}
+            >
+              {TRANSFER_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+        </div>
+
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Subcategoria</label>
+          <input
+            type="text"
+            value={subCategory}
+            onChange={(e) => setSubCategory(stripEmojis(e.target.value))}
+            placeholder="Padrão"
+            className={ACCOUNTING_INPUT_CLASS}
+          />
+        </div>
+
+        <div className="min-w-0 w-full overflow-hidden">
+          <label className={ACCOUNTING_LABEL_CLASS}>Data *</label>
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            className={ACCOUNTING_DATE_INPUT_CLASS}
+          />
+        </div>
+
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Descrição</label>
+          <input
+            type="text"
+            value={description}
+            onChange={(e) => setDescription(stripEmojis(e.target.value))}
+            placeholder="Motivo da transferência"
+            className={ACCOUNTING_INPUT_CLASS}
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className={ACCOUNTING_LABEL_CLASS}>Notas</label>
+          <textarea
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(stripEmojis(e.target.value))}
+            placeholder="Observações..."
+            className={ACCOUNTING_TEXTAREA_CLASS}
+          />
+        </div>
       </div>
-    </div>
+
+      {accounts.length < 2 && (
+        <p className="text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/25 rounded-lg px-3 py-2">
+          Cadastre uma segunda conta bancária em Extratos Bancários para realizar
+          transferências entre contas diferentes.
+        </p>
+      )}
+    </AccountingModalShell>
   );
 }
-

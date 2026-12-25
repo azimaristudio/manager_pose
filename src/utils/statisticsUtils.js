@@ -528,6 +528,7 @@ export function computeRankingStats({
   projects = [],
   packages = [],
   calendarEvents = [],
+  accountingEntries = [],
   filters = {},
   currentUser = null,
   agencyContext = null,
@@ -841,6 +842,102 @@ export function computeRankingStats({
       }
     });
   }
+
+  // 3b. Accounting Entries (Entradas) synchronized from Contabilidade
+  const safeAccountingEntries = Array.isArray(accountingEntries)
+    ? accountingEntries.filter(
+        (e) =>
+          e &&
+          e.type === 'entrada' &&
+          e.status !== 'Cancelado' &&
+          !e.isBalanceAdjustment &&
+          matchesAgencyScope(e, resolvedAgency)
+      )
+    : [];
+
+  safeAccountingEntries.forEach((entry) => {
+    const entryCurrency = normalizeCurrencyCode(entry.currency || 'BRL');
+    if (entryCurrency !== targetCurrency) return;
+
+    const isPaidOrPartial =
+      entry.status === 'Pago' ||
+      String(entry.status || '').startsWith('Parcial') ||
+      parseMonetaryAmount(entry.amountSettled) > 0;
+
+    if (onlyClosed && !isPaidOrPartial) return;
+
+    const dateMs = analyzeByClosing
+      ? parseFlexibleDate(entry.paymentDate || entry.dueDate || entry.referenceDate)
+      : parseFlexibleDate(entry.referenceDate || entry.paymentDate);
+
+    if (!isTimestampInRange(dateMs, fromMs, toMs)) return;
+
+    if (
+      !matchesBookerFilters(entry.createdBy || '', entry.createdByUid || '', {
+        bookerFilter,
+        responsibleBookerFilter,
+        currentUser,
+      })
+    ) {
+      return;
+    }
+
+    const amount = onlyClosed
+      ? parseMonetaryAmount(entry.amountSettled) || parseMonetaryAmount(entry.amountBilled)
+      : parseMonetaryAmount(entry.amountBilled);
+
+    if (amount <= 0) return;
+    hasFinancialRecords = true;
+
+    if (dimension === 'talentos') {
+      const t =
+        (entry.talentId && talentsById.get(String(entry.talentId))) ||
+        (entry.talentName &&
+          talentsByName.get(normalizeTextForMatch(entry.talentName))) ||
+        null;
+      if (t && genderFilter !== 'Todos' && resolveTalentGender(t) !== genderFilter) {
+        return;
+      }
+      const key = t
+        ? `talent_${t.id}`
+        : entry.talentName
+        ? `talent_name_${normalizeTextForMatch(entry.talentName)}`
+        : null;
+      if (!key) return;
+      const bucket = ensureBucket(key, {
+        name: t
+          ? resolveTalentDisplayName(t)
+          : toBrazilianTitleCase(entry.talentName) || entry.talentName,
+        subtitle: t?.code || '',
+      });
+      bucket.revenue += amount;
+      bucket.jobsCount += 1;
+    } else if (dimension === 'clientes') {
+      const clientLabel = stripEmojis(String(entry.clientName || '')).trim();
+      if (!clientLabel) return;
+      if (shouldExcludeAgencyClient(clientLabel, entry.clientId)) return;
+      const key = `client_${normalizeTextForMatch(clientLabel)}`;
+      const contactMeta =
+        (entry.clientId && clientsById.get(String(entry.clientId))) ||
+        clientsIndex.get(normalizeTextForMatch(clientLabel));
+      const bucket = ensureBucket(key, {
+        name: toBrazilianTitleCase(clientLabel) || clientLabel,
+        subtitle: contactMeta?.category || contactMeta?.location || '',
+      });
+      bucket.revenue += amount;
+      bucket.jobsCount += 1;
+    } else {
+      const deptLabel =
+        stripEmojis(String(entry.category || '')).trim() || 'Contabilidade';
+      const key = `dept_${normalizeTextForMatch(deptLabel)}`;
+      const bucket = ensureBucket(key, {
+        name: toBrazilianTitleCase(deptLabel) || deptLabel,
+        subtitle: 'Departamento',
+      });
+      bucket.revenue += amount;
+      bucket.jobsCount += 1;
+    }
+  });
 
   // 4. Optional active talents without jobs
   if (dimension === 'talentos' && filters.showActiveTalentsWithoutJobs) {

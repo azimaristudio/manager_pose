@@ -1,279 +1,397 @@
-import React, { useState, useRef } from 'react';
-import { X, Folder, ChevronDown } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Paperclip } from 'lucide-react';
+import {
+  ACCOUNTING_CURRENCIES,
+  ACCOUNTING_DATE_INPUT_CLASS,
+  ACCOUNTING_INPUT_CLASS,
+  ACCOUNTING_LABEL_CLASS,
+  ACCOUNTING_SELECT_CLASS,
+  ACCOUNTING_TEXTAREA_CLASS,
+  AccountingModalShell,
+} from './AccountingModalShared';
+import { useAccounting } from '../../../context/AccountingContext';
+import {
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
+  PAYMENT_METHODS,
+  isoFromFlexibleDate,
+  parseAccountingAmount,
+} from '../../../utils/accountingLedger';
+import { stripEmojis } from '../../../utils/fichaValidation';
 
-export default function DirectEntryModal({ isOpen, onClose }) {
-  const [category, setCategory] = useState('');
-  const [subCategory, setSubCategory] = useState('');
-  const [amount, setAmount] = useState('0');
-  const [currency, setCurrency] = useState('BRL - Brazil Real');
-  const [paymentDate, setPaymentDate] = useState('');
+export default function DirectEntryModal({
+  isOpen,
+  onClose,
+  mode = 'entrada', // 'entrada' | 'saida'
+  targetEntry = null, // When recording a payment on an existing entry
+  initialAccountId = '',
+  initialTalentId = '',
+  talents = [],
+  onSuccess,
+}) {
+  const { accounts, addEntry, editEntry } = useAccounting();
+  const fileInputRef = useRef(null);
+
+  const effectiveMode = targetEntry?.type || mode;
+  const categories =
+    effectiveMode === 'saida' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+
+  const [category, setCategory] = useState(categories[0] || 'Cachê');
+  const [subCategory, setSubCategory] = useState('Padrão');
+  const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState('BRL');
+  const [paymentDate, setPaymentDate] = useState(
+    new Date().toISOString().slice(0, 10)
+  );
   const [paymentStatus, setPaymentStatus] = useState('Pago');
-  const [account, setAccount] = useState('');
+  const [accountId, setAccountId] = useState('');
+  const [talentId, setTalentId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Transferência Bancária');
   const [description, setDescription] = useState('');
   const [notes, setNotes] = useState('');
   const [receiptFile, setReceiptFile] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const fileInputRef = useRef(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    setErrorMsg('');
+    if (targetEntry) {
+      const remaining = Math.max(
+        0,
+        parseAccountingAmount(targetEntry.amountBilled) -
+          parseAccountingAmount(targetEntry.amountSettled)
+      );
+      setCategory(targetEntry.category || categories[0]);
+      setSubCategory(targetEntry.subCategory || 'Padrão');
+      setAmount(remaining > 0 ? String(remaining) : String(targetEntry.amountBilled || ''));
+      setCurrency(targetEntry.currency || 'BRL');
+      setPaymentDate(
+        isoFromFlexibleDate(targetEntry.paymentDate) ||
+          new Date().toISOString().slice(0, 10)
+      );
+      setPaymentStatus('Pago');
+      setAccountId(targetEntry.accountId || accounts[0]?.id || 'default-account');
+      setTalentId(targetEntry.talentId || '');
+      setPaymentMethod(targetEntry.paymentMethod || 'Transferência Bancária');
+      setDescription(targetEntry.description || '');
+      setNotes(targetEntry.notes || '');
+      setReceiptFile(targetEntry.attachmentName || '');
+    } else {
+      setCategory(categories[0] || 'Cachê');
+      setSubCategory('Padrão');
+      setAmount('');
+      setCurrency('BRL');
+      setPaymentDate(new Date().toISOString().slice(0, 10));
+      setPaymentStatus('Pago');
+      setAccountId(initialAccountId || accounts[0]?.id || 'default-account');
+      setTalentId(initialTalentId || '');
+      setPaymentMethod('Transferência Bancária');
+      setDescription('');
+      setNotes('');
+      setReceiptFile('');
+    }
+  }, [isOpen, targetEntry, initialAccountId, initialTalentId, accounts, effectiveMode]);
 
-  if (!isOpen) return null;
+  const handleSubmit = async () => {
+    setErrorMsg('');
+    const parsedAmount = parseAccountingAmount(amount);
+    if (parsedAmount <= 0) {
+      setErrorMsg('Informe um montante válido maior que zero.');
+      return;
+    }
+    if (!accountId) {
+      setErrorMsg('Selecione uma conta bancária.');
+      return;
+    }
+    if (!paymentDate) {
+      setErrorMsg('Informe a data de pagamento.');
+      return;
+    }
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    onClose();
+    const selectedAccount = accounts.find((a) => a.id === accountId) || accounts[0];
+    const selectedTalent = (Array.isArray(talents) ? talents : []).find(
+      (t) => String(t.id) === String(talentId)
+    );
+    const resolvedTalentName =
+      selectedTalent?.stageName ||
+      selectedTalent?.personal?.stageName ||
+      selectedTalent?.fullName ||
+      targetEntry?.talentName ||
+      '';
+
+    setBusy(true);
+    try {
+      if (targetEntry?.id) {
+        const nextSettled =
+          parseAccountingAmount(targetEntry.amountSettled) + parsedAmount;
+        const billed = parseAccountingAmount(targetEntry.amountBilled);
+        const nextStatus =
+          paymentStatus === 'Pago' || nextSettled >= billed - 0.009
+            ? 'Pago'
+            : 'Parcial - Na Hora';
+        await editEntry(targetEntry.id, {
+          amountSettled: nextSettled,
+          paymentDate,
+          paymentMethod,
+          accountId: selectedAccount?.id || accountId,
+          accountName: selectedAccount?.name || targetEntry.accountName,
+          attachmentName: stripEmojis(receiptFile).trim() || targetEntry.attachmentName,
+          notes: stripEmojis(notes).trim(),
+          status: nextStatus,
+        });
+        onSuccess?.('Pagamento registrado e lançamento atualizado.');
+      } else {
+        await addEntry({
+          type: effectiveMode,
+          category,
+          subCategory: stripEmojis(subCategory).trim() || 'Padrão',
+          amountBilled: parsedAmount,
+          amountSettled: paymentStatus === 'Pago' ? parsedAmount : 0,
+          currency,
+          referenceDate: paymentDate,
+          dueDate: paymentDate,
+          paymentDate: paymentStatus === 'Pago' ? paymentDate : '',
+          status: paymentStatus,
+          accountId: selectedAccount?.id || accountId,
+          accountName: selectedAccount?.name || 'Conta Principal — Évora Models',
+          talentId: talentId || '',
+          talentName: stripEmojis(resolvedTalentName).trim(),
+          paymentMethod,
+          description: stripEmojis(description).trim() || category,
+          notes: stripEmojis(notes).trim(),
+          attachmentName: stripEmojis(receiptFile).trim(),
+        });
+        onSuccess?.('Lançamento direto salvo com sucesso.');
+      }
+      onClose?.();
+    } catch (err) {
+      console.error('[DirectEntryModal] Erro ao salvar:', err);
+      setErrorMsg(
+        err?.message || 'Não foi possível registrar o pagamento. Tente novamente.'
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center overflow-y-auto py-8 px-4"
-      onClick={onClose}
+    <AccountingModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title={targetEntry ? 'Registro de pagamento' : 'Lançamento direto'}
+      subtitle={
+        targetEntry
+          ? `Baixa financeira para: ${targetEntry.description || targetEntry.category}`
+          : 'Liquidação imediata na conta bancária selecionada'
+      }
+      maxWidth="max-w-lg"
+      errorMsg={errorMsg}
+      busy={busy}
+      onSubmit={handleSubmit}
+      cancelLabel="Cancelar"
+      submitLabel="Salvar"
     >
-      <div
-        className="bg-[#141417] w-full max-w-[420px] rounded-xs shadow-2xl border border-[#27272A] overflow-hidden my-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Cabeçalho (Imagem 56) */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#27272A]">
-          <h2 className="text-[15px] text-white font-bold">
-            Registro de pagamento
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            title="Fechar"
-            className="text-[#A1A1AA] hover:text-white p-1 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4 stroke-[2.5]" />
-          </button>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Categoria *</label>
+          <div className="relative">
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              disabled={Boolean(targetEntry)}
+              className={ACCOUNTING_SELECT_CLASS}
+            >
+              {categories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
         </div>
 
-        {/* Corpo Cinza Claro Interno */}
-        <form onSubmit={handleSubmit} className="p-4 bg-[#141417]">
-          <div className="bg-[#09090B] border border-[#27272A] rounded-xs p-5 space-y-2.5 text-[11px] text-[#A1A1AA]">
-            {/* Categoria */}
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-right text-[#A1A1AA]">
-                Categoria
-              </label>
-              <div className="col-span-8 relative">
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full h-7 px-2 pr-6 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-white appearance-none focus:outline-none focus:border-[#FAFAFA]/45"
-                >
-                  <option value="">Faça uma seleção</option>
-                  <option value="Book">Book</option>
-                  <option value="Cachê">Cachê</option>
-                  <option value="Comissão">Comissão</option>
-                </select>
-                <ChevronDown className="w-3 h-3 text-[#A1A1AA] absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-            </div>
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Subcategoria</label>
+          <input
+            type="text"
+            value={subCategory}
+            onChange={(e) => setSubCategory(stripEmojis(e.target.value))}
+            disabled={Boolean(targetEntry)}
+            placeholder="Padrão"
+            className={ACCOUNTING_INPUT_CLASS}
+          />
+        </div>
 
-            {/* SubCategoria */}
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-right text-[#A1A1AA]">
-                SubCategoria
-              </label>
-              <div className="col-span-8 relative">
-                <select
-                  value={subCategory}
-                  onChange={(e) => setSubCategory(e.target.value)}
-                  className="w-full h-7 px-2 pr-6 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-white appearance-none focus:outline-none focus:border-[#FAFAFA]/45"
-                >
-                  <option value="">Faça uma seleção</option>
-                  <option value="Padrão">Padrão</option>
-                </select>
-                <ChevronDown className="w-3 h-3 text-[#A1A1AA] absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-            </div>
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Montante *</label>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(stripEmojis(e.target.value))}
+            placeholder="0,00"
+            className={`${ACCOUNTING_INPUT_CLASS} text-right tabular-nums font-medium`}
+          />
+        </div>
 
-            {/* Montante */}
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-right text-[#A1A1AA]">
-                Montante
-              </label>
-              <div className="col-span-8 flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  className="w-16 h-7 px-2 bg-[#141417] border border-[#27272A] rounded-xs text-right font-bold text-white text-[11px] focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-                <div className="relative flex-1">
-                  <select
-                    value={currency}
-                    onChange={(e) => setCurrency(e.target.value)}
-                    className="w-full h-7 px-1.5 pr-5 bg-[#141417] border border-[#27272A] rounded-xs text-[10px] font-bold text-white truncate appearance-none focus:outline-none focus:border-[#FAFAFA]/45"
-                  >
-                    <option value="BRL - Brazil Real">BRL - Brazil Real</option>
-                    <option value="USD - US Dollar">USD - US Dollar</option>
-                  </select>
-                  <ChevronDown className="w-3 h-3 text-[#A1A1AA] absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-              </div>
-            </div>
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Moeda</label>
+          <div className="relative">
+            <select
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value)}
+              disabled={Boolean(targetEntry)}
+              className={ACCOUNTING_SELECT_CLASS}
+            >
+              {ACCOUNTING_CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+        </div>
 
-            {/* Data de Pagamento */}
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-right text-[#A1A1AA] leading-tight">
-                Data de
-                <br />
-                Pagamento
-              </label>
-              <div className="col-span-8">
-                <input
-                  type="text"
-                  value={paymentDate}
-                  onChange={(e) => setPaymentDate(e.target.value)}
-                  className="w-24 h-7 px-2 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-              </div>
-            </div>
+        <div className="min-w-0 w-full overflow-hidden">
+          <label className={ACCOUNTING_LABEL_CLASS}>Data de pagamento *</label>
+          <input
+            type="date"
+            value={paymentDate}
+            onChange={(e) => setPaymentDate(e.target.value)}
+            className={ACCOUNTING_DATE_INPUT_CLASS}
+          />
+        </div>
 
-            {/* Status do pagamento */}
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-right text-[#A1A1AA] leading-tight">
-                Status do
-                <br />
-                pagamento
-              </label>
-              <div className="col-span-8 relative">
-                <select
-                  value={paymentStatus}
-                  onChange={(e) => setPaymentStatus(e.target.value)}
-                  className="w-full h-7 px-2 pr-6 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-white appearance-none focus:outline-none focus:border-[#FAFAFA]/45"
-                >
-                  <option value="Pago">Pago</option>
-                  <option value="Pendente">Pendente</option>
-                </select>
-                <ChevronDown className="w-3 h-3 text-[#A1A1AA] absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-            </div>
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Status do pagamento</label>
+          <div className="relative">
+            <select
+              value={paymentStatus}
+              onChange={(e) => setPaymentStatus(e.target.value)}
+              className={ACCOUNTING_SELECT_CLASS}
+            >
+              <option value="Pago">Pago</option>
+              <option value="Pendente">Pendente</option>
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+        </div>
 
-            {/* Conta */}
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-right text-[#A1A1AA]">
-                Conta
-              </label>
-              <div className="col-span-8 relative">
-                <select
-                  value={account}
-                  onChange={(e) => setAccount(e.target.value)}
-                  className="w-full h-7 px-2 pr-6 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-white appearance-none focus:outline-none focus:border-[#FAFAFA]/45"
-                >
-                  <option value="">Selecione uma conta</option>
-                  <option value="DEFAULT ACCOUNT -">DEFAULT ACCOUNT -</option>
-                </select>
-                <ChevronDown className="w-3 h-3 text-[#A1A1AA] absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-            </div>
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Conta *</label>
+          <div className="relative">
+            <select
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              className={ACCOUNTING_SELECT_CLASS}
+            >
+              <option value="">Selecione uma conta</option>
+              {accounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>
+                  {acc.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+        </div>
 
-            {/* Metodo de Pagamento */}
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-right text-[#A1A1AA] leading-tight">
-                Metodo de
-                <br />
-                Pagamento
-              </label>
-              <div className="col-span-8 relative">
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="w-full h-7 px-2 pr-6 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-white appearance-none focus:outline-none focus:border-[#FAFAFA]/45"
-                >
-                  <option value="Transferência Bancária">
-                    Transferência Bancária
-                  </option>
-                  <option value="PIX">PIX</option>
-                  <option value="Boleto">Boleto</option>
-                  <option value="Dinheiro">Dinheiro</option>
-                </select>
-                <ChevronDown className="w-3 h-3 text-[#A1A1AA] absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-            </div>
+        <div>
+          <label className={ACCOUNTING_LABEL_CLASS}>Método de pagamento</label>
+          <div className="relative">
+            <select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+              className={ACCOUNTING_SELECT_CLASS}
+            >
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+        </div>
 
-            {/* Descrição */}
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-right text-[#A1A1AA]">
-                Descrição
-              </label>
-              <div className="col-span-8">
-                <input
-                  type="text"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="w-full h-7 px-2 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-              </div>
-            </div>
-
-            {/* Notas */}
-            <div className="grid grid-cols-12 items-start gap-3">
-              <label className="col-span-4 text-right text-[#A1A1AA] pt-1">
-                Notas
-              </label>
-              <div className="col-span-8">
-                <textarea
-                  rows={2}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full p-1.5 bg-[#141417] border border-[#27272A] rounded-xs text-[11px] text-white focus:outline-none focus:border-[#FAFAFA]/45"
-                />
-              </div>
-            </div>
-
-            {/* Comprovante */}
-            <div className="grid grid-cols-12 items-center gap-3 pt-1">
-              <label className="col-span-4 text-right text-[#A1A1AA]">
-                Comprovante
-              </label>
-              <div className="col-span-8 flex items-center gap-2">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) setReceiptFile(file.name);
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1 text-[10px] text-[#F4F4F5] hover:underline uppercase cursor-pointer"
-                >
-                  <Folder className="w-3.5 h-3.5 fill-[#F4F4F5] text-[#F4F4F5]" />
-                  <span>ADICIONAR</span>
-                </button>
-                {receiptFile && (
-                  <span className="text-[10px] text-[#A1A1AA] truncate max-w-[110px]">
-                    {receiptFile}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Rodapé interno com CANCELAR e SALVAR */}
-            <div className="pt-5 border-t border-[#27272A] mt-4 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-3 py-1.5 bg-[#141417] hover:bg-[#141417] border border-[#27272A] rounded-xs text-[10px] text-[#A1A1AA] uppercase font-medium cursor-pointer"
+        {!targetEntry && (
+          <div className="sm:col-span-2">
+            <label className={ACCOUNTING_LABEL_CLASS}>Talento (opcional)</label>
+            <div className="relative">
+              <select
+                value={talentId}
+                onChange={(e) => setTalentId(e.target.value)}
+                className={ACCOUNTING_SELECT_CLASS}
               >
-                CANCELAR
-              </button>
-              <button
-                type="submit"
-                className="px-3.5 py-1.5 bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-[10px] font-semibold uppercase rounded-xs transition-colors cursor-pointer"
-              >
-                SALVAR
-              </button>
+                <option value="">Nenhum talento</option>
+                {(Array.isArray(talents) ? talents : []).map((t) => {
+                  const label =
+                    t?.stageName ||
+                    t?.personal?.stageName ||
+                    t?.fullName ||
+                    'Talento';
+                  return (
+                    <option key={t.id} value={t.id}>
+                      {label}
+                    </option>
+                  );
+                })}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
-        </form>
+        )}
+
+        <div className="sm:col-span-2">
+          <label className={ACCOUNTING_LABEL_CLASS}>Descrição</label>
+          <input
+            type="text"
+            value={description}
+            onChange={(e) => setDescription(stripEmojis(e.target.value))}
+            placeholder="Descrição do pagamento"
+            className={ACCOUNTING_INPUT_CLASS}
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className={ACCOUNTING_LABEL_CLASS}>Notas</label>
+          <textarea
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(stripEmojis(e.target.value))}
+            placeholder="Observações..."
+            className={ACCOUNTING_TEXTAREA_CLASS}
+          />
+        </div>
+
+        <div className="sm:col-span-2 flex items-center gap-2.5">
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) setReceiptFile(stripEmojis(file.name));
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#27272A] text-xs font-medium text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer"
+          >
+            <Paperclip className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span>Anexar comprovante</span>
+          </button>
+          {receiptFile ? (
+            <span className="text-[11px] text-[#A1A1AA] truncate max-w-[200px]">
+              {receiptFile}
+            </span>
+          ) : null}
+        </div>
       </div>
-    </div>
+    </AccountingModalShell>
   );
 }
-

@@ -1,33 +1,62 @@
-import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AccountingModalShell } from './AccountingModalShared';
 
-const INITIAL_COLUMNS = {
-  // Coluna 1
+export const DEFAULT_ENTRY_COLUMNS = {
   tipo: true,
   categoria: true,
   subCategoria: true,
   descricao: true,
+  cliente: true,
+  usuario: true,
   talento: true,
-  print: true,
-  // Coluna 2
   brutoExtra: true,
   fatura: true,
-  clienteFaturado: false,
   valorFaturado: true,
-  emissaoFatura: false,
   dataVencimento: true,
-  // Coluna 3
   pagamentoRecebido: true,
+  metodosPagamento: true,
   dataPagamento: true,
   contasBancarias: true,
-  metodosPagamento: true,
-  liquidoTalento: false,
 };
 
-export default function ColumnsConfigModal({ isOpen, onClose, titleLabel }) {
-  const [cols, setCols] = useState(INITIAL_COLUMNS);
+const COLUMN_GROUPS = [
+  [
+    { key: 'tipo', label: 'Tipo' },
+    { key: 'categoria', label: 'Categoria' },
+    { key: 'subCategoria', label: 'Subcategoria' },
+    { key: 'descricao', label: 'Descrição' },
+    { key: 'cliente', label: 'Cliente / Fornecedor' },
+  ],
+  [
+    { key: 'usuario', label: 'Usuário' },
+    { key: 'talento', label: 'Talento' },
+    { key: 'brutoExtra', label: 'Bruto / Extra' },
+    { key: 'fatura', label: 'Invoice / NF' },
+    { key: 'valorFaturado', label: 'Valor Faturado' },
+  ],
+  [
+    { key: 'dataVencimento', label: 'Vencimento' },
+    { key: 'pagamentoRecebido', label: 'Recebido / Pago' },
+    { key: 'metodosPagamento', label: 'Método' },
+    { key: 'dataPagamento', label: 'Dt. Pagamento' },
+    { key: 'contasBancarias', label: 'Conta Bancária' },
+  ],
+];
 
-  if (!isOpen) return null;
+export default function ColumnsConfigModal({
+  isOpen,
+  onClose,
+  titleLabel = 'Configurar colunas',
+  visibleColumns,
+  onSaveColumns,
+}) {
+  const [cols, setCols] = useState(visibleColumns || DEFAULT_ENTRY_COLUMNS);
+
+  useEffect(() => {
+    if (isOpen) {
+      setCols(visibleColumns || DEFAULT_ENTRY_COLUMNS);
+    }
+  }, [isOpen, visibleColumns]);
 
   const toggleCol = (key) => {
     setCols((prev) => ({
@@ -36,132 +65,51 @@ export default function ColumnsConfigModal({ isOpen, onClose, titleLabel }) {
     }));
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    onClose();
+  const handleSubmit = () => {
+    onSaveColumns?.(cols);
+    onClose?.();
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center overflow-y-auto py-8 px-4"
-      onClick={onClose}
+    <AccountingModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title={titleLabel}
+      subtitle="Escolha quais colunas ficam visíveis na tabela"
+      maxWidth="max-w-2xl"
+      onSubmit={handleSubmit}
+      cancelLabel="Fechar"
+      submitLabel="Aplicar colunas"
+      extraFooterLeft={
+        <button
+          type="button"
+          onClick={() => setCols(DEFAULT_ENTRY_COLUMNS)}
+          className="text-xs text-[#A1A1AA] hover:text-[#F4F4F5] underline cursor-pointer"
+        >
+          Restaurar padrão
+        </button>
+      }
     >
-      <div
-        className="bg-[#141417] w-full max-w-[650px] rounded-xs shadow-2xl border border-[#27272A] overflow-hidden my-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Cabeçalho (Imagem 58) */}
-        <div className="relative flex items-center justify-center px-6 py-4 border-b border-[#27272A]">
-          <h2 className="text-[14px] text-white font-bold">
-            {titleLabel || 'Colunas de Entradas'}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            title="Fechar"
-            className="absolute right-4 top-1/2 -translate-y-1/2 text-[#A1A1AA] hover:text-white p-1 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4 stroke-[2.5]" />
-          </button>
-        </div>
-
-        {/* Corpo: Grelha de 3 Colunas com Checkboxes */}
-        <form onSubmit={handleSubmit}>
-          <div className="px-8 py-6 grid grid-cols-1 sm:grid-cols-3 gap-6 text-xs text-white">
-            {/* Coluna 1 */}
-            <div className="space-y-2.5">
-              {[
-                { key: 'tipo', label: 'Tipo' },
-                { key: 'categoria', label: 'Categoria' },
-                { key: 'subCategoria', label: 'SubCategoria' },
-                { key: 'descricao', label: 'Descrição' },
-                { key: 'talento', label: 'Talento' },
-                { key: 'print', label: 'Print' },
-              ].map((item) => (
-                <label
-                  key={item.key}
-                  className="flex items-center gap-2 cursor-pointer select-none"
-                >
-                  <input
-                    type="checkbox"
-                    checked={cols[item.key]}
-                    onChange={() => toggleCol(item.key)}
-                    className="w-3.5 h-3.5 rounded-xs border-[#27272A] text-[#F4F4F5]"
-                  />
-                  <span>{item.label}</span>
-                </label>
-              ))}
-            </div>
-
-            {/* Coluna 2 */}
-            <div className="space-y-2.5">
-              {[
-                { key: 'brutoExtra', label: 'Bruto + Extra' },
-                { key: 'fatura', label: 'Fatura' },
-                { key: 'clienteFaturado', label: 'Cliente Faturado' },
-                { key: 'valorFaturado', label: 'Valor Faturado' },
-                { key: 'emissaoFatura', label: 'Emissão Fatura' },
-                { key: 'dataVencimento', label: 'Data Vencimento' },
-              ].map((item) => (
-                <label
-                  key={item.key}
-                  className="flex items-center gap-2 cursor-pointer select-none"
-                >
-                  <input
-                    type="checkbox"
-                    checked={cols[item.key]}
-                    onChange={() => toggleCol(item.key)}
-                    className="w-3.5 h-3.5 rounded-xs border-[#27272A] text-[#F4F4F5]"
-                  />
-                  <span>{item.label}</span>
-                </label>
-              ))}
-            </div>
-
-            {/* Coluna 3 */}
-            <div className="space-y-2.5">
-              {[
-                { key: 'pagamentoRecebido', label: 'Pagamento Recebido' },
-                { key: 'dataPagamento', label: 'Data de Pagamento' },
-                { key: 'contasBancarias', label: 'Contas Bancárias' },
-                { key: 'metodosPagamento', label: 'Métodos de Pagamento' },
-                { key: 'liquidoTalento', label: 'Líquido do Talento' },
-              ].map((item) => (
-                <label
-                  key={item.key}
-                  className="flex items-center gap-2 cursor-pointer select-none"
-                >
-                  <input
-                    type="checkbox"
-                    checked={cols[item.key]}
-                    onChange={() => toggleCol(item.key)}
-                    className="w-3.5 h-3.5 rounded-xs border-[#27272A] text-[#F4F4F5]"
-                  />
-                  <span>{item.label}</span>
-                </label>
-              ))}
-            </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+        {COLUMN_GROUPS.map((group, idx) => (
+          <div key={idx} className="space-y-2.5">
+            {group.map((item) => (
+              <label
+                key={item.key}
+                className="flex items-center gap-2.5 text-xs text-[#F4F4F5] cursor-pointer select-none"
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(cols[item.key])}
+                  onChange={() => toggleCol(item.key)}
+                  className="w-4 h-4 rounded accent-[#FAFAFA] cursor-pointer"
+                />
+                <span>{item.label}</span>
+              </label>
+            ))}
           </div>
-
-          {/* Rodapé: FECHAR e SALVAR */}
-          <div className="px-6 py-4 border-t border-[#27272A] flex items-center justify-end gap-2 bg-[#141417]">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-2 bg-[#141417] hover:bg-[#141417] border border-[#27272A] rounded-xs text-[10px] text-[#A1A1AA] uppercase font-medium cursor-pointer"
-            >
-              FECHAR
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-[10px] font-semibold uppercase rounded-xs transition-colors cursor-pointer"
-            >
-              SALVAR
-            </button>
-          </div>
-        </form>
+        ))}
       </div>
-    </div>
+    </AccountingModalShell>
   );
 }
-

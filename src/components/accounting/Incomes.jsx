@@ -1,83 +1,137 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  RefreshCw,
-  Settings,
-  Download,
   ArrowLeftRight,
-  Printer,
+  CheckCircle2,
+  Download,
+  Pencil,
   Plus,
   Receipt,
+  RefreshCw,
+  Search,
+  Settings,
+  Trash2,
+  Upload,
 } from 'lucide-react';
 import DirectEntryModal from './modals/DirectEntryModal';
 import NewEntryModal from './modals/NewEntryModal';
 import TransferModal from './modals/TransferModal';
-import ColumnsConfigModal from './modals/ColumnsConfigModal';
+import ColumnsConfigModal, {
+  DEFAULT_ENTRY_COLUMNS,
+} from './modals/ColumnsConfigModal';
+import AccountingImportModal from './modals/AccountingImportModal';
 import { TableRowSkeleton } from '../ui/Skeleton';
+import { useAccounting } from '../../context/AccountingContext';
+import {
+  ACCOUNTING_STATUS_OPTIONS,
+  formatCurrencyByCode,
+  formatDateBrFromIso,
+  formatMonthYearShort,
+  getStatusMeta,
+} from '../../utils/accountingLedger';
+import { exportFilteredAccountingToXlsx } from '../../utils/accountingExcel';
+import { stripEmojis } from '../../utils/fichaValidation';
 
-const STATUS_LEGEND = [
-  {
-    value: 'Todos',
-    label: 'Todos',
-    pill: 'bg-zinc-500/15 text-zinc-300 border-zinc-500/20',
-    dot: 'bg-zinc-400',
-  },
-  {
-    value: 'Pendente',
-    label: 'Pendente',
-    pill: 'bg-zinc-500/15 text-zinc-200 border-zinc-500/25',
-    dot: 'bg-zinc-300',
-  },
-  {
-    value: 'Pendente - Na Hora',
-    label: 'Pendente - Na Hora',
-    pill: 'bg-amber-500/15 text-amber-400 border-amber-500/20',
-    dot: 'bg-amber-400',
-  },
-  {
-    value: 'Pendente - Atrasado',
-    label: 'Pendente - Atrasado',
-    pill: 'bg-red-500/15 text-red-400 border-red-500/20',
-    dot: 'bg-red-400',
-  },
-  {
-    value: 'Parcial - Na Hora',
-    label: 'Parcial - Na Hora',
-    pill: 'bg-orange-500/15 text-orange-400 border-orange-500/20',
-    dot: 'bg-orange-400',
-  },
-  {
-    value: 'Parcial - Atrasado',
-    label: 'Parcial - Atrasado',
-    pill: 'bg-rose-500/15 text-rose-400 border-rose-500/20',
-    dot: 'bg-rose-400',
-  },
-  {
-    value: 'Pago',
-    label: 'Pago',
-    pill: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20',
-    dot: 'bg-emerald-400',
-  },
-  {
-    value: 'Cancelado',
-    label: 'Cancelado',
-    pill: 'bg-zinc-700/30 text-zinc-400 border-zinc-600/30',
-    dot: 'bg-zinc-500',
-  },
-];
+export default function Incomes({
+  isLoading: externalLoading,
+  talents = [],
+  onNotify,
+}) {
+  const { entries, loading, removeEntry, toggleReconcile } = useAccounting();
 
-export default function Incomes({ isLoading: externalLoading }) {
   const [activeModal, setActiveModal] = useState(null);
+  const [editingEntry, setEditingEntry] = useState(null);
+  const [paymentTargetEntry, setPaymentTargetEntry] = useState(null);
   const [selectedStatus, setSelectedStatus] = useState('Todos');
-  const [localLoading, setLocalLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [visibleColumns, setVisibleColumns] = useState(DEFAULT_ENTRY_COLUMNS);
+  const [deletingId, setDeletingId] = useState('');
 
-  const isLoading = externalLoading ?? localLoading;
+  const isLoading = externalLoading ?? loading;
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setLocalLoading(false);
-    }, 400);
-    return () => clearTimeout(timer);
-  }, []);
+  const filteredEntries = useMemo(() => {
+    const q = stripEmojis(searchQuery).trim().toLowerCase();
+    return entries.filter((entry) => {
+      if (entry.type !== 'entrada') return false;
+      if (selectedStatus !== 'Todos' && entry.status !== selectedStatus) {
+        return false;
+      }
+      if (!q) return true;
+      const haystack = [
+        entry.category,
+        entry.subCategory,
+        entry.description,
+        entry.clientName,
+        entry.talentName,
+        entry.invoiceNumber,
+        entry.accountName,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [entries, selectedStatus, searchQuery]);
+
+  const handleExportExcel = () => {
+    if (filteredEntries.length === 0) {
+      onNotify?.('Nenhuma entrada filtrada para exportar.', 'error');
+      return;
+    }
+    const columns = [
+      { key: 'status', header: 'Status' },
+      { key: 'periodo', header: 'Período' },
+      { key: 'category', header: 'Categoria' },
+      { key: 'subCategory', header: 'Subcategoria' },
+      { key: 'description', header: 'Descrição' },
+      { key: 'clientName', header: 'Cliente' },
+      { key: 'talentName', header: 'Talento' },
+      { key: 'invoiceNumber', header: 'Invoice' },
+      { key: 'currency', header: 'Moeda' },
+      { key: 'amountBilled', header: 'Valor Faturado' },
+      { key: 'amountSettled', header: 'Recebido' },
+      { key: 'dueDate', header: 'Vencimento' },
+      { key: 'paymentDate', header: 'Dt. Pagamento' },
+      { key: 'paymentMethod', header: 'Método' },
+      { key: 'accountName', header: 'Conta Bancária' },
+    ];
+    const rows = filteredEntries.map((e) => ({
+      status: e.status,
+      periodo: formatMonthYearShort(e.referenceDate),
+      category: e.category,
+      subCategory: e.subCategory,
+      description: e.description,
+      clientName: e.clientName,
+      talentName: e.talentName,
+      invoiceNumber: e.invoiceNumber,
+      currency: e.currency,
+      amountBilled: e.amountBilled,
+      amountSettled: e.amountSettled,
+      dueDate: formatDateBrFromIso(e.dueDate),
+      paymentDate: formatDateBrFromIso(e.paymentDate),
+      paymentMethod: e.paymentMethod,
+      accountName: e.accountName,
+    }));
+    exportFilteredAccountingToXlsx({
+      filename: `entradas-evora-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      sheetName: 'Entradas',
+      columns,
+      rows,
+    });
+    onNotify?.(`${rows.length} entrada(s) exportada(s) para Excel.`);
+  };
+
+  const handleDelete = async (entry) => {
+    if (!entry?.id || deletingId) return;
+    setDeletingId(entry.id);
+    try {
+      await removeEntry(entry);
+      onNotify?.('Entrada removida com sucesso.');
+    } catch (err) {
+      onNotify?.(err?.message || 'Erro ao remover entrada.', 'error');
+    } finally {
+      setDeletingId('');
+    }
+  };
 
   return (
     <div className="space-y-4 select-none">
@@ -85,18 +139,21 @@ export default function Incomes({ isLoading: externalLoading }) {
       <div className="bg-[#141417] border border-[#27272A] rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              title="Atualizar lançamentos"
-              className="p-2 rounded-lg bg-transparent border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
+            <div className="relative w-52">
+              <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(stripEmojis(e.target.value))}
+                placeholder="Buscar entrada..."
+                className="w-full h-9 pl-8 pr-3 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-xs text-[#F4F4F5] placeholder:text-zinc-500 outline-none"
+              />
+            </div>
 
             <button
               type="button"
               onClick={() => setActiveModal('columns')}
-              title="Configurar Colunas"
+              title="Configurar colunas"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
             >
               <Settings className="w-3.5 h-3.5 text-[#A1A1AA]" />
@@ -105,6 +162,16 @@ export default function Incomes({ isLoading: externalLoading }) {
 
             <button
               type="button"
+              onClick={() => setActiveModal('import')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#A1A1AA]" />
+              <span>Importar Excel</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportExcel}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
@@ -124,7 +191,10 @@ export default function Incomes({ isLoading: externalLoading }) {
 
             <button
               type="button"
-              onClick={() => setActiveModal('direct')}
+              onClick={() => {
+                setPaymentTargetEntry(null);
+                setActiveModal('direct');
+              }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
             >
               <span>Lançamento direto</span>
@@ -132,7 +202,10 @@ export default function Incomes({ isLoading: externalLoading }) {
 
             <button
               type="button"
-              onClick={() => setActiveModal('new')}
+              onClick={() => {
+                setEditingEntry(null);
+                setActiveModal('new');
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-medium transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.25]" />
@@ -143,7 +216,7 @@ export default function Incomes({ isLoading: externalLoading }) {
 
         {/* Status Filter Pills */}
         <div className="pt-3 border-t border-[#27272A] flex flex-wrap items-center gap-2">
-          {STATUS_LEGEND.map((st) => {
+          {ACCOUNTING_STATUS_OPTIONS.map((st) => {
             const isActive = selectedStatus === st.value;
             return (
               <button
@@ -169,88 +242,311 @@ export default function Incomes({ isLoading: externalLoading }) {
       {/* Incomes Data Table */}
       <div className="bg-[#141417] border border-[#27272A] rounded-2xl overflow-hidden">
         <div className="overflow-x-auto whitespace-nowrap">
-          <table className="w-full min-w-[1180px] border-collapse text-left">
+          <table className="w-full min-w-[960px] border-collapse text-left">
             <thead>
               <tr className="bg-[#09090B]/70 border-b border-[#27272A] text-[11px] uppercase tracking-wider text-[#A1A1AA] font-medium">
-                <th className="py-3 px-3 text-center">Status</th>
-                <th className="py-3 px-3 text-center">2026/Out</th>
-                <th className="py-3 px-3">Tipo</th>
-                <th className="py-3 px-3">Categoria</th>
-                <th className="py-3 px-3">Subcategoria</th>
-                <th className="py-3 px-3">Descrição</th>
-                <th className="py-3 px-3">Cliente</th>
-                <th className="py-3 px-3 text-center">Usuário</th>
-                <th className="py-3 px-3">Talento</th>
-                <th className="py-3 px-3 text-center">
-                  <Printer className="w-3.5 h-3.5 mx-auto" />
-                </th>
-                <th className="py-3 px-3 text-right">Bruto / Extra</th>
-                <th className="py-3 px-3 text-center">Invoice</th>
-                <th className="py-3 px-3 text-right">Valor Faturado</th>
-                <th className="py-3 px-3 text-center">Vencimento</th>
-                <th className="py-3 px-3 text-right">Recebido</th>
-                <th className="py-3 px-3 text-center">Método</th>
-                <th className="py-3 px-3 text-center">Dt. Pagamento</th>
-                <th className="py-3 px-3">Conta Bancária</th>
+                <th className="py-3 px-3">Status</th>
+                <th className="py-3 px-3 text-center">Período</th>
+                {visibleColumns.tipo && <th className="py-3 px-3">Tipo</th>}
+                {visibleColumns.categoria && (
+                  <th className="py-3 px-3">Categoria</th>
+                )}
+                {visibleColumns.subCategoria && (
+                  <th className="py-3 px-3">Subcategoria</th>
+                )}
+                {visibleColumns.descricao && (
+                  <th className="py-3 px-3">Descrição</th>
+                )}
+                {visibleColumns.cliente && (
+                  <th className="py-3 px-3">Cliente</th>
+                )}
+                {visibleColumns.usuario && (
+                  <th className="py-3 px-3">Usuário</th>
+                )}
+                {visibleColumns.talento && (
+                  <th className="py-3 px-3">Talento</th>
+                )}
+                {visibleColumns.brutoExtra && (
+                  <th className="py-3 px-3 text-right">Bruto / Extra</th>
+                )}
+                {visibleColumns.fatura && (
+                  <th className="py-3 px-3 text-center">Invoice</th>
+                )}
+                {visibleColumns.valorFaturado && (
+                  <th className="py-3 px-3 text-right">Valor Faturado</th>
+                )}
+                {visibleColumns.dataVencimento && (
+                  <th className="py-3 px-3 text-center">Vencimento</th>
+                )}
+                {visibleColumns.pagamentoRecebido && (
+                  <th className="py-3 px-3 text-right">Recebido</th>
+                )}
+                {visibleColumns.metodosPagamento && (
+                  <th className="py-3 px-3 text-center">Método</th>
+                )}
+                {visibleColumns.dataPagamento && (
+                  <th className="py-3 px-3 text-center">Dt. Pagamento</th>
+                )}
+                {visibleColumns.contasBancarias && (
+                  <th className="py-3 px-3">Conta Bancária</th>
+                )}
+                <th className="py-3 px-3 text-right">Ações</th>
               </tr>
             </thead>
-            <tbody>
-              {isLoading ? (
-                <TableRowSkeleton columns={18} rows={5} />
-              ) : (
-                <tr>
-                  <td colSpan={18} className="p-0">
-                    <div className="py-16 px-6 flex flex-col items-center justify-center text-center animate-content-fade">
-                      <div className="w-12 h-12 rounded-xl bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#A1A1AA] mb-4">
-                        <Receipt className="w-5 h-5" />
-                      </div>
-                      <h3 className="font-serif text-lg font-medium text-[#F4F4F5]">
-                        Nenhuma entrada registrada
-                      </h3>
-                      <p className="text-xs text-[#A1A1AA] mt-1.5 max-w-md leading-relaxed whitespace-normal">
-                        Adicione faturas, recebimentos de clientes ou
-                        lançamentos diretos para acompanhar as receitas da
-                        agência.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setActiveModal('new')}
-                        className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
+            {isLoading ? (
+              <tbody>
+                <TableRowSkeleton columns={12} rows={5} />
+              </tbody>
+            ) : filteredEntries.length > 0 ? (
+              <tbody className="divide-y divide-[#27272A]/70 text-xs text-[#F4F4F5]">
+                {filteredEntries.map((entry) => {
+                  const statusMeta = getStatusMeta(entry.status);
+                  return (
+                    <tr
+                      key={entry.id}
+                      onClick={() => {
+                        setEditingEntry(entry);
+                        setActiveModal('new');
+                      }}
+                      className="hover:bg-white/[0.02] transition-colors cursor-pointer"
+                    >
+                      <td className="py-3 px-3">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${statusMeta.pill}`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${statusMeta.dot}`}
+                          />
+                          <span>{entry.status}</span>
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-center text-[#A1A1AA] tabular-nums">
+                        {formatMonthYearShort(entry.referenceDate)}
+                      </td>
+                      {visibleColumns.tipo && (
+                        <td className="py-3 px-3 text-[#A1A1AA]">
+                          {entry.entryKind}
+                        </td>
+                      )}
+                      {visibleColumns.categoria && (
+                        <td className="py-3 px-3 font-medium">
+                          {entry.category}
+                        </td>
+                      )}
+                      {visibleColumns.subCategoria && (
+                        <td className="py-3 px-3 text-[#A1A1AA]">
+                          {entry.subCategory || '—'}
+                        </td>
+                      )}
+                      {visibleColumns.descricao && (
+                        <td className="py-3 px-3 max-w-[200px] truncate">
+                          {entry.description || '—'}
+                        </td>
+                      )}
+                      {visibleColumns.cliente && (
+                        <td className="py-3 px-3 text-[#A1A1AA]">
+                          {entry.clientName || '—'}
+                        </td>
+                      )}
+                      {visibleColumns.usuario && (
+                        <td className="py-3 px-3 text-[#A1A1AA]">
+                          {entry.createdBy || '—'}
+                        </td>
+                      )}
+                      {visibleColumns.talento && (
+                        <td className="py-3 px-3 text-[#F4F4F5]">
+                          {entry.talentName || '—'}
+                        </td>
+                      )}
+                      {visibleColumns.brutoExtra && (
+                        <td className="py-3 px-3 text-right tabular-nums text-[#A1A1AA]">
+                          {formatCurrencyByCode(
+                            entry.grossAmount,
+                            entry.currency
+                          )}
+                        </td>
+                      )}
+                      {visibleColumns.fatura && (
+                        <td className="py-3 px-3 text-center text-[#A1A1AA]">
+                          {entry.invoiceNumber || '—'}
+                        </td>
+                      )}
+                      {visibleColumns.valorFaturado && (
+                        <td className="py-3 px-3 text-right font-semibold tabular-nums">
+                          {formatCurrencyByCode(
+                            entry.amountBilled,
+                            entry.currency
+                          )}
+                        </td>
+                      )}
+                      {visibleColumns.dataVencimento && (
+                        <td className="py-3 px-3 text-center text-[#A1A1AA] tabular-nums">
+                          {formatDateBrFromIso(entry.dueDate)}
+                        </td>
+                      )}
+                      {visibleColumns.pagamentoRecebido && (
+                        <td className="py-3 px-3 text-right text-emerald-400 tabular-nums font-medium">
+                          {formatCurrencyByCode(
+                            entry.amountSettled,
+                            entry.currency
+                          )}
+                        </td>
+                      )}
+                      {visibleColumns.metodosPagamento && (
+                        <td className="py-3 px-3 text-center text-[#A1A1AA]">
+                          {entry.paymentMethod || '—'}
+                        </td>
+                      )}
+                      {visibleColumns.dataPagamento && (
+                        <td className="py-3 px-3 text-center text-[#A1A1AA] tabular-nums">
+                          {formatDateBrFromIso(entry.paymentDate)}
+                        </td>
+                      )}
+                      {visibleColumns.contasBancarias && (
+                        <td className="py-3 px-3 text-[#A1A1AA]">
+                          {entry.accountName || '—'}
+                        </td>
+                      )}
+                      <td
+                        className="py-3 px-3 text-right"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Nova entrada</span>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
+                        <div className="inline-flex items-center gap-1">
+                          {entry.status !== 'Pago' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPaymentTargetEntry(entry);
+                                setActiveModal('direct');
+                              }}
+                              title="Registrar pagamento"
+                              className="p-1.5 rounded-lg border border-[#27272A] text-emerald-400 hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              toggleReconcile([entry.id], !entry.reconciled)
+                            }
+                            title={
+                              entry.reconciled
+                                ? 'Conciliado'
+                                : 'Marcar como conciliado'
+                            }
+                            className={`p-1.5 rounded-lg border border-[#27272A] transition-colors cursor-pointer ${
+                              entry.reconciled
+                                ? 'text-emerald-400 bg-emerald-500/10'
+                                : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                            }`}
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingEntry(entry);
+                              setActiveModal('new');
+                            }}
+                            title="Editar"
+                            className="p-1.5 rounded-lg border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingId === entry.id}
+                            onClick={() => handleDelete(entry)}
+                            title="Excluir"
+                            className="p-1.5 rounded-lg border border-[#27272A] text-[#A1A1AA] hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer disabled:opacity-40"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            ) : null}
           </table>
         </div>
+
+        {/* Centered Empty State OUTSIDE overflow-x-auto */}
+        {!isLoading && filteredEntries.length === 0 && (
+          <div className="py-16 px-6 flex flex-col items-center justify-center text-center animate-content-fade">
+            <div className="w-12 h-12 rounded-xl bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#A1A1AA] mb-4">
+              <Receipt className="w-5 h-5" />
+            </div>
+            <h3 className="font-serif text-lg font-medium text-[#F4F4F5]">
+              Nenhuma entrada registrada
+            </h3>
+            <p className="text-xs text-[#A1A1AA] mt-1.5 max-w-md leading-relaxed">
+              Adicione faturas, recebimentos de clientes ou importe uma planilha
+              para acompanhar as receitas da agência.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingEntry(null);
+                setActiveModal('new');
+              }}
+              className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Nova entrada</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Modais sobrepostos */}
+      {/* Modais */}
       <DirectEntryModal
         isOpen={activeModal === 'direct'}
-        onClose={() => setActiveModal(null)}
+        onClose={() => {
+          setActiveModal(null);
+          setPaymentTargetEntry(null);
+        }}
+        mode="entrada"
+        targetEntry={paymentTargetEntry}
+        talents={talents}
+        onSuccess={(msg) => onNotify?.(msg)}
       />
 
       <NewEntryModal
         isOpen={activeModal === 'new'}
-        onClose={() => setActiveModal(null)}
+        onClose={() => {
+          setActiveModal(null);
+          setEditingEntry(null);
+        }}
         mode="entrada"
+        initialEntry={editingEntry}
+        talents={talents}
         onOpenDirectPayment={() => setActiveModal('direct')}
+        onSuccess={(msg) => onNotify?.(msg)}
       />
 
       <TransferModal
         isOpen={activeModal === 'transfer'}
         onClose={() => setActiveModal(null)}
+        onSuccess={(msg) => onNotify?.(msg)}
       />
 
       <ColumnsConfigModal
         isOpen={activeModal === 'columns'}
         onClose={() => setActiveModal(null)}
         titleLabel="Colunas de Entradas"
+        visibleColumns={visibleColumns}
+        onSaveColumns={(cols) => setVisibleColumns(cols)}
+      />
+
+      <AccountingImportModal
+        isOpen={activeModal === 'import'}
+        onClose={() => setActiveModal(null)}
+        targetType="entradas"
+        talents={talents}
+        onSuccess={(msg) => onNotify?.(msg)}
       />
     </div>
   );

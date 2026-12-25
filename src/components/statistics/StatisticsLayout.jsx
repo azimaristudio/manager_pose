@@ -17,6 +17,7 @@ import PageHeader from '../ui/PageHeader';
 import ActivitiesStats from './ActivitiesStats';
 import PackagesStats from './PackagesStats';
 import { useAuth } from '../../context/AuthContext';
+import { useAccounting } from '../../context/AccountingContext';
 import { fetchAgencyStatisticsSnapshot } from '../../services/statisticsService';
 import { stripEmojis } from '../../utils/fichaValidation';
 import {
@@ -67,6 +68,7 @@ export default function StatisticsLayout({
   workspaceName = 'Évora Models',
 }) {
   const { user, userProfile } = useAuth();
+  const { entries: liveAccountingEntries } = useAccounting();
   const defaultRange = useMemo(() => getDefaultYearRange(), []);
   const agencyContext = useMemo(
     () =>
@@ -115,6 +117,7 @@ export default function StatisticsLayout({
     packages: Array.isArray(propPackages) ? propPackages : [],
     calendarEvents: [],
     activityLogs: [],
+    accountingEntries: [],
     loadedAt: null,
     partialErrors: [],
   }));
@@ -236,6 +239,14 @@ export default function StatisticsLayout({
     [activeRankingSubMenu]
   );
 
+  const effectiveAccountingEntries = useMemo(
+    () =>
+      Array.isArray(liveAccountingEntries) && liveAccountingEntries.length > 0
+        ? liveAccountingEntries
+        : snapshot.accountingEntries || [],
+    [liveAccountingEntries, snapshot.accountingEntries]
+  );
+
   const rankingStats = useMemo(
     () =>
       computeRankingStats({
@@ -245,6 +256,7 @@ export default function StatisticsLayout({
         projects: snapshot.projects,
         packages: effectivePackages,
         calendarEvents: snapshot.calendarEvents,
+        accountingEntries: effectiveAccountingEntries,
         filters: appliedFilters,
         currentUser: user,
         agencyContext,
@@ -256,6 +268,7 @@ export default function StatisticsLayout({
       snapshot.projects,
       effectivePackages,
       snapshot.calendarEvents,
+      effectiveAccountingEntries,
       appliedFilters,
       user,
       agencyContext,

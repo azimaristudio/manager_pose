@@ -235,6 +235,57 @@ export const ACTIVITY_ACTION_META = {
     iconName: 'ArrowLeftRight',
     badgeClass: 'bg-sky-500/10 text-sky-300 border border-sky-500/30',
   },
+
+  // Contabilidade
+  accounting_created: {
+    label: 'Lançamento',
+    filterGroup: 'created',
+    variant: 'positive',
+    iconName: 'Plus',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+  },
+  accounting_updated: {
+    label: 'Contabilidade',
+    filterGroup: 'updated',
+    variant: 'neutral',
+    iconName: 'Pencil',
+    badgeClass: 'bg-zinc-800/70 text-zinc-300 border border-zinc-700',
+  },
+  accounting_deleted: {
+    label: 'Estorno / Exclusão',
+    filterGroup: 'deleted',
+    variant: 'danger',
+    iconName: 'AlertTriangle',
+    badgeClass: 'bg-red-500/15 text-red-400 border border-red-500/45',
+  },
+  accounting_transfer: {
+    label: 'Transferência',
+    filterGroup: 'status',
+    variant: 'status',
+    iconName: 'ArrowLeftRight',
+    badgeClass: 'bg-sky-500/10 text-sky-300 border border-sky-500/30',
+  },
+  accounting_imported: {
+    label: 'Importação Excel',
+    filterGroup: 'created',
+    variant: 'positive',
+    iconName: 'Plus',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+  },
+  accounting_reconciled: {
+    label: 'Conciliado',
+    filterGroup: 'status',
+    variant: 'positive',
+    iconName: 'Check',
+    badgeClass: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/35',
+  },
+  accounting_balance_adjusted: {
+    label: 'Ajuste de Saldo',
+    filterGroup: 'updated',
+    variant: 'status',
+    iconName: 'ArrowLeftRight',
+    badgeClass: 'bg-sky-500/10 text-sky-300 border border-sky-500/30',
+  },
 };
 
 export function getActivityActionMeta(action) {
