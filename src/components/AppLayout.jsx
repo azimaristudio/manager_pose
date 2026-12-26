@@ -20,7 +20,7 @@ import { stripEmojis } from '../utils/fichaValidation';
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
 const TALENT_QUICK_LINKS = [
-  { group: 1, items: ['Info', 'Agenda', 'Atividades', 'Contratos', 'Vôos'] },
+  { group: 1, items: ['Info', 'Agenda', 'Atividades', 'Contratos', 'Voos'] },
   { group: 2, items: ['Fotos', 'Polas', 'Compo', 'Video'] },
   { group: 3, items: ['Docs'] },
 ];

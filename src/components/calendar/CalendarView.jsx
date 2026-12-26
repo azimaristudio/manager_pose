@@ -71,7 +71,7 @@ const EVENT_LEGEND_ROW_2 = [
 const EVENT_MODAL_OPTIONS = [
   { key: 'fora', label: 'Fora', dotColor: 'bg-[#EF4444]' },
   { key: 'ferias', label: 'Férias', dotColor: 'bg-sky-400' },
-  { key: 'voo', label: 'Vôo', dotColor: 'bg-cyan-400' },
+  { key: 'voo', label: 'Voo', dotColor: 'bg-cyan-400' },
   { key: 'opcao', label: 'Opção', dotColor: 'bg-orange-400' },
   { key: 'proupa', label: 'P. Roupa', dotColor: 'bg-emerald-400' },
   { key: 'trabalho', label: 'Trabalho', dotColor: 'bg-blue-400' },
@@ -604,7 +604,8 @@ export default function CalendarView({ talents = [] }) {
 
       if (activityFilter !== 'Todas as atividades') {
         if (
-          String(ev?.type || '').toLowerCase() !== activityFilter.toLowerCase()
+          normalizeCalendarText(ev?.type) !==
+          normalizeCalendarText(activityFilter)
         ) {
           return false;
         }
@@ -870,7 +871,7 @@ export default function CalendarView({ talents = [] }) {
       talentId: eventPayload.talentId || '',
       talentName: eventPayload.talentName || '',
       location: eventPayload.destination || eventPayload.location || '',
-      notes: `Criado automaticamente a partir do vôo (${eventPayload.departureFrom || ''} → ${eventPayload.destination || ''})`,
+      notes: `Criado automaticamente a partir do voo (${eventPayload.departureFrom || ''} → ${eventPayload.destination || ''})`,
       linkedFlightEventId: String(flightId),
       source: 'flight_sync',
     };
@@ -880,7 +881,9 @@ export default function CalendarView({ talents = [] }) {
     try {
       const created = await createCalendarEvent(eventPayload, user);
       if (
-        eventPayload?.type === 'Vôo' &&
+        (eventPayload?.categoryKey === 'voo' ||
+          eventPayload?.type === 'Voo' ||
+          eventPayload?.type === 'Vôo') &&
         eventPayload?.createFora &&
         created?.id
       ) {
@@ -916,8 +919,10 @@ export default function CalendarView({ talents = [] }) {
     await updateCalendarEvent(eventId, updates, user);
     if (
       (updates?.categoryKey === 'voo' ||
+        updates?.type === 'Voo' ||
         updates?.type === 'Vôo' ||
         existing?.categoryKey === 'voo' ||
+        existing?.type === 'Voo' ||
         existing?.type === 'Vôo') &&
       eventId
     ) {

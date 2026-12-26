@@ -889,7 +889,7 @@ export default function EventDetailModal({
                     <Briefcase className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
                     <div>
                       <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
-                        Detalhes do Vôo
+                        Detalhes do Voo
                       </p>
                       <p className="text-xs font-medium text-[#F4F4F5]">
                         {[

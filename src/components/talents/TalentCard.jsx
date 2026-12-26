@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import SmartImage from '../ui/SmartImage';
+import { formatTitleCase } from '../../utils/textFormatters';
 import {
   Check,
   MoreHorizontal,
@@ -29,13 +30,7 @@ export const STATUS_BADGE_MAP = {
   },
 };
 
-export function formatTitleCase(value) {
-  return String(value || '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(' ');
-}
+export { formatTitleCase };
 
 export function getTalentInitials(talent) {
   const source = talent?.stageName || talent?.fullName || 'PM';

@@ -89,7 +89,7 @@ export default function StatisticsLayout({
 
   const [dateFrom, setDateFrom] = useState(defaultRange.from);
   const [dateTo, setDateTo] = useState(defaultRange.to);
-  const [currency, setCurrency] = useState('BRL - Brazil Real');
+  const [currency, setCurrency] = useState('BRL - Real Brasileiro');
   const [gender, setGender] = useState('Todos');
   const [booker, setBooker] = useState('Todos');
   const [responsibleBooker, setResponsibleBooker] = useState('Qualquer');
@@ -103,7 +103,7 @@ export default function StatisticsLayout({
   const [appliedFilters, setAppliedFilters] = useState({
     dateFrom: defaultRange.from,
     dateTo: defaultRange.to,
-    currency: 'BRL - Brazil Real',
+    currency: 'BRL - Real Brasileiro',
     gender: 'Todos',
     booker: 'Todos',
     responsibleBooker: 'Qualquer',
@@ -583,8 +583,8 @@ export default function StatisticsLayout({
                     onChange={(e) => setCurrency(e.target.value)}
                     className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
                   >
-                    <option value="BRL - Brazil Real">BRL - Brazil Real</option>
-                    <option value="USD - US Dollar">USD - US Dollar</option>
+                    <option value="BRL - Real Brasileiro">BRL - Real Brasileiro</option>
+                    <option value="USD - Dólar Americano">USD - Dólar Americano</option>
                     <option value="EUR - Euro">EUR - Euro</option>
                   </select>
                   <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -827,8 +827,8 @@ export default function StatisticsLayout({
               (!rankingHasFinancialRecords || rankingTotalRevenue === 0) && (
                 <p className="text-[11px] text-[#A1A1AA] px-1">
                   Nenhum valor financeiro registrado em {currencyCode} nos
-                  eventos/projetos do período (R$ 0,00); exibindo volume
-                  operacional e conversão.
+                  eventos/projetos do período; exibindo volume operacional e
+                  conversão.
                 </p>
               )}
 

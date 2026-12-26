@@ -90,11 +90,10 @@ export default function SmartImage({
           alt={alt}
           loading={priority ? 'eager' : 'lazy'}
           decoding="async"
-          className={`${className} ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
-          style={{
-            transition: 'opacity 300ms ease-out, transform 300ms ease-out',
-            ...style,
-          }}
+          className={`${className} transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
+            isLoaded ? 'opacity-100' : 'opacity-0'
+          }`}
+          style={style}
           onLoad={(e) => {
             setLoadedSrc(src);
             onLoad?.(e);

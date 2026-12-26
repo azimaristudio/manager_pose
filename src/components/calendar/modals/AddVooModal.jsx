@@ -155,7 +155,7 @@ export default function AddVooModal({
       return;
     }
     if (!departureFrom.trim() || !destination.trim()) {
-      setErrorMsg('Informe a origem e o destino do vôo.');
+      setErrorMsg('Informe a origem e o destino do voo.');
       return;
     }
 
@@ -181,14 +181,14 @@ export default function AddVooModal({
 
       if (onSave) {
         await onSave({
-          type: 'Vôo',
+          type: 'Voo',
           categoryKey: 'voo',
           dotColor: 'bg-cyan-400',
           title: cleanDest
-            ? `Vôo → ${cleanDest}${cleanTalent ? ` (${cleanTalent})` : ''}`
+            ? `Voo → ${cleanDest}${cleanTalent ? ` (${cleanTalent})` : ''}`
             : cleanTalent
-            ? `Vôo - ${cleanTalent}`
-            : 'Vôo',
+            ? `Voo - ${cleanTalent}`
+            : 'Voo',
           flightType,
           talentId: resolvedId,
           talentName: cleanTalent,
@@ -224,7 +224,7 @@ export default function AddVooModal({
       }
       onClose();
     } catch (err) {
-      setErrorMsg(err?.message || 'Não foi possível salvar o vôo.');
+      setErrorMsg(err?.message || 'Não foi possível salvar o voo.');
     } finally {
       setBusy(false);
     }
@@ -234,7 +234,7 @@ export default function AddVooModal({
     <CalendarModalShell
       isOpen={isOpen}
       onClose={onClose}
-      title="Vôo"
+      title="Voo"
       subtitle={isEditing ? 'Editar' : 'Novo'}
       dotColor="bg-cyan-400"
       maxWidth="max-w-lg"
@@ -401,7 +401,7 @@ export default function AddVooModal({
             onChange={(e) => setCreateFora(e.target.checked)}
             className="w-4 h-4 rounded border-[#27272A] accent-[#FAFAFA] cursor-pointer"
           />
-          <span>Criar um evento Fora automaticamente no mesmo período do vôo</span>
+          <span>Criar um evento Fora automaticamente no mesmo período do voo</span>
         </label>
       )}
 

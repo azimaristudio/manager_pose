@@ -119,6 +119,10 @@ html[data-theme-fallback-transition='true'] body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
   .sliding-indicator {
     transition: none !important;
   }
@@ -126,9 +130,17 @@ html[data-theme-fallback-transition='true'] body {
   .slide-over-panel {
     transition: none !important;
   }
+  .skeleton-shimmer,
+  .animate-content-fade {
+    animation: none !important;
+  }
   .theme-ripple-fallback {
     animation: none !important;
     display: none !important;
+  }
+  html[data-theme-fallback-transition='true'],
+  html[data-theme-fallback-transition='true'] body {
+    transition: none !important;
   }
   html[data-theme-transitioning='true']::view-transition-old(root),
   html[data-theme-transitioning='true']::view-transition-new(root) {
@@ -352,7 +364,9 @@ html[data-theme='light']
 }
 
 html[data-theme='light']
-  .border-zinc-700:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
+  .border-zinc-700:not(.theme-dark-preserve):not(.theme-dark-preserve *),
+html[data-theme='light']
+  .border-zinc-600\/60:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
   border-color: #d4d4d8 !important;
 }
 
@@ -367,6 +381,8 @@ html[data-theme='light']
 
 html[data-theme='light']
   .hover\:bg-\[\#141417\]:hover:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge),
+html[data-theme='light']
+  .hover\:bg-\[\#141417\]\/70:hover:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge),
 html[data-theme='light']
   .hover\:bg-\[\#1C1C21\]:hover:not(.theme-dark-preserve):not(.theme-dark-preserve *),
 html[data-theme='light']
@@ -811,6 +827,7 @@ html[data-theme='light'] .text-amber-400:not(.theme-dark-preserve):not(.theme-da
 html[data-theme='light'] .text-\[\#F59E0B\]:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
   color: #b45309 !important;
 }
+html[data-theme='light'] .text-emerald-300:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge),
 html[data-theme='light'] .text-emerald-400:not(.theme-dark-preserve):not(.theme-dark-preserve *),
 html[data-theme='light'] .text-\[\#10B981\]:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
   color: #047857 !important;
@@ -881,9 +898,7 @@ html[data-theme='light'] input[type='date'] {
 
 /* White SVG / PNG agency logos invert cleanly in Light Mode except inside dark video/hero overlays */
 html[data-theme='light']
-  img[src='/Management.svg']:not(.theme-dark-preserve):not(.theme-dark-preserve *),
-html[data-theme='light']
-  img[src='/pose manager.png']:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
+  img[src='/Management.svg']:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
   filter: invert(1);
 }
 

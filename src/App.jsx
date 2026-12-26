@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import {
   BrowserRouter,
   Routes,
@@ -10,16 +11,32 @@ import Login from './components/Login';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppLayout from './components/AppLayout';
 import AddTalent from './components/AddTalent';
-import CompoMakeEditor from './components/CompoMakeEditor';
 import BackgroundJobs from './components/BackgroundJobs';
-import AccountingLayout from './components/accounting/AccountingLayout';
-import WebmailLayout from './components/webmail/WebmailLayout';
 import Contacts from './components/Contacts';
 import AddContact from './components/AddContact';
-import CalendarView from './components/calendar/CalendarView';
 import ProjectsList from './components/projects/ProjectsList';
-import StatisticsLayout from './components/statistics/StatisticsLayout';
 import MyAccount from './components/MyAccount';
+
+const CompoMakeEditor = lazy(() => import('./components/CompoMakeEditor'));
+const AccountingLayout = lazy(() =>
+  import('./components/accounting/AccountingLayout')
+);
+const WebmailLayout = lazy(() => import('./components/webmail/WebmailLayout'));
+const CalendarView = lazy(() => import('./components/calendar/CalendarView'));
+const StatisticsLayout = lazy(() =>
+  import('./components/statistics/StatisticsLayout')
+);
+
+function LazyModuleFallback() {
+  return (
+    <div className="w-full min-h-[320px] flex items-center justify-center p-6">
+      <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-[#141417] border border-[#27272A] text-xs font-medium text-[#A1A1AA]">
+        <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" />
+        <span>Carregando módulo...</span>
+      </div>
+    </div>
+  );
+}
 import SettingsLayout from './components/settings/SettingsLayout';
 import Dashboard from './pages/Dashboard';
 import Talentos from './pages/Talentos';
@@ -638,10 +655,12 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <WebmailLayout
-                  talents={activeTalents}
-                  contactsData={contactsData}
-                />
+                <Suspense fallback={<LazyModuleFallback />}>
+                  <WebmailLayout
+                    talents={activeTalents}
+                    contactsData={contactsData}
+                  />
+                </Suspense>
               </AppLayout>
             </ProtectedRoute>
           }
@@ -664,10 +683,12 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <WebmailLayout
-                  talents={activeTalents}
-                  contactsData={contactsData}
-                />
+                <Suspense fallback={<LazyModuleFallback />}>
+                  <WebmailLayout
+                    talents={activeTalents}
+                    contactsData={contactsData}
+                  />
+                </Suspense>
               </AppLayout>
             </ProtectedRoute>
           }
@@ -725,7 +746,9 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <CalendarView talents={activeTalents} />
+                <Suspense fallback={<LazyModuleFallback />}>
+                  <CalendarView talents={activeTalents} />
+                </Suspense>
               </AppLayout>
             </ProtectedRoute>
           }
@@ -776,13 +799,15 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <StatisticsLayout
-                  talents={activeTalents}
-                  contactsData={contactsData}
-                  packages={activePackages}
-                  projects={projects}
-                  workspaceName="Évora Models"
-                />
+                <Suspense fallback={<LazyModuleFallback />}>
+                  <StatisticsLayout
+                    talents={activeTalents}
+                    contactsData={contactsData}
+                    packages={activePackages}
+                    projects={projects}
+                    workspaceName="Évora Models"
+                  />
+                </Suspense>
               </AppLayout>
             </ProtectedRoute>
           }
@@ -799,10 +824,12 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <AccountingLayout
-                  talents={activeTalents}
-                  contactsData={contactsData}
-                />
+                <Suspense fallback={<LazyModuleFallback />}>
+                  <AccountingLayout
+                    talents={activeTalents}
+                    contactsData={contactsData}
+                  />
+                </Suspense>
               </AppLayout>
             </ProtectedRoute>
           }
@@ -854,7 +881,9 @@ function AppRoutes() {
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
                 <ErrorBoundary variant="route" resetKey="compomake">
-                  <CompoMakeEditor talents={activeTalents} />
+                  <Suspense fallback={<LazyModuleFallback />}>
+                    <CompoMakeEditor talents={activeTalents} />
+                  </Suspense>
                 </ErrorBoundary>
               </AppLayout>
             </ProtectedRoute>

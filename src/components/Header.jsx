@@ -147,7 +147,12 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
 
   const navigateWithTransition = (path) => {
     if (!path || path === '#' || location.pathname === path) return;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (
+      !prefersReducedMotion &&
       typeof document !== 'undefined' &&
       typeof document.startViewTransition === 'function'
     ) {
@@ -368,11 +373,12 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               {isTasksOpen && <TasksDropdown />}
             </div>
 
-            {/* 4º Ícone: Ampulheta (Background Trabalhos) */}
+            {/* 4º Ícone: Ampulheta (Trabalhos em segundo plano) */}
             <button
               type="button"
               onClick={handleOpenBackgroundJobs}
-              title="Background Trabalhos"
+              title="Trabalhos em segundo plano"
+              aria-label="Trabalhos em segundo plano"
               className={`relative flex items-center gap-0.5 lg:gap-1 p-1 lg:p-1.5 rounded-lg transition-colors cursor-pointer ${
                 location.pathname === '/background-jobs'
                   ? 'bg-[#27272A] text-[#F4F4F5]'

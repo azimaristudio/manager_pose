@@ -56,7 +56,7 @@ export default function TalentFlightsTab({
       .filter((item) => item && typeof item === 'object')
       .map((item, idx) => ({
         id: item.id || `legacy-voo-${idx}`,
-        title: item.title || item.name || `Vôo #${idx + 1}`,
+        title: item.title || item.name || `Voo #${idx + 1}`,
         dateKey: item.date || item.dateKey || '—',
         dateIso: dateKeyToIso(item.date || item.dateKey || ''),
         endDateKey: item.endDate || '',
@@ -121,7 +121,7 @@ export default function TalentFlightsTab({
       startTime: payload.startTime || '',
       endTime: payload.endTime || '',
       location: payload.destination || payload.location || '',
-      notes: `Criado automaticamente pelo vôo ${payload.departureFrom || ''} → ${payload.destination || ''}`.trim(),
+      notes: `Criado automaticamente pelo voo ${payload.departureFrom || ''} → ${payload.destination || ''}`.trim(),
       linkedFlightEventId: String(flightId),
       source: 'flight_sync',
     };
@@ -174,8 +174,8 @@ export default function TalentFlightsTab({
         talentId: talent.id,
         talentName: displayName,
         actorName: resolveActorName(user),
-        details: `${isEdit ? 'Atualizou' : 'Agendou'} o vôo "${
-          payload.title || 'Vôo'
+        details: `${isEdit ? 'Atualizou' : 'Agendou'} o voo "${
+          payload.title || 'Voo'
         }" para ${displayName}.`,
       });
     } catch {
@@ -207,14 +207,14 @@ export default function TalentFlightsTab({
           talentId: talent.id,
           talentName: displayName,
           actorName: resolveActorName(user),
-          details: `Removeu o vôo "${flight.title || 'Vôo'}" de ${displayName}.`,
+          details: `Removeu o voo "${flight.title || 'Voo'}" de ${displayName}.`,
         });
       } catch {
         // ignore logging error
       }
     } catch (err) {
       setErrorMsg(
-        err?.message || 'Não foi possível excluir o vôo. Tente novamente.'
+        err?.message || 'Não foi possível excluir o voo. Tente novamente.'
       );
     } finally {
       setDeletingId(null);
@@ -226,7 +226,7 @@ export default function TalentFlightsTab({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-[#F4F4F5]">
-            Vôos do Talento
+            Voos do Talento
           </h3>
           <p className="text-xs text-[#A1A1AA]">
             Sincronizados em tempo real com o módulo Calendário.
@@ -250,7 +250,7 @@ export default function TalentFlightsTab({
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Novo vôo</span>
+            <span>Novo voo</span>
           </button>
         </div>
       </div>
@@ -304,7 +304,7 @@ export default function TalentFlightsTab({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-cyan-400 shrink-0" />
                       <h4 className="text-sm font-semibold text-[#F4F4F5] truncate">
-                        {flight.title || 'Vôo'}
+                        {flight.title || 'Voo'}
                       </h4>
                       {flight.flightType && (
                         <span className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] text-[#A1A1AA]">
@@ -372,7 +372,7 @@ export default function TalentFlightsTab({
                       <button
                         type="button"
                         onClick={() => openFlightModal(flight)}
-                        title="Editar vôo"
+                        title="Editar voo"
                         className="p-1.5 rounded-lg bg-[#09090B] border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:border-zinc-500 transition-colors cursor-pointer"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -385,7 +385,7 @@ export default function TalentFlightsTab({
                             prev === flight.id ? null : flight.id
                           )
                         }
-                        title="Excluir vôo"
+                        title="Excluir voo"
                         className="p-1.5 rounded-lg bg-[#09090B] border border-[#27272A] text-[#A1A1AA] hover:text-red-400 hover:border-red-500/40 transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -416,7 +416,7 @@ export default function TalentFlightsTab({
                 {isConfirmingDelete && (
                   <div className="pt-2 border-t border-[#27272A] flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs text-red-400">
-                      Excluir este vôo também do Calendário?
+                      Excluir este voo também do Calendário?
                     </span>
                     <div className="flex items-center gap-2">
                       <button
@@ -453,10 +453,10 @@ export default function TalentFlightsTab({
           </div>
           <div className="space-y-1 max-w-sm mx-auto">
             <h3 className="text-sm font-semibold text-[#F4F4F5]">
-              Vôos — Sem registros
+              Voos — Sem registros
             </h3>
             <p className="text-xs text-[#A1A1AA] leading-relaxed">
-              Nenhuma reserva aérea cadastrada. Novos vôos criados aqui aparecem automaticamente no Calendário.
+              Nenhuma reserva aérea cadastrada. Novos voos criados aqui aparecem automaticamente no Calendário.
             </p>
           </div>
           <button
@@ -465,7 +465,7 @@ export default function TalentFlightsTab({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Agendar vôo</span>
+            <span>Agendar voo</span>
           </button>
         </div>
       )}

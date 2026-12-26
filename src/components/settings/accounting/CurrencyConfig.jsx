@@ -1,22 +1,22 @@
 import React, { useState } from 'react';
 
 const INITIAL_MY_CURRENCIES = [
-  { code: 'BRL', label: 'BRL - Brazil Real', isDefault: true },
-  { code: 'EUR', label: 'EUR - Euro Member Countries', isDefault: false },
-  { code: 'USD', label: 'USD - United States Dollar', isDefault: false },
+  { code: 'BRL', label: 'BRL - Real Brasileiro', isDefault: true },
+  { code: 'EUR', label: 'EUR - Euro', isDefault: false },
+  { code: 'USD', label: 'USD - Dólar Americano', isDefault: false },
 ];
 
 const INITIAL_WORLD_CURRENCIES = [
-  { code: 'AED', label: 'AED - United Arab Emirates Dirham' },
-  { code: 'AFN', label: 'AFN - Afghanistan Afghani' },
-  { code: 'ALL', label: 'ALL - Albania Lek' },
-  { code: 'AMD', label: 'AMD - Armenia Dram' },
-  { code: 'ANG', label: 'ANG - Netherlands Antilles Guilder' },
-  { code: 'AOA', label: 'AOA - Angola Kwanza' },
-  { code: 'ARS', label: 'ARS - Argentina Peso' },
-  { code: 'AUD', label: 'AUD - Australia Dollar' },
-  { code: 'AWG', label: 'AWG - Aruba Guilder' },
-  { code: 'AZN', label: 'AZN - Azerbaijan New Manat' },
+  { code: 'AED', label: 'AED - Dirham dos Emirados Árabes Unidos' },
+  { code: 'AFN', label: 'AFN - Afegane Afegão' },
+  { code: 'ALL', label: 'ALL - Lek Albanês' },
+  { code: 'AMD', label: 'AMD - Dram Armênio' },
+  { code: 'ANG', label: 'ANG - Florim das Antilhas Holandesas' },
+  { code: 'AOA', label: 'AOA - Kwanza Angolano' },
+  { code: 'ARS', label: 'ARS - Peso Argentino' },
+  { code: 'AUD', label: 'AUD - Dólar Australiano' },
+  { code: 'AWG', label: 'AWG - Florim Arubano' },
+  { code: 'AZN', label: 'AZN - Manat Azerbaijano' },
 ];
 
 export default function CurrencyConfig() {
@@ -85,7 +85,7 @@ export default function CurrencyConfig() {
                   }`}
                 >
                   {curr.label}
-                  {curr.isDefault ? ' - DEFAULT' : ''}
+                  {curr.isDefault ? ' - PADRÃO' : ''}
                 </button>
               );
             })}

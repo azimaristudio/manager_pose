@@ -98,7 +98,7 @@ export const OVERVIEW_SECTIONS = [
   { id: 'Agenda', key: 'agenda', label: 'Agenda', icon: Calendar },
   { id: 'Atividades', key: 'atividades', label: 'Atividades', icon: Activity },
   { id: 'Contratos', key: 'contratos', label: 'Contratos', icon: FileSignature },
-  { id: 'Vôos', key: 'voos', label: 'Vôos', icon: Plane },
+  { id: 'Voos', key: 'voos', label: 'Voos', icon: Plane },
   { id: 'Docs', key: 'docs', label: 'Docs', icon: FileText },
 ];
 
@@ -108,6 +108,7 @@ function normalizeOverviewTab(tab) {
   if (!tab) return 'Info';
   if (tab === 'Book') return 'Fotos';
   if (tab === 'Snaps') return 'Polas';
+  if (tab === 'Vôos') return 'Voos';
   return VALID_OVERVIEW_TAB_IDS.has(tab) ? tab : 'Info';
 }
 
@@ -1430,7 +1431,7 @@ export default function TalentOverviewModal({
                       ? talentVideos.length
                       : sec.id === 'Contratos'
                       ? talentContracts.length
-                      : sec.id === 'Vôos'
+                      : sec.id === 'Voos'
                       ? talentFlightsCount
                       : sec.id === 'Docs'
                       ? talentDocuments.length
@@ -1954,7 +1955,7 @@ export default function TalentOverviewModal({
                 });
               }}
             />
-          ) : activeTab === 'Vôos' ? (
+          ) : activeTab === 'Voos' ? (
             <TalentFlightsTab
               talent={talent}
               displayName={displayName}

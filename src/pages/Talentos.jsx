@@ -1159,7 +1159,7 @@ export default function Talentos({
           >
             <div className="flex items-start sm:items-center gap-3 min-w-0">
               <span className="relative flex h-2.5 w-2.5 shrink-0 mt-1 sm:mt-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+                <span className="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500" />
               </span>
               <div className="min-w-0">

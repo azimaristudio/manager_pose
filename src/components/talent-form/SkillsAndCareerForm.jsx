@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
   CheckSquare,
+  ChevronDown,
   X,
   Trophy,
   Compass,
@@ -53,6 +55,31 @@ export default function SkillsAndCareerForm({
     music: '',
     other_skills: '',
   });
+  const [openDropdownGroup, setOpenDropdownGroup] = useState(null);
+  const dropdownContainerRef = useRef(null);
+
+  useEffect(() => {
+    if (!openDropdownGroup) return undefined;
+    const handleOutside = (event) => {
+      if (
+        dropdownContainerRef.current &&
+        !dropdownContainerRef.current.contains(event.target)
+      ) {
+        setOpenDropdownGroup(null);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setOpenDropdownGroup(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openDropdownGroup]);
 
   const toggleSkill = (groupKey, skillName) => {
     const currentGroup = skills[groupKey] || [];
@@ -190,7 +217,10 @@ export default function SkillsAndCareerForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div
+        ref={dropdownContainerRef}
+        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4"
+      >
         {SKILL_GROUPS_META.map((group) => {
           const GroupIcon = group.icon;
           const allOptions = SKILLS_BY_GROUP[group.key] || [];
@@ -220,22 +250,64 @@ export default function SkillsAndCareerForm({
               </div>
 
               <div className="flex items-center gap-1.5">
-                <select
-                  value=""
-                  onChange={(e) => {
-                    if (e.target.value) toggleSkill(group.key, e.target.value);
-                  }}
-                  className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-[#141417] border border-[#27272A] rounded-lg text-[#A1A1AA] focus:border-[#FAFAFA]/45 outline-none cursor-pointer"
-                >
-                  <option value="">
-                    Selecione ({selectedList.length}/{allOptions.length})
-                  </option>
-                  {allOptions.map((skill) => (
-                    <option key={skill} value={skill}>
-                      {selectedList.includes(skill) ? `✓ ${skill}` : skill}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative flex-1 min-w-0">
+                  <button
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={openDropdownGroup === group.key}
+                    onClick={() =>
+                      setOpenDropdownGroup((prev) =>
+                        prev === group.key ? null : group.key
+                      )
+                    }
+                    className="w-full px-2.5 py-1.5 text-xs bg-[#141417] border border-[#27272A] rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] focus:border-[#FAFAFA]/45 outline-none cursor-pointer flex items-center justify-between gap-1.5"
+                  >
+                    <span className="truncate">
+                      Selecione ({selectedList.length}/{allOptions.length})
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                        openDropdownGroup === group.key ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {openDropdownGroup === group.key && (
+                    <div
+                      role="listbox"
+                      aria-multiselectable="true"
+                      className="absolute left-0 right-0 mt-1 bg-[#141417] border border-[#27272A] rounded-lg shadow-xl max-h-56 overflow-y-auto z-30 py-1"
+                    >
+                      {allOptions.map((skill) => {
+                        const isSelected = selectedList.includes(skill);
+                        return (
+                          <button
+                            key={skill}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onClick={() => toggleSkill(group.key, skill)}
+                            className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center gap-2 transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#27272A]/70 text-[#F4F4F5] font-medium'
+                                : 'text-[#A1A1AA] hover:bg-[#27272A]/40 hover:text-[#F4F4F5]'
+                            }`}
+                          >
+                            {isSelected ? (
+                              <Check className="w-3.5 h-3.5 text-[#F4F4F5] shrink-0" />
+                            ) : (
+                              <span
+                                aria-hidden="true"
+                                className="w-3.5 h-3.5 shrink-0"
+                              />
+                            )}
+                            <span className="truncate">{skill}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
 
                 <button
                   type="button"
