@@ -1459,3 +1459,22 @@ html[data-theme='light'] #root [data-financial-bar='expenses'] {
 html[data-theme='light'] #root [data-financial-bar='pending'] {
   background-color: #d97706 !important;
 }
+
+html[data-theme='light'] #root [data-financial-chart-canvas='true'] {
+  background-color: #f8f9fa !important;
+  border-color: #e4e4e7 !important;
+}
+
+html[data-theme='light'] #root [data-period-pill='active'] {
+  background-color: #09090b !important;
+  color: #ffffff !important;
+  border-color: #09090b !important;
+}
+
+html[data-theme='light'] #root [data-period-pill='idle'] {
+  color: #52525b !important;
+}
+
+html[data-theme='light'] #root [data-period-pill='idle']:hover {
+  color: #09090b !important;
+}

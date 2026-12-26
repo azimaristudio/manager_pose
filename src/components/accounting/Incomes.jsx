@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
   CheckCircle2,
@@ -35,6 +35,7 @@ export default function Incomes({
   isLoading: externalLoading,
   talents = [],
   onNotify,
+  onFilterChange,
 }) {
   const { entries, loading, removeEntry, toggleReconcile } = useAccounting();
 
@@ -45,6 +46,12 @@ export default function Incomes({
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleColumns, setVisibleColumns] = useState(DEFAULT_ENTRY_COLUMNS);
   const [deletingId, setDeletingId] = useState('');
+
+  useEffect(() => {
+    if (typeof onFilterChange === 'function') {
+      onFilterChange({ status: selectedStatus, searchQuery });
+    }
+  }, [selectedStatus, searchQuery, onFilterChange]);
 
   const isLoading = externalLoading ?? loading;
 

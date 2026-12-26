@@ -890,6 +890,7 @@ export function computeAccountingLedger({
   });
 
   return {
+    entries: normalizedEntries,
     totalsByCurrency,
     reconciledCount,
     unreconciledCount,

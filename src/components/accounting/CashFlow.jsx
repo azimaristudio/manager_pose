@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Download, Scale } from 'lucide-react';
 import { useAccounting } from '../../context/AccountingContext';
 import {
@@ -23,7 +23,7 @@ const MONTHS = [
   { value: 'Dez', label: 'Dezembro' },
 ];
 
-export default function CashFlow({ onNotify }) {
+export default function CashFlow({ onNotify, onFilterChange }) {
   const { entries, accounts } = useAccounting();
 
   const [year, setYear] = useState(String(new Date().getFullYear()));
@@ -32,6 +32,12 @@ export default function CashFlow({ onNotify }) {
   const [currency, setCurrency] = useState('BRL');
   const [bankAccountId, setBankAccountId] = useState('Todas as contas');
   const [showGroups, setShowGroups] = useState(false);
+
+  useEffect(() => {
+    if (typeof onFilterChange === 'function') {
+      onFilterChange({ year, month, flowType, currency, bankAccountId });
+    }
+  }, [year, month, flowType, currency, bankAccountId, onFilterChange]);
 
   const series = useMemo(
     () =>

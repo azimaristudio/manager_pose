@@ -367,7 +367,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
   const navigate = useNavigate();
   const { user, isAdmin } = useAuth();
   const { trashItems } = useMediaTrash();
-  const { ledger: accountingLedger } = useAccounting();
+  const { ledger: accountingLedger, entries: accountingEntries } = useAccounting();
 
   const [talents, setTalents] = useState([]);
   const [talentUpdates, setTalentUpdates] = useState([]);
@@ -900,6 +900,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
         {/* Resumo Financeiro (Contabilidade) */}
         <DashboardFinancialWidget
           ledger={accountingLedger}
+          entries={accountingEntries}
           onOpenAccounting={() => navigate('/contabilidade')}
         />
 
