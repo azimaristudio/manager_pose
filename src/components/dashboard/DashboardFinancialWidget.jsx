@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Wallet } from 'lucide-react';
 import { formatCurrencyByCode } from '../../utils/accountingLedger';
 
@@ -8,6 +8,25 @@ const PREVIEW_BAR_HEIGHTS = {
   expenses: 46,
   pending: 34,
 };
+
+const ZERO_VALUES = {
+  balance: 0,
+  incomes: 0,
+  expenses: 0,
+  pending: 0,
+};
+
+const METRIC_KEYS = ['balance', 'incomes', 'expenses', 'pending'];
+const COUNTER_DURATION_MS = 700;
+const STAGGER_DELAY_MS = 75;
+
+function getPrefersReducedMotion() {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
 
 function formatCompactBrl(value) {
   const num = Number(value) || 0;
@@ -27,14 +46,116 @@ export default function DashboardFinancialWidget({
 }) {
   const [isRevealed, setIsRevealed] = useState(false);
   const [activeMetricKey, setActiveMetricKey] = useState(null);
+  const [barsRisen, setBarsRisen] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [animatedValues, setAnimatedValues] = useState(ZERO_VALUES);
+  const counterRafRef = useRef(null);
+  const barRafRef = useRef(null);
+
+  const { currentBalance, totalIncomes, totalExpenses, pendingIncomes } =
+    useMemo(() => {
+      const brl = ledger?.totalsByCurrency?.BRL || {};
+      return {
+        currentBalance: Number(brl.currentBalance) || 0,
+        totalIncomes: Number(brl.totalIncomes) || 0,
+        totalExpenses: Number(brl.totalExpenses) || 0,
+        pendingIncomes: Number(brl.pendingIncomes) || 0,
+      };
+    }, [ledger]);
+
+  const cancelAnimations = useCallback(() => {
+    if (typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      if (counterRafRef.current !== null) {
+        window.cancelAnimationFrame(counterRafRef.current);
+      }
+      if (barRafRef.current !== null) {
+        window.cancelAnimationFrame(barRafRef.current);
+      }
+    }
+    counterRafRef.current = null;
+    barRafRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    cancelAnimations();
+
+    if (!isRevealed) {
+      setBarsRisen(false);
+      setAnimatedValues(ZERO_VALUES);
+      return cancelAnimations;
+    }
+
+    const prefersReduced = getPrefersReducedMotion();
+    setReducedMotion(prefersReduced);
+
+    const targets = {
+      balance: currentBalance,
+      incomes: totalIncomes,
+      expenses: totalExpenses,
+      pending: pendingIncomes,
+    };
+
+    if (prefersReduced || typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      setBarsRisen(true);
+      setAnimatedValues(targets);
+      return cancelAnimations;
+    }
+
+    barRafRef.current = window.requestAnimationFrame(() => {
+      barRafRef.current = null;
+      setBarsRisen(true);
+    });
+
+    let startTime = null;
+    const step = (timestamp) => {
+      if (startTime === null) {
+        startTime = timestamp;
+      }
+      const elapsed = timestamp - startTime;
+      const next = {};
+      let allDone = true;
+
+      for (let idx = 0; idx < METRIC_KEYS.length; idx += 1) {
+        const key = METRIC_KEYS[idx];
+        const localElapsed = Math.max(0, elapsed - idx * STAGGER_DELAY_MS);
+        const progress = Math.min(1, localElapsed / COUNTER_DURATION_MS);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        next[key] = targets[key] * eased;
+        if (progress < 1) {
+          allDone = false;
+        }
+      }
+
+      if (allDone) {
+        counterRafRef.current = null;
+        setAnimatedValues(targets);
+      } else {
+        setAnimatedValues(next);
+        counterRafRef.current = window.requestAnimationFrame(step);
+      }
+    };
+
+    counterRafRef.current = window.requestAnimationFrame(step);
+
+    return cancelAnimations;
+  }, [
+    isRevealed,
+    currentBalance,
+    totalIncomes,
+    totalExpenses,
+    pendingIncomes,
+    cancelAnimations,
+  ]);
+
+  const handleHide = useCallback(() => {
+    cancelAnimations();
+    setIsRevealed(false);
+    setActiveMetricKey(null);
+    setBarsRisen(false);
+    setAnimatedValues(ZERO_VALUES);
+  }, [cancelAnimations]);
 
   const { metrics, hasLedgerData, activeMetric } = useMemo(() => {
-    const brl = ledger?.totalsByCurrency?.BRL || {};
-    const currentBalance = Number(brl.currentBalance) || 0;
-    const totalIncomes = Number(brl.totalIncomes) || 0;
-    const totalExpenses = Number(brl.totalExpenses) || 0;
-    const pendingIncomes = Number(brl.pendingIncomes) || 0;
-
     const hasData = Boolean(
       (Array.isArray(ledger?.entries) && ledger.entries.length > 0) ||
         currentBalance !== 0 ||
@@ -120,7 +241,14 @@ export default function DashboardFinancialWidget({
       hasLedgerData: hasData,
       activeMetric: selected,
     };
-  }, [ledger, activeMetricKey]);
+  }, [
+    ledger,
+    currentBalance,
+    totalIncomes,
+    totalExpenses,
+    pendingIncomes,
+    activeMetricKey,
+  ]);
 
   return (
     <section
@@ -147,10 +275,7 @@ export default function DashboardFinancialWidget({
           {isRevealed && (
             <button
               type="button"
-              onClick={() => {
-                setIsRevealed(false);
-                setActiveMetricKey(null);
-              }}
+              onClick={handleHide}
               className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
             >
               <EyeOff className="w-3.5 h-3.5 text-[#A1A1AA]" />
@@ -209,7 +334,10 @@ export default function DashboardFinancialWidget({
                   <p
                     className={`text-sm sm:text-base font-semibold mt-1.5 tabular-nums truncate ${metric.kpiValueClass}`}
                   >
-                    {metric.formatted}
+                    {formatCurrencyByCode(
+                      isRevealed ? animatedValues[metric.key] : 0,
+                      'BRL'
+                    )}
                   </p>
                 </button>
               );
@@ -243,10 +371,13 @@ export default function DashboardFinancialWidget({
               </div>
 
               <div className="relative z-[1] grid grid-cols-4 gap-3 sm:gap-4 items-end h-28">
-                {metrics.map((metric) => {
+                {metrics.map((metric, idx) => {
                   const isActive = activeMetricKey === metric.key;
                   const isDimmed =
                     activeMetricKey !== null && activeMetricKey !== metric.key;
+                  const displayCompact = formatCompactBrl(
+                    isRevealed ? animatedValues[metric.key] : 0
+                  );
 
                   return (
                     <button
@@ -270,13 +401,27 @@ export default function DashboardFinancialWidget({
                           isActive ? 'text-[#FAFAFA]' : 'text-[#A1A1AA]'
                         }`}
                       >
-                        {metric.compact}
+                        {displayCompact}
                       </span>
                       <div className="w-full max-w-[44px] h-16 flex items-end justify-center">
                         <div
                           data-financial-bar={metric.key}
-                          style={{ height: `${metric.heightPct}%` }}
-                          className={`w-full rounded-t-lg transition-all duration-300 ${
+                          style={{
+                            height: `${metric.heightPct}%`,
+                            transform:
+                              isRevealed && barsRisen ? 'scaleY(1)' : 'scaleY(0)',
+                            transformOrigin: 'bottom',
+                            transitionProperty: 'transform, background-color',
+                            transitionDuration:
+                              !isRevealed || reducedMotion ? '0ms' : '620ms',
+                            transitionTimingFunction:
+                              'cubic-bezier(0.22, 1, 0.36, 1)',
+                            transitionDelay:
+                              isRevealed && barsRisen && !reducedMotion
+                                ? `${idx * STAGGER_DELAY_MS}ms`
+                                : '0ms',
+                          }}
+                          className={`w-full rounded-t-lg ${
                             isActive ? metric.barActiveClass : metric.barClass
                           }`}
                         />
