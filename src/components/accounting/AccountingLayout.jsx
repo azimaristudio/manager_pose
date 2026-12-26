@@ -15,6 +15,7 @@ import CashFlow from './CashFlow';
 import BankStatements from './BankStatements';
 import TalentStatements from './TalentStatements';
 import FinancialTimeSeriesChart from './FinancialTimeSeriesChart';
+import PageHeader from '../ui/PageHeader';
 import { useAccounting } from '../../context/AccountingContext';
 import { useRollingCurrencyCounters } from '../../hooks/useFinancialAnimations';
 import { formatCurrencyByCode } from '../../utils/accountingLedger';
@@ -268,16 +269,11 @@ export default function AccountingLayout({
   return (
     <div className="w-full space-y-6 pb-12 select-none">
       {/* Editorial Header + Live Balance & KPI Cards */}
-      <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div className="border-l-2 border-white pl-4">
-          <h1 className="font-serif text-3xl text-[#F4F4F5] tracking-tight">
-            Contabilidade
-          </h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            Entradas, saídas, fluxo de caixa e extratos sincronizados em tempo real
-          </p>
-        </div>
-
+      <PageHeader
+        title="Contabilidade"
+        subtitle="Entradas, saídas, fluxo de caixa e extratos sincronizados em tempo real"
+        headerClassName="flex flex-col xl:flex-row xl:items-center justify-between gap-4"
+      >
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div className="bg-[#141417] border border-[#27272A] rounded-xl px-4 py-2.5 flex items-center gap-3">
             <div className="w-8 h-8 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#F4F4F5] shrink-0">
@@ -324,7 +320,7 @@ export default function AccountingLayout({
           </div>
 
           <div className="bg-[#141417] border border-[#27272A] rounded-xl px-4 py-2.5 flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center text-red-400 shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center text-rose-400 shrink-0">
               <ArrowUp className="w-4 h-4" />
             </div>
             <div>
@@ -338,7 +334,7 @@ export default function AccountingLayout({
             </div>
           </div>
         </div>
-      </header>
+      </PageHeader>
 
       {/* Sub-navigation Pills */}
       <nav className="bg-[#141417] border border-[#27272A] p-1 rounded-xl flex flex-wrap items-center justify-between gap-2">

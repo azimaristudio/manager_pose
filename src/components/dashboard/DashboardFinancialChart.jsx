@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { formatCurrencyByCode } from '../../utils/accountingLedger';
 import { formatCompactCurrency } from '../../utils/accountingTimeSeries';
 import { useFinancialBarAnimation } from '../../hooks/useFinancialAnimations';
@@ -42,18 +42,47 @@ function resolveBarTone(metric) {
 }
 
 export default function DashboardFinancialChart({
+  mode = 'composition',
   metrics = [],
+  buckets = [],
+  seriesMode = 'fluxo',
+  period = '6m',
+  rangeLabel = '',
+  headerLeft = null,
+  headerRight = null,
+  animationKey = '',
   isRevealed = false,
   activeMetricKey = null,
   onActiveMetricChange,
   currency = 'BRL',
   compact = false,
 }) {
+  const isTimeSeries = mode === 'timeseries';
+  const [internalHoveredKey, setInternalHoveredKey] = useState(null);
+
+  useEffect(() => {
+    setInternalHoveredKey(null);
+  }, [period, seriesMode, currency, mode]);
+
+  const showIncomes = seriesMode === 'fluxo' || seriesMode === 'entradas';
+  const showExpenses = seriesMode === 'fluxo' || seriesMode === 'saidas';
+
   const { maxAbsValue, hasData, yAxisTicks } = useMemo(() => {
-    const peak = metrics.reduce((acc, item) => {
-      const absVal = Math.abs(Number(item?.value) || 0);
-      return absVal > acc ? absVal : acc;
-    }, 0);
+    const peak = isTimeSeries
+      ? buckets.reduce((acc, b) => {
+          let next = acc;
+          if (showIncomes && (Number(b?.incomes) || 0) > next) {
+            next = Number(b.incomes) || 0;
+          }
+          if (showExpenses && (Number(b?.expenses) || 0) > next) {
+            next = Number(b.expenses) || 0;
+          }
+          return next;
+        }, 0)
+      : metrics.reduce((acc, item) => {
+          const absVal = Math.abs(Number(item?.value) || 0);
+          return absVal > acc ? absVal : acc;
+        }, 0);
 
     const hasValues = peak > 0;
     const ticks = [1, 0.66, 0.33, 0].map((ratio) => {
@@ -66,15 +95,29 @@ export default function DashboardFinancialChart({
       hasData: hasValues,
       yAxisTicks: ticks,
     };
-  }, [metrics, isRevealed, currency]);
+  }, [
+    isTimeSeries,
+    buckets,
+    metrics,
+    showIncomes,
+    showExpenses,
+    isRevealed,
+    currency,
+  ]);
 
-  const triggerKey = useMemo(
-    () =>
-      metrics
-        .map((m) => `${m?.key || ''}:${Number(m?.value) || 0}`)
-        .join('|'),
-    [metrics]
-  );
+  const triggerKey = useMemo(() => {
+    if (isTimeSeries) {
+      return (
+        animationKey ||
+        `${period}|${seriesMode}|${currency}|${buckets
+          .map((b) => `${b.key}:${b.incomes}:${b.expenses}`)
+          .join(',')}`
+      );
+    }
+    return metrics
+      .map((m) => `${m?.key || ''}:${Number(m?.value) || 0}`)
+      .join('|');
+  }, [isTimeSeries, animationKey, period, seriesMode, currency, buckets, metrics]);
 
   const { barsRisen, reducedMotion } = useFinancialBarAnimation({
     active: isRevealed,
@@ -82,17 +125,51 @@ export default function DashboardFinancialChart({
   });
 
   const activeMetric = useMemo(() => {
-    if (!isRevealed || !activeMetricKey) return null;
+    if (isTimeSeries || !isRevealed || !activeMetricKey) return null;
     return metrics.find((m) => m.key === activeMetricKey) || null;
-  }, [isRevealed, activeMetricKey, metrics]);
+  }, [isTimeSeries, isRevealed, activeMetricKey, metrics]);
+
+  const activeBucket = useMemo(() => {
+    if (!isTimeSeries || !isRevealed || !internalHoveredKey) return null;
+    return buckets.find((b) => b.key === internalHoveredKey) || null;
+  }, [isTimeSeries, isRevealed, internalHoveredKey, buckets]);
 
   const handleSetActive = (key) => {
-    if (!isRevealed || typeof onActiveMetricChange !== 'function') return;
-    onActiveMetricChange(key);
+    if (!isRevealed) return;
+    if (isTimeSeries) {
+      setInternalHoveredKey(key);
+    } else if (typeof onActiveMetricChange === 'function') {
+      onActiveMetricChange(key);
+    }
   };
 
   const headerStatusText = useMemo(() => {
     if (!isRevealed) return 'Valores protegidos';
+    if (isTimeSeries) {
+      if (activeBucket) {
+        if (seriesMode === 'entradas') {
+          return `${activeBucket.fullLabel} • Entradas: ${formatCurrencyByCode(
+            activeBucket.incomes,
+            currency
+          )}`;
+        }
+        if (seriesMode === 'saidas') {
+          return `${activeBucket.fullLabel} • Saídas: ${formatCurrencyByCode(
+            activeBucket.expenses,
+            currency
+          )}`;
+        }
+        return `${activeBucket.fullLabel} • +${formatCompactCurrency(
+          activeBucket.incomes,
+          currency
+        )} / -${formatCompactCurrency(
+          activeBucket.expenses,
+          currency
+        )} (Saldo: ${formatCurrencyByCode(activeBucket.net, currency)})`;
+      }
+      if (!hasData) return 'Sem lançamentos neste período';
+      return rangeLabel || 'Passe o cursor nas colunas';
+    }
     if (activeMetric) {
       return `${stripEmojis(activeMetric.label)}: ${formatCurrencyByCode(
         activeMetric.value,
@@ -101,7 +178,22 @@ export default function DashboardFinancialChart({
     }
     if (!hasData) return 'Sem movimentação no mês';
     return 'Passe o cursor nas colunas';
-  }, [isRevealed, activeMetric, hasData, currency]);
+  }, [
+    isRevealed,
+    isTimeSeries,
+    activeBucket,
+    seriesMode,
+    currency,
+    hasData,
+    rangeLabel,
+    activeMetric,
+  ]);
+
+  const computeHeightPct = (value) => {
+    const absVal = Math.abs(Number(value) || 0);
+    if (absVal <= 0 || maxAbsValue <= 0) return 0;
+    return Math.max(6, Math.round((absVal / maxAbsValue) * 100));
+  };
 
   return (
     <div
@@ -112,16 +204,26 @@ export default function DashboardFinancialChart({
     >
       {/* Editorial Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#27272A]">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
-          Composição Mensal ({currency})
-        </span>
-        <span className="text-xs font-medium text-[#F4F4F5] tabular-nums truncate">
-          {headerStatusText}
-        </span>
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
+          {headerLeft || (
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
+              Composição Mensal ({currency})
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="text-xs font-medium text-[#F4F4F5] tabular-nums truncate">
+            {headerStatusText}
+          </span>
+          {headerRight}
+        </div>
       </div>
 
       {/* Plot Area */}
-      <div className={`${compact ? 'pt-4' : 'pt-6'} pb-0.5 flex items-stretch gap-3 min-w-0`}>
+      <div
+        className={`${compact ? 'pt-4' : 'pt-6'} pb-0.5 flex items-stretch gap-3 min-w-0`}
+      >
         {/* Left Y-Axis Scale */}
         <div
           aria-hidden="true"
@@ -137,7 +239,7 @@ export default function DashboardFinancialChart({
           ))}
         </div>
 
-        {/* Grid + 4 Columns */}
+        {/* Grid + Columns */}
         <div className="relative flex-1 min-w-0">
           {/* Horizontal Reference Gridlines */}
           <div
@@ -162,130 +264,341 @@ export default function DashboardFinancialChart({
             />
           </div>
 
-          {/* 4 Monthly Columns */}
-          <div className="relative z-[1] grid grid-cols-4 gap-3 sm:gap-5 items-end">
-            {metrics.map((metric, idx) => {
-              const barTone = resolveBarTone(metric);
-              const toneStyle = BAR_STYLES[barTone] || BAR_STYLES.balance;
-              const rawVal = Number(metric?.value) || 0;
-              const absVal = Math.abs(rawVal);
-              const heightPct =
-                absVal <= 0 || maxAbsValue <= 0
-                  ? 0
-                  : Math.max(6, Math.round((absVal / maxAbsValue) * 100));
+          {isTimeSeries ? (
+            <div
+              style={{
+                gridTemplateColumns: `repeat(${Math.max(
+                  buckets.length,
+                  1
+                )}, minmax(0, 1fr))`,
+              }}
+              className={`relative z-[1] grid items-end ${
+                compact
+                  ? 'gap-1.5 sm:gap-2.5'
+                  : period === '1y'
+                  ? 'gap-1.5 sm:gap-2.5'
+                  : 'gap-2.5 sm:gap-4'
+              }`}
+            >
+              {buckets.map((bucket, idx) => {
+                const incomePct = computeHeightPct(bucket.incomes);
+                const expensePct = computeHeightPct(bucket.expenses);
+                const isActive = isRevealed && internalHoveredKey === bucket.key;
+                const isDimmed =
+                  isRevealed &&
+                  internalHoveredKey !== null &&
+                  internalHoveredKey !== bucket.key;
 
-              const isActive = isRevealed && activeMetricKey === metric.key;
-              const isDimmed =
-                isRevealed &&
-                activeMetricKey !== null &&
-                activeMetricKey !== metric.key;
+                const singleValue =
+                  seriesMode === 'entradas'
+                    ? bucket.incomes
+                    : seriesMode === 'saidas'
+                    ? bucket.expenses
+                    : bucket.net;
 
-              const displayCompact = formatCompactCurrency(
-                isRevealed ? metric.animatedValue ?? 0 : 0,
-                currency
-              );
+                const showTopValueLabel =
+                  !compact &&
+                  hasData &&
+                  buckets.length <= 6 &&
+                  (seriesMode !== 'fluxo'
+                    ? singleValue > 0
+                    : bucket.incomes > 0 || bucket.expenses > 0);
 
-              const tooltipAlignClass =
-                idx === 0
-                  ? 'left-0'
-                  : idx === metrics.length - 1
-                  ? 'right-0'
-                  : 'left-1/2 -translate-x-1/2';
+                const tooltipAlignClass =
+                  idx === 0
+                    ? 'left-0'
+                    : idx === buckets.length - 1
+                    ? 'right-0'
+                    : 'left-1/2 -translate-x-1/2';
 
-              return (
-                <button
-                  key={metric.key}
-                  type="button"
-                  tabIndex={isRevealed ? 0 : -1}
-                  onMouseEnter={() => handleSetActive(metric.key)}
-                  onMouseLeave={() => handleSetActive(null)}
-                  onFocus={() => handleSetActive(metric.key)}
-                  onBlur={() => handleSetActive(null)}
-                  className={`group relative flex flex-col items-center justify-end gap-1.5 min-w-0 cursor-pointer transition-opacity duration-200 focus:outline-none ${
-                    isDimmed ? 'opacity-45' : 'opacity-100'
-                  }`}
-                >
-                  {/* Top Compact Value Label */}
-                  <span
-                    className={`text-[10px] sm:text-[11px] font-medium tabular-nums truncate max-w-full transition-colors ${
-                      isActive ? 'text-[#FAFAFA]' : 'text-[#A1A1AA]'
+                return (
+                  <button
+                    key={bucket.key}
+                    type="button"
+                    tabIndex={isRevealed ? 0 : -1}
+                    onMouseEnter={() => handleSetActive(bucket.key)}
+                    onMouseLeave={() => handleSetActive(null)}
+                    onFocus={() => handleSetActive(bucket.key)}
+                    onBlur={() => handleSetActive(null)}
+                    className={`group relative flex flex-col items-center justify-end gap-1.5 min-w-0 cursor-pointer transition-opacity duration-200 focus:outline-none ${
+                      isDimmed ? 'opacity-45' : 'opacity-100'
                     }`}
                   >
-                    {displayCompact}
-                  </span>
-
-                  {/* Bar Column Container */}
-                  <div
-                    className={`${
-                      compact ? 'h-24 sm:h-28' : 'h-32 sm:h-36'
-                    } w-full max-w-[56px] flex items-end justify-center relative transition-all duration-200`}
-                  >
-                    {/* Clean Hover Tooltip */}
-                    {isActive && (
-                      <div
-                        role="tooltip"
-                        data-financial-tooltip="true"
-                        className={`absolute bottom-full mb-2 z-20 pointer-events-none bg-[#141417] border border-[#27272A] rounded-lg px-3 py-2 shadow-xl whitespace-nowrap text-left ${tooltipAlignClass}`}
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${toneStyle.dot}`}
-                          />
-                          <span className="text-[10px] uppercase tracking-wider text-[#A1A1AA]">
-                            {stripEmojis(metric.label)}
-                          </span>
-                        </div>
-                        <p className="text-xs font-semibold tabular-nums text-[#FAFAFA] mt-0.5">
-                          {formatCurrencyByCode(rawVal, currency)}
-                        </p>
-                        {metric.detailLabel && (
-                          <p className="text-[10px] text-[#71717A] mt-0.5">
-                            {stripEmojis(metric.detailLabel)}
-                          </p>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Architectural Bar */}
-                    <div
-                      data-dashboard-fin-bar={barTone}
-                      style={{
-                        height: `${heightPct}%`,
-                        transform:
-                          isRevealed && barsRisen ? 'scaleY(1)' : 'scaleY(0)',
-                        transformOrigin: 'bottom',
-                        transitionProperty:
-                          'transform, opacity, border-color, background-color',
-                        transitionDuration:
-                          !isRevealed || reducedMotion ? '0ms' : '640ms',
-                        transitionTimingFunction:
-                          'cubic-bezier(0.22, 1, 0.36, 1)',
-                        transitionDelay:
-                          isRevealed && barsRisen && !reducedMotion
-                            ? `${idx * 65}ms`
-                            : '0ms',
-                      }}
-                      className={`w-full rounded-t-[3px] relative overflow-hidden ${toneStyle.bar}`}
+                    <span
+                      className={`text-[10px] sm:text-[11px] font-medium tabular-nums truncate max-w-full transition-colors ${
+                        showTopValueLabel
+                          ? isActive
+                            ? 'text-[#FAFAFA]'
+                            : 'text-[#A1A1AA]'
+                          : 'text-transparent select-none'
+                      }`}
                     >
-                      <div
-                        data-dashboard-fin-bar-cap={barTone}
-                        className={`absolute inset-x-0 top-0 h-[2px] ${toneStyle.cap}`}
-                      />
-                    </div>
-                  </div>
+                      {showTopValueLabel
+                        ? formatCompactCurrency(singleValue, currency)
+                        : '—'}
+                    </span>
 
-                  {/* Bottom Label */}
-                  <span
-                    className={`text-[11px] font-medium truncate max-w-full transition-colors ${
-                      isActive ? 'text-[#FAFAFA]' : 'text-[#A1A1AA]'
+                    <div
+                      className={`${
+                        compact ? 'h-24 sm:h-28' : 'h-32 sm:h-36'
+                      } w-full max-w-[56px] flex items-end justify-center gap-1 relative`}
+                    >
+                      {isActive && (
+                        <div
+                          role="tooltip"
+                          data-financial-tooltip="true"
+                          className={`absolute bottom-full mb-2 z-20 pointer-events-none bg-[#141417] border border-[#27272A] rounded-lg px-3 py-2 shadow-xl whitespace-nowrap text-left ${tooltipAlignClass}`}
+                        >
+                          <p className="text-[10px] uppercase tracking-wider text-[#A1A1AA]">
+                            {bucket.fullLabel}
+                          </p>
+                          {showIncomes && (
+                            <div className="flex items-center justify-between gap-3 mt-1">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${BAR_STYLES.incomes.dot}`}
+                                />
+                                <span>Entradas</span>
+                              </span>
+                              <span className="text-xs font-semibold tabular-nums text-[#FAFAFA]">
+                                {formatCurrencyByCode(bucket.incomes, currency)}
+                              </span>
+                            </div>
+                          )}
+                          {showExpenses && (
+                            <div className="flex items-center justify-between gap-3 mt-0.5">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${BAR_STYLES.expenses.dot}`}
+                                />
+                                <span>Saídas</span>
+                              </span>
+                              <span className="text-xs font-semibold tabular-nums text-[#FAFAFA]">
+                                {formatCurrencyByCode(bucket.expenses, currency)}
+                              </span>
+                            </div>
+                          )}
+                          {seriesMode === 'fluxo' && (
+                            <div className="flex items-center justify-between gap-3 mt-1 pt-1 border-t border-[#27272A]">
+                              <span className="text-[10px] text-[#71717A]">
+                                Saldo
+                              </span>
+                              <span className="text-[11px] font-semibold tabular-nums text-[#FAFAFA]">
+                                {formatCurrencyByCode(bucket.net, currency)}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {showIncomes && (
+                        <div
+                          data-dashboard-fin-bar="incomes"
+                          style={{
+                            height: `${incomePct}%`,
+                            transform:
+                              isRevealed && barsRisen
+                                ? 'scaleY(1)'
+                                : 'scaleY(0)',
+                            transformOrigin: 'bottom',
+                            transitionProperty:
+                              'transform, opacity, border-color, background-color',
+                            transitionDuration:
+                              !isRevealed || reducedMotion ? '0ms' : '620ms',
+                            transitionTimingFunction:
+                              'cubic-bezier(0.22, 1, 0.36, 1)',
+                            transitionDelay:
+                              isRevealed && barsRisen && !reducedMotion
+                                ? `${idx * 45}ms`
+                                : '0ms',
+                          }}
+                          className={`${
+                            showExpenses
+                              ? 'w-1/2 max-w-[22px]'
+                              : 'w-full max-w-[40px]'
+                          } rounded-t-[3px] relative overflow-hidden ${
+                            BAR_STYLES.incomes.bar
+                          }`}
+                        >
+                          <div
+                            data-dashboard-fin-bar-cap="incomes"
+                            className={`absolute inset-x-0 top-0 h-[2px] ${BAR_STYLES.incomes.cap}`}
+                          />
+                        </div>
+                      )}
+
+                      {showExpenses && (
+                        <div
+                          data-dashboard-fin-bar="expenses"
+                          style={{
+                            height: `${expensePct}%`,
+                            transform:
+                              isRevealed && barsRisen
+                                ? 'scaleY(1)'
+                                : 'scaleY(0)',
+                            transformOrigin: 'bottom',
+                            transitionProperty:
+                              'transform, opacity, border-color, background-color',
+                            transitionDuration:
+                              !isRevealed || reducedMotion ? '0ms' : '620ms',
+                            transitionTimingFunction:
+                              'cubic-bezier(0.22, 1, 0.36, 1)',
+                            transitionDelay:
+                              isRevealed && barsRisen && !reducedMotion
+                                ? `${idx * 45 + (showIncomes ? 25 : 0)}ms`
+                                : '0ms',
+                          }}
+                          className={`${
+                            showIncomes
+                              ? 'w-1/2 max-w-[22px]'
+                              : 'w-full max-w-[40px]'
+                          } rounded-t-[3px] relative overflow-hidden ${
+                            BAR_STYLES.expenses.bar
+                          }`}
+                        >
+                          <div
+                            data-dashboard-fin-bar-cap="expenses"
+                            className={`absolute inset-x-0 top-0 h-[2px] ${BAR_STYLES.expenses.cap}`}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <span
+                      className={`text-[10px] sm:text-[11px] font-medium truncate max-w-full transition-colors ${
+                        isActive ? 'text-[#FAFAFA]' : 'text-[#A1A1AA]'
+                      }`}
+                    >
+                      {bucket.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            /* 4 Monthly Columns (Dashboard Composition Mode) */
+            <div className="relative z-[1] grid grid-cols-4 gap-3 sm:gap-5 items-end">
+              {metrics.map((metric, idx) => {
+                const barTone = resolveBarTone(metric);
+                const toneStyle = BAR_STYLES[barTone] || BAR_STYLES.balance;
+                const rawVal = Number(metric?.value) || 0;
+                const heightPct = computeHeightPct(rawVal);
+
+                const isActive = isRevealed && activeMetricKey === metric.key;
+                const isDimmed =
+                  isRevealed &&
+                  activeMetricKey !== null &&
+                  activeMetricKey !== metric.key;
+
+                const displayCompact = formatCompactCurrency(
+                  isRevealed ? metric.animatedValue ?? 0 : 0,
+                  currency
+                );
+
+                const tooltipAlignClass =
+                  idx === 0
+                    ? 'left-0'
+                    : idx === metrics.length - 1
+                    ? 'right-0'
+                    : 'left-1/2 -translate-x-1/2';
+
+                return (
+                  <button
+                    key={metric.key}
+                    type="button"
+                    tabIndex={isRevealed ? 0 : -1}
+                    onMouseEnter={() => handleSetActive(metric.key)}
+                    onMouseLeave={() => handleSetActive(null)}
+                    onFocus={() => handleSetActive(metric.key)}
+                    onBlur={() => handleSetActive(null)}
+                    className={`group relative flex flex-col items-center justify-end gap-1.5 min-w-0 cursor-pointer transition-opacity duration-200 focus:outline-none ${
+                      isDimmed ? 'opacity-45' : 'opacity-100'
                     }`}
                   >
-                    {stripEmojis(metric.label)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                    {/* Top Compact Value Label */}
+                    <span
+                      className={`text-[10px] sm:text-[11px] font-medium tabular-nums truncate max-w-full transition-colors ${
+                        isActive ? 'text-[#FAFAFA]' : 'text-[#A1A1AA]'
+                      }`}
+                    >
+                      {displayCompact}
+                    </span>
+
+                    {/* Bar Column Container */}
+                    <div
+                      className={`${
+                        compact ? 'h-24 sm:h-28' : 'h-32 sm:h-36'
+                      } w-full max-w-[56px] flex items-end justify-center relative transition-all duration-200`}
+                    >
+                      {/* Clean Hover Tooltip */}
+                      {isActive && (
+                        <div
+                          role="tooltip"
+                          data-financial-tooltip="true"
+                          className={`absolute bottom-full mb-2 z-20 pointer-events-none bg-[#141417] border border-[#27272A] rounded-lg px-3 py-2 shadow-xl whitespace-nowrap text-left ${tooltipAlignClass}`}
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${toneStyle.dot}`}
+                            />
+                            <span className="text-[10px] uppercase tracking-wider text-[#A1A1AA]">
+                              {stripEmojis(metric.label)}
+                            </span>
+                          </div>
+                          <p className="text-xs font-semibold tabular-nums text-[#FAFAFA] mt-0.5">
+                            {formatCurrencyByCode(rawVal, currency)}
+                          </p>
+                          {metric.detailLabel && (
+                            <p className="text-[10px] text-[#71717A] mt-0.5">
+                              {stripEmojis(metric.detailLabel)}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Architectural Bar */}
+                      <div
+                        data-dashboard-fin-bar={barTone}
+                        style={{
+                          height: `${heightPct}%`,
+                          transform:
+                            isRevealed && barsRisen
+                              ? 'scaleY(1)'
+                              : 'scaleY(0)',
+                          transformOrigin: 'bottom',
+                          transitionProperty:
+                            'transform, opacity, border-color, background-color',
+                          transitionDuration:
+                            !isRevealed || reducedMotion ? '0ms' : '640ms',
+                          transitionTimingFunction:
+                            'cubic-bezier(0.22, 1, 0.36, 1)',
+                          transitionDelay:
+                            isRevealed && barsRisen && !reducedMotion
+                              ? `${idx * 65}ms`
+                              : '0ms',
+                        }}
+                        className={`w-full rounded-t-[3px] relative overflow-hidden ${toneStyle.bar}`}
+                      >
+                        <div
+                          data-dashboard-fin-bar-cap={barTone}
+                          className={`absolute inset-x-0 top-0 h-[2px] ${toneStyle.cap}`}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Bottom Label */}
+                    <span
+                      className={`text-[11px] font-medium truncate max-w-full transition-colors ${
+                        isActive ? 'text-[#FAFAFA]' : 'text-[#A1A1AA]'
+                      }`}
+                    >
+                      {stripEmojis(metric.label)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

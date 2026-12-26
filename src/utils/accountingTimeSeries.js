@@ -94,6 +94,7 @@ function buildWeeklyBuckets(refDate) {
       ),
       incomes: 0,
       expenses: 0,
+      pendingIncomes: 0,
       net: 0,
       count: 0,
     });
@@ -128,6 +129,7 @@ function buildMonthlyBuckets(refDate, monthCount) {
       endDate,
       incomes: 0,
       expenses: 0,
+      pendingIncomes: 0,
       net: 0,
       count: 0,
     });
@@ -218,6 +220,12 @@ export function aggregateFinancialTimeSeries({
   const windowStartMs = buckets[0]?.startDate?.getTime() ?? 0;
   const windowEndMs = buckets[buckets.length - 1]?.endDate?.getTime() ?? 0;
 
+  let totalIncomes = 0;
+  let totalExpenses = 0;
+  let totalPendingIncomes = 0;
+  let maxValue = 0;
+  let hasData = false;
+
   safeEntries.forEach((entry) => {
     if (!entry || typeof entry !== 'object') return;
     if (normalizeCurrencyCode(entry.currency || 'BRL') !== targetCurrency) {
@@ -225,6 +233,47 @@ export function aggregateFinancialTimeSeries({
     }
 
     const { date, amount, include } = resolveEntryDateAndAmount(entry, flowType);
+
+    if (
+      entry.type === 'entrada' &&
+      !entry.isBalanceAdjustment &&
+      entry.status !== 'Cancelado'
+    ) {
+      const billed = parseAccountingAmount(entry.amountBilled ?? entry.amount);
+      const settled = parseAccountingAmount(
+        entry.amountSettled ?? entry.paidAmount ?? entry.receivedAmount
+      );
+      const effectiveSettled =
+        entry.status === 'Pago' && settled <= 0 ? billed : settled;
+      const pending = Math.max(0, billed - effectiveSettled);
+
+      if (pending > 0) {
+        const pendingDate =
+          flowType === 'Realizado'
+            ? parseFlexibleAccountingDate(
+                entry.dueDate || entry.referenceDate || entry.createdAtIso
+              )
+            : date ||
+              parseFlexibleAccountingDate(
+                entry.dueDate || entry.referenceDate || entry.createdAtIso
+              );
+        if (pendingDate) {
+          const pendingMs = pendingDate.getTime();
+          if (pendingMs >= windowStartMs && pendingMs <= windowEndMs) {
+            const pendingBucket = buckets.find(
+              (b) =>
+                pendingMs >= b.startDate.getTime() &&
+                pendingMs <= b.endDate.getTime()
+            );
+            if (pendingBucket) {
+              pendingBucket.pendingIncomes += pending;
+              totalPendingIncomes += pending;
+            }
+          }
+        }
+      }
+    }
+
     if (!include || !date || !Number.isFinite(amount) || amount <= 0) return;
 
     const ms = date.getTime();
@@ -243,11 +292,6 @@ export function aggregateFinancialTimeSeries({
       bucket.count += 1;
     }
   });
-
-  let totalIncomes = 0;
-  let totalExpenses = 0;
-  let maxValue = 0;
-  let hasData = false;
 
   buckets.forEach((b) => {
     b.net = b.incomes - b.expenses;
@@ -278,6 +322,7 @@ export function aggregateFinancialTimeSeries({
     totals: {
       incomes: totalIncomes,
       expenses: totalExpenses,
+      pendingIncomes: totalPendingIncomes,
       net: totalIncomes - totalExpenses,
     },
     maxValue: Math.max(maxValue, 1),
