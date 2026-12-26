@@ -194,24 +194,24 @@ export default function DashboardProjectsWidget({
 
   return (
     <div
-      className={`bg-[#141417] border border-[#27272A] rounded-2xl ${
+      className={`h-full flex flex-col bg-[#141417] border border-[#27272A] rounded-2xl ${
         isCompact ? 'p-4 sm:p-5 space-y-3' : 'p-5 sm:p-6 space-y-4'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#27272A]">
+      <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#27272A]">
         <button
           type="button"
           onClick={() => navigate('/projetos')}
-          className="flex items-start gap-2.5 text-left group cursor-pointer min-w-0"
+          className="flex items-start gap-2.5 text-left group cursor-pointer min-w-0 flex-1"
         >
           <div className="w-8 h-8 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#F4F4F5] shrink-0 mt-0.5">
             <FolderKanban className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h2 className="font-serif text-lg font-medium text-[#FAFAFA] group-hover:underline truncate">
+            <h2 className="font-serif text-lg font-medium text-[#FAFAFA] group-hover:underline leading-snug">
               Projetos
             </h2>
-            <p className="text-xs text-[#A1A1AA] mt-0.5 truncate">
+            <p className="text-xs text-[#A1A1AA] mt-0.5">
               Campanhas, produções e progresso de entregas
             </p>
           </div>
@@ -240,10 +240,13 @@ export default function DashboardProjectsWidget({
             <button
               type="button"
               data-dashboard-expand-btn="true"
-              onClick={onToggleExpand}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleExpand();
+              }}
               aria-expanded={isExpanded}
               title={isExpanded ? 'Recolher módulo' : 'Expandir módulo'}
-              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+              className="dashboard-touch-expand-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer"
             >
               {isExpanded ? (
                 <>
@@ -430,13 +433,13 @@ export default function DashboardProjectsWidget({
           })}
           </div>
 
-          {!isExpanded && hiddenCount > 0 && typeof onToggleExpand === 'function' && (
+          {!isExpanded && hiddenCount > 0 && (
             <button
               type="button"
-              onClick={onToggleExpand}
+              onClick={() => navigate('/projetos')}
               className="w-full pt-1 text-center text-xs font-medium text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors cursor-pointer"
             >
-              Expandir (+{hiddenCount} projetos)
+              Ver todos os projetos (+{hiddenCount}) →
             </button>
           )}
         </div>

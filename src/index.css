@@ -1535,12 +1535,70 @@ html[data-theme='light'] #root [data-financial-gridline='true'] {
   transition: box-shadow 200ms ease, border-color 200ms ease, opacity 180ms ease;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-touch-expand-btn {
+    display: none !important;
+  }
+}
+
+@keyframes dashboard-save-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45), 0 0 0 1px rgba(16, 185, 129, 0.45);
+  }
+  65% {
+    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0), 0 0 0 1px rgba(16, 185, 129, 0.2);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0), 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+@keyframes dashboard-save-pulse-light {
+  0% {
+    box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.38), 0 0 0 1px rgba(5, 150, 105, 0.45);
+  }
+  65% {
+    box-shadow: 0 0 0 6px rgba(5, 150, 105, 0), 0 0 0 1px rgba(5, 150, 105, 0.2);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(5, 150, 105, 0), 0 0 0 0 rgba(5, 150, 105, 0);
+  }
+}
+
+[data-dashboard-save-pulse='active'] {
+  animation: dashboard-save-pulse 850ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+html[data-theme='light'] #root [data-dashboard-save-pulse='active'] {
+  animation: dashboard-save-pulse-light 850ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+html[data-theme='light'] #root [data-dashboard-saved-badge='true'] {
+  background-color: rgba(5, 150, 105, 0.1) !important;
+  border-color: rgba(5, 150, 105, 0.3) !important;
+  color: #047857 !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-saved-badge='true'] * {
+  color: #047857 !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dashboard-widget-shell,
   [data-dashboard-edit-toolbar='true'],
-  [data-dashboard-resize-badge='true'] {
+  [data-dashboard-resize-badge='true'],
+  [data-dashboard-save-pulse='active'],
+  [data-dashboard-grid-saved='pulse'] {
     transition: none !important;
     animation: none !important;
+  }
+
+  [data-dashboard-save-pulse='active'] {
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.45);
+  }
+
+  html[data-theme='light'] #root [data-dashboard-save-pulse='active'] {
+    box-shadow: 0 0 0 1px rgba(5, 150, 105, 0.45) !important;
   }
 }
 

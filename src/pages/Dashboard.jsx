@@ -364,6 +364,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
     isEditMode,
     setIsEditMode,
     isWidgetExpanded,
+    setWidgetExpanded,
     toggleExpandWidget,
     toggleWidgetVisibility,
     setWidgetColSpan,
@@ -396,13 +397,19 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
   const [evaluatingPkg, setEvaluatingPkg] = useState(null);
   const [draggedWidgetId, setDraggedWidgetId] = useState(null);
   const [dropTargetWidgetId, setDropTargetWidgetId] = useState(null);
+  const [isSavePulseActive, setIsSavePulseActive] = useState(false);
+  const [showSavedBadge, setShowSavedBadge] = useState(false);
 
   const toastTimerRef = useRef(null);
+  const savePulseTimerRef = useRef(null);
+  const savedBadgeTimerRef = useRef(null);
   const gridRef = useRef(null);
 
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (savePulseTimerRef.current) clearTimeout(savePulseTimerRef.current);
+      if (savedBadgeTimerRef.current) clearTimeout(savedBadgeTimerRef.current);
     };
   }, []);
 
@@ -433,6 +440,37 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
     toastTimerRef.current = setTimeout(() => {
       setToastMessage(null);
     }, duration);
+  };
+
+  const handleFinishEditing = () => {
+    finishEditing();
+    setDraggedWidgetId(null);
+    setDropTargetWidgetId(null);
+
+    if (savePulseTimerRef.current) clearTimeout(savePulseTimerRef.current);
+    if (savedBadgeTimerRef.current) clearTimeout(savedBadgeTimerRef.current);
+
+    setIsSavePulseActive(true);
+    setShowSavedBadge(true);
+
+    savePulseTimerRef.current = setTimeout(() => {
+      savePulseTimerRef.current = null;
+      setIsSavePulseActive(false);
+    }, 900);
+
+    savedBadgeTimerRef.current = setTimeout(() => {
+      savedBadgeTimerRef.current = null;
+      setShowSavedBadge(false);
+    }, 3200);
+
+    showDashboardToast(
+      {
+        type: 'success',
+        title: 'Layout do Dashboard salvo',
+        subtitle: 'Suas preferências de organização foram aplicadas.',
+      },
+      3500
+    );
   };
 
   useEffect(() => {
@@ -862,6 +900,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
             isLoading={isLoading}
             totalTalents={totalTalents}
             categoryDistribution={categoryDistribution}
+            onNavigate={(url) => navigate(url)}
           />
         );
       case 'activity':
@@ -948,7 +987,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
             <button
               type="button"
               onClick={() =>
-                isEditMode ? finishEditing() : setIsEditMode(true)
+                isEditMode ? handleFinishEditing() : setIsEditMode(true)
               }
               aria-pressed={isEditMode}
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
@@ -962,6 +1001,18 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                 {isEditMode ? 'Concluir edição' : 'Editar Dashboard'}
               </span>
             </button>
+
+            {!isEditMode && showSavedBadge && (
+              <span
+                role="status"
+                aria-live="polite"
+                data-dashboard-saved-badge="true"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs font-medium text-emerald-400 animate-content-fade"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Layout salvo</span>
+              </span>
+            )}
           </div>
         </header>
 
@@ -970,7 +1021,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
             widgets={layout.widgets}
             onToggleVisibility={toggleWidgetVisibility}
             onResetLayout={resetLayout}
-            onFinishEditing={finishEditing}
+            onFinishEditing={handleFinishEditing}
           />
         )}
 
@@ -1064,7 +1115,8 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
           <section
             ref={gridRef}
             aria-label="Módulos do Dashboard"
-            className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start min-w-0"
+            data-dashboard-grid-saved={isSavePulseActive ? 'pulse' : 'idle'}
+            className="grid grid-cols-1 lg:grid-cols-12 grid-flow-dense gap-4 items-stretch min-w-0"
           >
             {visibleWidgets.map((widgetConfig, orderIndex) => {
               const meta = DASHBOARD_WIDGET_BY_ID[widgetConfig.id];
@@ -1084,7 +1136,11 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                     dropTargetWidgetId === widgetConfig.id &&
                     draggedWidgetId !== widgetConfig.id
                   }
+                  isSaveConfirmed={isSavePulseActive}
                   gridRef={gridRef}
+                  onNavigate={(route) => navigate(route)}
+                  onSetExpanded={setWidgetExpanded}
+                  onToggleExpand={toggleExpandWidget}
                   onDragStart={(id) => {
                     setDraggedWidgetId(id);
                     setDropTargetWidgetId(null);

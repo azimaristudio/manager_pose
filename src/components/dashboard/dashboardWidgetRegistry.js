@@ -1,4 +1,4 @@
-export const DASHBOARD_LAYOUT_VERSION = 1;
+export const DASHBOARD_LAYOUT_VERSION = 2;
 
 export const ALLOWED_COL_SPANS = [4, 6, 8, 12];
 export const ALLOWED_HEIGHTS = ['compact', 'tall'];
@@ -20,26 +20,32 @@ export const DASHBOARD_WIDGET_REGISTRY = [
     defaultVisible: true,
     expandable: true,
     expandedColSpan: 12,
+    route: '/contabilidade',
+    routeLabel: 'Contabilidade',
   },
   {
     id: 'pending',
     title: 'Pendências & Avaliações',
     shortTitle: 'Pendências',
-    defaultColSpan: 8,
+    defaultColSpan: 6,
     defaultHeight: 'compact',
     defaultVisible: true,
     expandable: true,
     expandedColSpan: 12,
+    route: '/talentos',
+    routeLabel: 'Talentos',
   },
   {
     id: 'calendar',
     title: 'Agenda & Próximos Eventos',
     shortTitle: 'Agenda',
-    defaultColSpan: 4,
+    defaultColSpan: 6,
     defaultHeight: 'compact',
     defaultVisible: true,
     expandable: true,
     expandedColSpan: 8,
+    route: '/calendario',
+    routeLabel: 'Calendário',
   },
   {
     id: 'envios',
@@ -50,6 +56,8 @@ export const DASHBOARD_WIDGET_REGISTRY = [
     defaultVisible: true,
     expandable: true,
     expandedColSpan: 12,
+    route: '/webmail',
+    routeLabel: 'Envios',
   },
   {
     id: 'projects',
@@ -60,36 +68,44 @@ export const DASHBOARD_WIDGET_REGISTRY = [
     defaultVisible: true,
     expandable: true,
     expandedColSpan: 12,
+    route: '/projetos',
+    routeLabel: 'Projetos',
   },
   {
     id: 'categories',
     title: 'Distribuição por Categoria',
     shortTitle: 'Categorias',
-    defaultColSpan: 4,
+    defaultColSpan: 6,
     defaultHeight: 'compact',
     defaultVisible: true,
     expandable: true,
     expandedColSpan: 8,
-  },
-  {
-    id: 'activity',
-    title: 'Últimas Atualizações do Elenco',
-    shortTitle: 'Atualizações',
-    defaultColSpan: 4,
-    defaultHeight: 'compact',
-    defaultVisible: true,
-    expandable: true,
-    expandedColSpan: 12,
+    route: '/talentos',
+    routeLabel: 'Talentos',
   },
   {
     id: 'birthdays',
     title: 'Aniversariantes do Mês',
     shortTitle: 'Aniversariantes',
-    defaultColSpan: 4,
+    defaultColSpan: 6,
     defaultHeight: 'compact',
     defaultVisible: true,
     expandable: true,
     expandedColSpan: 8,
+    route: '/talentos',
+    routeLabel: 'Talentos',
+  },
+  {
+    id: 'activity',
+    title: 'Últimas Atualizações do Elenco',
+    shortTitle: 'Atualizações',
+    defaultColSpan: 12,
+    defaultHeight: 'compact',
+    defaultVisible: true,
+    expandable: true,
+    expandedColSpan: 12,
+    route: '/talentos',
+    routeLabel: 'Talentos',
   },
 ];
 
@@ -125,6 +141,27 @@ export function clampColSpan(value, fallback = 6) {
     }
   }
   return best;
+}
+
+const LEGACY_V1_DEFAULT_SIGNATURES = [
+  'financial:12:compact:true',
+  'pending:8:compact:true',
+  'calendar:4:compact:true',
+  'envios:6:compact:true',
+  'projects:6:compact:true',
+  'categories:4:compact:true',
+  'activity:4:compact:true',
+  'birthdays:4:compact:true',
+];
+
+function isUnmodifiedLegacyV1Default(widgets) {
+  if (!Array.isArray(widgets) || widgets.length !== LEGACY_V1_DEFAULT_SIGNATURES.length) {
+    return false;
+  }
+  return widgets.every((item, idx) => {
+    const sig = `${item.id}:${item.colSpan}:${item.height}:${item.visible}`;
+    return sig === LEGACY_V1_DEFAULT_SIGNATURES[idx];
+  });
 }
 
 export function sanitizeDashboardLayout(raw) {
@@ -172,6 +209,16 @@ export function sanitizeDashboardLayout(raw) {
     typeof raw.updatedAtMs === 'number' && Number.isFinite(raw.updatedAtMs)
       ? raw.updatedAtMs
       : 0;
+
+  if (
+    Number(raw.version || 1) < DASHBOARD_LAYOUT_VERSION &&
+    isUnmodifiedLegacyV1Default(sanitizedWidgets)
+  ) {
+    return {
+      ...createDefaultDashboardLayout(),
+      updatedAtMs,
+    };
+  }
 
   return {
     version: DASHBOARD_LAYOUT_VERSION,

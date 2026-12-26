@@ -104,25 +104,29 @@ export default function DashboardFinancialWidget({
   return (
     <section
       aria-label="Resumo Financeiro"
-      className={`bg-[#141417] border border-[#27272A] rounded-2xl ${
+      className={`h-full flex flex-col bg-[#141417] border border-[#27272A] rounded-2xl ${
         isCompact ? 'p-4 space-y-3' : 'p-4 sm:p-5 space-y-4'
       }`}
     >
       {/* Header Row (always crisp and accessible) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#F4F4F5] shrink-0">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <button
+          type="button"
+          onClick={onOpenAccounting}
+          className="flex items-center gap-3 min-w-0 text-left group cursor-pointer"
+        >
+          <div className="w-9 h-9 rounded-xl bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#F4F4F5] shrink-0 group-hover:border-zinc-500 transition-colors">
             <Wallet className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h2 className="font-serif text-lg font-medium text-[#FAFAFA] leading-tight">
+            <h2 className="font-serif text-lg font-medium text-[#FAFAFA] leading-snug group-hover:underline decoration-zinc-500 underline-offset-4">
               Resumo Financeiro
             </h2>
-            <p className="text-xs text-[#A1A1AA] truncate">
+            <p className="text-xs text-[#A1A1AA]">
               Totais sincronizados com Contabilidade (BRL)
             </p>
           </div>
-        </div>
+        </button>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {isRevealed && (
@@ -149,10 +153,13 @@ export default function DashboardFinancialWidget({
             <button
               type="button"
               data-dashboard-expand-btn="true"
-              onClick={onToggleExpand}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleExpand();
+              }}
               aria-expanded={isExpanded}
               title={isExpanded ? 'Recolher módulo' : 'Expandir módulo'}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+              className="dashboard-touch-expand-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer"
             >
               {isExpanded ? (
                 <>
@@ -171,7 +178,7 @@ export default function DashboardFinancialWidget({
       </div>
 
       {/* Protected Body with Privacy Shield */}
-      <div className="relative rounded-xl">
+      <div className="relative rounded-xl flex-1">
         <div
           aria-hidden={!isRevealed}
           className={`grid ${
@@ -238,6 +245,7 @@ export default function DashboardFinancialWidget({
         {/* Privacy Shield Overlay */}
         <div
           data-financial-shield="true"
+          data-no-card-nav="true"
           aria-hidden={isRevealed}
           className={`absolute inset-0 z-10 flex items-center justify-center rounded-xl backdrop-blur-md bg-[#09090B]/35 transition-opacity duration-300 ${
             isRevealed

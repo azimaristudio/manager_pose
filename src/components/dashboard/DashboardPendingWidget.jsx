@@ -62,19 +62,23 @@ export default function DashboardPendingWidget({
 
   return (
     <div
-      className={`bg-[#141417] border border-[#27272A] rounded-2xl ${
+      className={`h-full flex flex-col bg-[#141417] border border-[#27272A] rounded-2xl ${
         isCompact ? 'p-4 sm:p-5 space-y-3.5' : 'p-5 sm:p-6 space-y-5'
       }`}
     >
-      <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#27272A]">
-        <div className="min-w-0">
-          <h2 className="font-serif text-lg font-medium text-[#FAFAFA] truncate">
+      <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#27272A]">
+        <button
+          type="button"
+          onClick={() => onNavigate?.('/talentos')}
+          className="text-left group cursor-pointer min-w-0 flex-1"
+        >
+          <h2 className="font-serif text-lg font-medium text-[#FAFAFA] leading-snug group-hover:underline decoration-zinc-500 underline-offset-4">
             Pendências &amp; Avaliações
           </h2>
-          <p className="text-xs text-[#A1A1AA] mt-0.5 truncate">
+          <p className="text-xs text-[#A1A1AA] mt-0.5">
             Atualizações semanais e novos cadastros aguardando revisão
           </p>
-        </div>
+        </button>
 
         <div className="flex items-center gap-2 shrink-0">
           {!isLoading && hasAnyPendingInbox && (
@@ -87,10 +91,13 @@ export default function DashboardPendingWidget({
             <button
               type="button"
               data-dashboard-expand-btn="true"
-              onClick={onToggleExpand}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleExpand();
+              }}
               aria-expanded={isExpanded}
               title={isExpanded ? 'Recolher módulo' : 'Expandir módulo'}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+              className="dashboard-touch-expand-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer"
             >
               {isExpanded ? (
                 <>
@@ -375,13 +382,13 @@ export default function DashboardPendingWidget({
             </div>
           )}
 
-          {!isExpanded && hiddenCount > 0 && typeof onToggleExpand === 'function' && (
+          {!isExpanded && hiddenCount > 0 && typeof onNavigate === 'function' && (
             <button
               type="button"
-              onClick={onToggleExpand}
+              onClick={() => onNavigate('/talentos')}
               className="w-full pt-1 text-center text-xs font-medium text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors cursor-pointer"
             >
-              Expandir para ver todos (+{hiddenCount} pendentes)
+              Ver todas as pendências em Talentos (+{hiddenCount}) →
             </button>
           )}
         </div>

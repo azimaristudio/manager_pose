@@ -145,6 +145,26 @@ export function useDashboardLayout({
     [expandedIds]
   );
 
+  const setWidgetExpanded = useCallback((id, expanded) => {
+    if (!DASHBOARD_WIDGET_BY_ID[id]) return;
+    const shouldExpand = Boolean(expanded);
+    setExpandedIds((prev) => {
+      const hasId = prev.has(id);
+      if (shouldExpand === hasId) return prev;
+      const next = new Set(prev);
+      if (shouldExpand) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const clearExpandedWidgets = useCallback(() => {
+    setExpandedIds((prev) => (prev.size === 0 ? prev : new Set()));
+  }, []);
+
   const toggleExpandWidget = useCallback((id) => {
     if (!DASHBOARD_WIDGET_BY_ID[id]) return;
     setExpandedIds((prev) => {
@@ -256,6 +276,7 @@ export function useDashboardLayout({
 
   const finishEditing = useCallback(() => {
     setIsEditModeState(false);
+    setExpandedIds(new Set());
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -277,6 +298,8 @@ export function useDashboardLayout({
     setIsEditMode,
     expandedIds,
     isWidgetExpanded,
+    setWidgetExpanded,
+    clearExpandedWidgets,
     toggleExpandWidget,
     toggleWidgetVisibility,
     setWidgetColSpan,

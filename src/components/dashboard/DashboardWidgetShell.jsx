@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -13,6 +13,9 @@ import {
 } from './dashboardWidgetRegistry';
 import { getPrefersReducedMotion } from '../../hooks/useFinancialAnimations';
 
+const HOVER_INTENT_DELAY_MS = 200;
+const HOVER_LEAVE_DELAY_MS = 120;
+
 export default function DashboardWidgetShell({
   widgetConfig,
   meta,
@@ -22,7 +25,11 @@ export default function DashboardWidgetShell({
   isExpanded = false,
   isDragged = false,
   isDropTarget = false,
+  isSaveConfirmed = false,
   gridRef,
+  onNavigate,
+  onSetExpanded,
+  onToggleExpand,
   onDragStart,
   onDragOver,
   onDragLeave,
@@ -42,14 +49,35 @@ export default function DashboardWidgetShell({
   const prevRectRef = useRef(null);
   const resizeStateRef = useRef(null);
   const livePreviewRef = useRef(null);
+  const hoverEnterTimerRef = useRef(null);
+  const hoverLeaveTimerRef = useRef(null);
   livePreviewRef.current = livePreview;
 
+  const clearHoverTimers = useCallback(() => {
+    if (hoverEnterTimerRef.current) {
+      clearTimeout(hoverEnterTimerRef.current);
+      hoverEnterTimerRef.current = null;
+    }
+    if (hoverLeaveTimerRef.current) {
+      clearTimeout(hoverLeaveTimerRef.current);
+      hoverLeaveTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isEditMode || isResizing) {
+      clearHoverTimers();
+    }
+  }, [isEditMode, isResizing, clearHoverTimers]);
+
+  useEffect(() => {
+    return () => {
+      clearHoverTimers();
+    };
+  }, [clearHoverTimers]);
+
   const activeColSpan =
-    isResizing && livePreview
-      ? livePreview.colSpan
-      : isExpanded && !isEditMode
-      ? Math.max(widgetConfig.colSpan, meta?.expandedColSpan || 12)
-      : widgetConfig.colSpan;
+    isResizing && livePreview ? livePreview.colSpan : widgetConfig.colSpan;
 
   const activeHeight =
     isResizing && livePreview ? livePreview.height : widgetConfig.height;
@@ -231,6 +259,81 @@ export default function DashboardWidgetShell({
     }
   };
 
+  const handlePointerEnter = (e) => {
+    if (isEditMode || isResizing || !meta?.expandable) return;
+    if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') {
+      return;
+    }
+    if (hoverLeaveTimerRef.current) {
+      clearTimeout(hoverLeaveTimerRef.current);
+      hoverLeaveTimerRef.current = null;
+    }
+    if (hoverEnterTimerRef.current) {
+      clearTimeout(hoverEnterTimerRef.current);
+    }
+    hoverEnterTimerRef.current = setTimeout(() => {
+      hoverEnterTimerRef.current = null;
+      onSetExpanded?.(widgetConfig.id, true);
+    }, HOVER_INTENT_DELAY_MS);
+  };
+
+  const handlePointerLeave = (e) => {
+    if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') {
+      return;
+    }
+    if (hoverEnterTimerRef.current) {
+      clearTimeout(hoverEnterTimerRef.current);
+      hoverEnterTimerRef.current = null;
+    }
+    if (!isExpanded) return;
+    if (hoverLeaveTimerRef.current) {
+      clearTimeout(hoverLeaveTimerRef.current);
+    }
+    hoverLeaveTimerRef.current = setTimeout(() => {
+      hoverLeaveTimerRef.current = null;
+      onSetExpanded?.(widgetConfig.id, false);
+    }, HOVER_LEAVE_DELAY_MS);
+  };
+
+  const handleFocus = (e) => {
+    if (isEditMode || isResizing || !meta?.expandable) return;
+    if (typeof e.target?.matches === 'function' && e.target.matches(':focus-visible')) {
+      if (hoverLeaveTimerRef.current) {
+        clearTimeout(hoverLeaveTimerRef.current);
+        hoverLeaveTimerRef.current = null;
+      }
+      onSetExpanded?.(widgetConfig.id, true);
+    }
+  };
+
+  const handleBlur = (e) => {
+    if (isEditMode || isResizing) return;
+    if (e.currentTarget && !e.currentTarget.contains(e.relatedTarget)) {
+      clearHoverTimers();
+      onSetExpanded?.(widgetConfig.id, false);
+    }
+  };
+
+  const handleCardClick = (e) => {
+    if (isEditMode || isResizing || !meta?.route) return;
+    const selectedText =
+      typeof window !== 'undefined' && typeof window.getSelection === 'function'
+        ? window.getSelection()?.toString?.().trim()
+        : '';
+    if (selectedText) return;
+    const targetEl = e.target;
+    if (
+      targetEl &&
+      typeof targetEl.closest === 'function' &&
+      targetEl.closest(
+        'button, a, input, select, textarea, [role="button"], [data-no-card-nav="true"]'
+      )
+    ) {
+      return;
+    }
+    onNavigate?.(meta.route);
+  };
+
   const widgetCardState = isEditMode
     ? 'editing'
     : isExpanded
@@ -245,13 +348,21 @@ export default function DashboardWidgetShell({
       data-dashboard-widget-id={widgetConfig.id}
       data-dashboard-widget-card={widgetCardState}
       data-dashboard-drop-target={isDropTarget ? 'active' : 'idle'}
+      data-dashboard-save-pulse={isSaveConfirmed ? 'active' : 'idle'}
       draggable={isEditMode && !isResizing}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+      onClick={handleCardClick}
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDragLeave={() => onDragLeave?.(widgetConfig.id)}
       onDrop={handleDrop}
       onDragEnd={() => onDragEnd?.()}
-      className={`dashboard-widget-shell relative min-w-0 col-span-1 ${colSpanClass} ${rowSpanClass} rounded-2xl transition-shadow duration-200 ${
+      className={`dashboard-widget-shell relative min-w-0 h-full flex flex-col col-span-1 ${colSpanClass} ${rowSpanClass} rounded-2xl transition-shadow duration-200 ${
+        !isEditMode && meta?.route ? 'cursor-pointer' : ''
+      } ${
         isDragged ? 'opacity-50 scale-[0.99]' : 'opacity-100'
       } ${
         isDropTarget
@@ -366,13 +477,18 @@ export default function DashboardWidgetShell({
         </div>
       )}
 
-      <div className="min-w-0">
+      <div
+        className={`min-w-0 flex-1 flex flex-col ${
+          isEditMode ? 'pointer-events-none select-none' : ''
+        }`}
+      >
         {typeof children === 'function'
           ? children({
               colSpan: activeColSpan,
               density,
               isExpanded: isExpanded && !isEditMode,
               isEditMode,
+              onToggleExpand: () => onToggleExpand?.(widgetConfig.id),
             })
           : children}
       </div>

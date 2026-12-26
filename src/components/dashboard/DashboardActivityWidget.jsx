@@ -53,26 +53,30 @@ export default function DashboardActivityWidget({
   colSpan = 4,
 }) {
   const isCompact = !isExpanded && density === 'compact';
-  const maxItems = isExpanded ? 20 : density === 'tall' ? 7 : 3;
+  const maxItems = isExpanded ? 16 : density === 'tall' ? 8 : colSpan >= 8 ? 6 : 3;
   const visibleLogs = activityLogs.slice(0, maxItems);
   const hiddenLogsCount = Math.max(0, activityLogs.length - visibleLogs.length);
-  const useTwoColumns = isExpanded && colSpan >= 8 && visibleLogs.length > 4;
+  const useTwoColumns = colSpan >= 8 && visibleLogs.length > 2;
 
   return (
     <div
-      className={`bg-[#141417] border border-[#27272A] rounded-2xl ${
+      className={`h-full flex flex-col bg-[#141417] border border-[#27272A] rounded-2xl ${
         isCompact ? 'p-4 sm:p-5 space-y-3' : 'p-5 sm:p-6 space-y-4'
       }`}
     >
-      <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#27272A]">
-        <div className="min-w-0">
-          <h2 className="font-serif text-lg font-medium text-[#FAFAFA] truncate">
+      <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#27272A]">
+        <button
+          type="button"
+          onClick={() => onNavigate?.('/talentos')}
+          className="text-left group cursor-pointer min-w-0 flex-1"
+        >
+          <h2 className="font-serif text-lg font-medium text-[#FAFAFA] leading-snug group-hover:underline decoration-zinc-500 underline-offset-4">
             Últimas Atualizações do Elenco
           </h2>
-          <p className="text-xs text-[#A1A1AA] mt-0.5 truncate">
+          <p className="text-xs text-[#A1A1AA] mt-0.5">
             Criações, edições e exclusões recentes com autor e horário
           </p>
-        </div>
+        </button>
 
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -87,10 +91,13 @@ export default function DashboardActivityWidget({
             <button
               type="button"
               data-dashboard-expand-btn="true"
-              onClick={onToggleExpand}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleExpand();
+              }}
               aria-expanded={isExpanded}
               title={isExpanded ? 'Recolher módulo' : 'Expandir módulo'}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+              className="dashboard-touch-expand-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer"
             >
               {isExpanded ? (
                 <>
@@ -292,17 +299,15 @@ export default function DashboardActivityWidget({
             })}
           </div>
 
-          {!isExpanded &&
-            hiddenLogsCount > 0 &&
-            typeof onToggleExpand === 'function' && (
-              <button
-                type="button"
-                onClick={onToggleExpand}
-                className="w-full pt-1 text-center text-xs font-medium text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors cursor-pointer"
-              >
-                Expandir (+{hiddenLogsCount} atualizações)
-              </button>
-            )}
+          {!isExpanded && hiddenLogsCount > 0 && typeof onOpenFullLog === 'function' && (
+            <button
+              type="button"
+              onClick={onOpenFullLog}
+              className="w-full pt-1 text-center text-xs font-medium text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors cursor-pointer"
+            >
+              Ver log completo (+{hiddenLogsCount} atualizações) →
+            </button>
+          )}
         </div>
       ) : recentTalents.length === 0 ? (
         <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-5 text-center text-xs text-[#71717A]">
