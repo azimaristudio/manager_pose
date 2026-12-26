@@ -218,7 +218,7 @@ export default function DashboardFinancialWidget({
 
           {/* Right Compact Interactive Comparison Chart */}
           <div className="lg:col-span-7 bg-[#09090B] border border-[#27272A] rounded-xl p-3.5 sm:p-4 flex flex-col justify-between min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#27272A]/70">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#27272A]">
               <span className="text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
                 Comparativo Financeiro (BRL)
               </span>
@@ -237,8 +237,8 @@ export default function DashboardFinancialWidget({
                 aria-hidden="true"
                 className="absolute inset-x-0 top-4 bottom-7 flex flex-col justify-between pointer-events-none"
               >
-                <div className="border-t border-dashed border-[#27272A]/70" />
-                <div className="border-t border-dashed border-[#27272A]/50" />
+                <div className="border-t border-dashed border-[#27272A] opacity-70" />
+                <div className="border-t border-dashed border-[#27272A] opacity-50" />
                 <div className="border-t border-[#27272A]" />
               </div>
 
@@ -265,18 +265,27 @@ export default function DashboardFinancialWidget({
                         isDimmed ? 'opacity-45' : 'opacity-100'
                       }`}
                     >
-                      <span className="text-[10px] font-medium text-[#A1A1AA] group-hover:text-[#F4F4F5] tabular-nums truncate max-w-full">
+                      <span
+                        className={`text-[10px] font-medium tabular-nums truncate max-w-full transition-colors ${
+                          isActive ? 'text-[#FAFAFA]' : 'text-[#A1A1AA]'
+                        }`}
+                      >
                         {metric.compact}
                       </span>
                       <div className="w-full max-w-[44px] h-16 flex items-end justify-center">
                         <div
+                          data-financial-bar={metric.key}
                           style={{ height: `${metric.heightPct}%` }}
                           className={`w-full rounded-t-lg transition-all duration-300 ${
                             isActive ? metric.barActiveClass : metric.barClass
                           }`}
                         />
                       </div>
-                      <span className="text-[11px] font-medium text-[#A1A1AA] group-hover:text-[#FAFAFA] truncate max-w-full">
+                      <span
+                        className={`text-[11px] font-medium truncate max-w-full transition-colors ${
+                          isActive ? 'text-[#FAFAFA]' : 'text-[#A1A1AA]'
+                        }`}
+                      >
                         {metric.shortLabel}
                       </span>
                     </button>
@@ -288,21 +297,25 @@ export default function DashboardFinancialWidget({
         </div>
 
         {/* Privacy Shield Overlay */}
-        {!isRevealed && (
-          <div
-            data-financial-shield="true"
-            className="absolute inset-0 z-10 flex items-center justify-center rounded-xl backdrop-blur-md bg-[#09090B]/35 transition-opacity duration-300"
+        <div
+          data-financial-shield="true"
+          aria-hidden={isRevealed}
+          className={`absolute inset-0 z-10 flex items-center justify-center rounded-xl backdrop-blur-md bg-[#09090B]/35 transition-opacity duration-300 ${
+            isRevealed
+              ? 'opacity-0 pointer-events-none'
+              : 'opacity-100'
+          }`}
+        >
+          <button
+            type="button"
+            tabIndex={isRevealed ? -1 : 0}
+            onClick={() => setIsRevealed(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold shadow-lg transition-colors cursor-pointer"
           >
-            <button
-              type="button"
-              onClick={() => setIsRevealed(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold shadow-lg transition-colors cursor-pointer"
-            >
-              <Eye className="w-3.5 h-3.5" />
-              <span>Visualizar</span>
-            </button>
-          </div>
-        )}
+            <Eye className="w-3.5 h-3.5" />
+            <span>Visualizar</span>
+          </button>
+        </div>
       </div>
     </section>
   );

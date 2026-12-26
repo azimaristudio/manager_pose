@@ -1443,3 +1443,19 @@ html[data-theme='light'] #root [data-stats-bar-fill='true'] {
 html[data-theme='light'] #root [data-financial-shield='true'] {
   background-color: rgba(248, 249, 250, 0.55) !important;
 }
+
+html[data-theme='light'] #root [data-financial-bar='balance'] {
+  background-color: #0284c7 !important;
+}
+
+html[data-theme='light'] #root [data-financial-bar='incomes'] {
+  background-color: #059669 !important;
+}
+
+html[data-theme='light'] #root [data-financial-bar='expenses'] {
+  background-color: #dc2626 !important;
+}
+
+html[data-theme='light'] #root [data-financial-bar='pending'] {
+  background-color: #d97706 !important;
+}
