@@ -1535,13 +1535,15 @@ export default function Talentos({
                     onClick={handleOpenSelectedInCompoMake}
                     className="w-full px-3.5 py-2 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
                   >
-                    <img
-                      src="/composite_maker.webp"
-                      alt=""
-                      aria-hidden="true"
-                      data-header-icon-invert="true"
-                      className="w-5 h-5 object-contain shrink-0"
-                    />
+                    <span className="inline-flex items-center justify-center w-[22px] h-[17px] overflow-hidden shrink-0">
+                      <img
+                        src="/composite_maker.webp"
+                        alt=""
+                        aria-hidden="true"
+                        data-header-icon-invert="true"
+                        className="w-full h-full object-cover scale-[2.05]"
+                      />
+                    </span>
                     <span>Abrir no CompositeMaker</span>
                   </button>
                   <button

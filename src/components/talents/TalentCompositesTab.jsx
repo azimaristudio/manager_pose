@@ -571,13 +571,15 @@ export default function TalentCompositesTab({
               onClick={() => onOpenCompoMake(talent)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-xs font-semibold text-[#09090B] transition-colors cursor-pointer shrink-0"
             >
-              <img
-                src="/composite_maker.webp"
-                alt=""
-                aria-hidden="true"
-                data-header-icon-invert="inverted"
-                className="w-5 h-5 object-contain shrink-0"
-              />
+              <span className="inline-flex items-center justify-center w-[22px] h-[17px] overflow-hidden shrink-0">
+                <img
+                  src="/composite_maker.webp"
+                  alt=""
+                  aria-hidden="true"
+                  data-header-icon-invert="inverted"
+                  className="w-full h-full object-cover scale-[2.05]"
+                />
+              </span>
               <span>Abrir no CompositeMaker</span>
             </button>
           )}
@@ -798,13 +800,15 @@ export default function TalentCompositesTab({
               onClick={() => onOpenCompoMake(talent)}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-medium transition-colors cursor-pointer"
             >
-              <img
-                src="/composite_maker.webp"
-                alt=""
-                aria-hidden="true"
-                data-header-icon-invert="inverted"
-                className="w-5 h-5 object-contain shrink-0"
-              />
+              <span className="inline-flex items-center justify-center w-[22px] h-[17px] overflow-hidden shrink-0">
+                <img
+                  src="/composite_maker.webp"
+                  alt=""
+                  aria-hidden="true"
+                  data-header-icon-invert="inverted"
+                  className="w-full h-full object-cover scale-[2.05]"
+                />
+              </span>
               <span>Abrir no CompositeMaker</span>
             </button>
           )}

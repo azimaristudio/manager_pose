@@ -906,23 +906,47 @@ html[data-theme='light']
 
 /* Header black-line-art PNG/WEBP icons: invert to crisp white in Dark Mode, original black in Light Mode */
 [data-header-icon-invert='true'] {
-  filter: invert(1);
+  filter: invert(1) brightness(1.15) contrast(1.2);
   mix-blend-mode: screen;
+  image-rendering: auto;
+  transform: translateZ(0);
 }
 
 html[data-theme='light'] #root [data-header-icon-invert='true'] {
-  filter: none !important;
+  filter: contrast(1.15) !important;
   mix-blend-mode: multiply !important;
 }
 
 [data-header-icon-invert='inverted'] {
-  filter: none;
+  filter: contrast(1.15);
   mix-blend-mode: multiply;
+  image-rendering: auto;
+  transform: translateZ(0);
 }
 
 html[data-theme='light'] #root [data-header-icon-invert='inverted'] {
-  filter: invert(1) !important;
+  filter: invert(1) brightness(1.15) contrast(1.2) !important;
   mix-blend-mode: screen !important;
+}
+
+/* Transparent RGBA Support icon: clean anti-aliased rendering without blend halos */
+[data-header-icon-support='true'] {
+  filter: brightness(0) invert(0.88);
+  image-rendering: auto;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+button:hover [data-header-icon-support='true'] {
+  filter: brightness(0) invert(1);
+}
+
+html[data-theme='light'] #root [data-header-icon-support='true'] {
+  filter: brightness(0) opacity(0.75) !important;
+}
+
+html[data-theme='light'] #root button:hover [data-header-icon-support='true'] {
+  filter: brightness(0) opacity(1) !important;
 }
 
 /* Pending Actions: High-Contrast Badges, Banners & Highlights (Dark & Light Modes) */

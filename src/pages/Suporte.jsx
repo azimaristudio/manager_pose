@@ -7,7 +7,6 @@ import {
   MessageSquare,
   Phone,
 } from 'lucide-react';
-import PageHeader from '../components/ui/PageHeader';
 
 const SUPPORT_EMAIL = 'posemanager@gmail.com';
 const SUPPORT_PHONE_DISPLAY = '+55 (81) 98101-1403';
@@ -61,20 +60,28 @@ export default function Suporte() {
   };
 
   return (
-    <div className="w-full max-w-5xl space-y-6 pb-12">
-      <PageHeader
-        title="Suporte"
-        subtitle="Canais diretos de atendimento para suporte técnico e dúvidas sobre o Pose Manager"
-      />
+    <div className="w-full max-w-4xl mx-auto space-y-8 pb-12">
+      <header className="flex flex-col items-center text-center space-y-2.5 pt-2">
+        <div
+          aria-hidden="true"
+          className="w-10 h-[2px] rounded-full bg-[#FAFAFA]"
+        />
+        <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[#F4F4F5] leading-tight">
+          Suporte
+        </h1>
+        <p className="text-xs sm:text-sm text-[#A1A1AA] max-w-xl">
+          Canais diretos de atendimento para suporte técnico e dúvidas sobre o Pose Manager
+        </p>
+      </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 max-w-3xl mx-auto">
         {/* E-mail */}
         <section
           aria-label="Atendimento por e-mail"
-          className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5"
+          className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 flex flex-col items-center text-center justify-between gap-5"
         >
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
+          <div className="space-y-3 w-full flex flex-col items-center">
+            <div className="flex flex-col items-center gap-2.5">
               <div className="w-10 h-10 rounded-xl bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#F4F4F5] shrink-0">
                 <Mail className="w-4 h-4" />
               </div>
@@ -88,7 +95,7 @@ export default function Suporte() {
               </div>
             </div>
 
-            <div className="bg-[#09090B] border border-[#27272A] rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+            <div className="w-full bg-[#09090B] border border-[#27272A] rounded-xl px-4 py-3 flex flex-wrap items-center justify-center gap-3">
               <a
                 href={`mailto:${SUPPORT_EMAIL}`}
                 className="text-sm sm:text-base font-medium text-[#F4F4F5] hover:underline underline-offset-4 truncate"
@@ -116,7 +123,7 @@ export default function Suporte() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1 w-full">
             <a
               href={`mailto:${SUPPORT_EMAIL}`}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors"
@@ -130,10 +137,10 @@ export default function Suporte() {
         {/* Telefone / WhatsApp */}
         <section
           aria-label="Atendimento por Telefone e WhatsApp"
-          className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5"
+          className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 flex flex-col items-center text-center justify-between gap-5"
         >
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
+          <div className="space-y-3 w-full flex flex-col items-center">
+            <div className="flex flex-col items-center gap-2.5">
               <div className="w-10 h-10 rounded-xl bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#F4F4F5] shrink-0">
                 <Phone className="w-4 h-4" />
               </div>
@@ -147,7 +154,7 @@ export default function Suporte() {
               </div>
             </div>
 
-            <div className="bg-[#09090B] border border-[#27272A] rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+            <div className="w-full bg-[#09090B] border border-[#27272A] rounded-xl px-4 py-3 flex flex-wrap items-center justify-center gap-3">
               <a
                 href={SUPPORT_PHONE_TEL}
                 className="text-sm sm:text-base font-medium text-[#F4F4F5] hover:underline underline-offset-4 tabular-nums truncate"
@@ -175,7 +182,7 @@ export default function Suporte() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1 w-full">
             <a
               href={SUPPORT_WHATSAPP_URL}
               target="_blank"
@@ -197,7 +204,7 @@ export default function Suporte() {
         </section>
       </div>
 
-      <div className="bg-[#141417] border border-[#27272A] rounded-2xl px-5 py-4 text-xs text-[#A1A1AA] leading-relaxed">
+      <div className="max-w-3xl mx-auto bg-[#141417] border border-[#27272A] rounded-2xl px-6 py-4 text-xs text-[#A1A1AA] leading-relaxed text-center">
         Ao entrar em contato, informe o nome da tela ou módulo em que você precisa de auxílio para agilizar o atendimento.
       </div>
     </div>

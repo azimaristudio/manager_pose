@@ -308,14 +308,16 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               aria-label="CompositeMaker"
               className="p-1.5 hover:bg-[#141417] hover:text-[#F4F4F5] rounded-lg transition-colors cursor-pointer flex items-center justify-center"
             >
-              <img
-                src={COMPOSITE_MAKER_ICON_SRC}
-                alt="CompositeMaker"
-                loading="eager"
-                decoding="async"
-                data-header-icon-invert="true"
-                className="w-5 h-5 object-contain shrink-0"
-              />
+              <span className="inline-flex items-center justify-center w-[26px] h-[20px] overflow-hidden shrink-0">
+                <img
+                  src={COMPOSITE_MAKER_ICON_SRC}
+                  alt="CompositeMaker"
+                  loading="eager"
+                  decoding="async"
+                  data-header-icon-invert="true"
+                  className="w-full h-full object-cover scale-[2.05]"
+                />
+              </span>
             </button>
 
             {/* 2º Ícone: Pasta (Contratos) */}
@@ -437,8 +439,8 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                 alt="Suporte"
                 loading="eager"
                 decoding="async"
-                data-header-icon-invert="true"
-                className="w-5 h-5 object-contain shrink-0"
+                data-header-icon-support="true"
+                className="w-5 h-5 object-contain shrink-0 transition-[filter] duration-150"
               />
             </button>
           </div>
@@ -603,14 +605,16 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               className="w-full px-3.5 py-2.5 rounded-lg text-left text-sm text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5] transition-colors cursor-pointer flex items-center justify-between gap-2"
             >
               <span className="inline-flex items-center gap-2">
-                <img
-                  src={COMPOSITE_MAKER_ICON_SRC}
-                  alt="CompositeMaker"
-                  loading="eager"
-                  decoding="async"
-                  data-header-icon-invert="true"
-                  className="w-5 h-5 object-contain shrink-0"
-                />
+                <span className="inline-flex items-center justify-center w-[26px] h-[20px] overflow-hidden shrink-0">
+                  <img
+                    src={COMPOSITE_MAKER_ICON_SRC}
+                    alt="CompositeMaker"
+                    loading="eager"
+                    decoding="async"
+                    data-header-icon-invert="true"
+                    className="w-full h-full object-cover scale-[2.05]"
+                  />
+                </span>
                 <span>CompositeMaker</span>
               </span>
             </button>
@@ -634,8 +638,8 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                 alt="Suporte"
                 loading="eager"
                 decoding="async"
-                data-header-icon-invert="true"
-                className="w-5 h-5 object-contain shrink-0"
+                data-header-icon-support="true"
+                className="w-5 h-5 object-contain shrink-0 transition-[filter] duration-150"
               />
               <span>Suporte</span>
             </span>
