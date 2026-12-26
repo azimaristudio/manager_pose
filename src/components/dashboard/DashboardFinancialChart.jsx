@@ -47,6 +47,7 @@ export default function DashboardFinancialChart({
   activeMetricKey = null,
   onActiveMetricChange,
   currency = 'BRL',
+  compact = false,
 }) {
   const { maxAbsValue, hasData, yAxisTicks } = useMemo(() => {
     const peak = metrics.reduce((acc, item) => {
@@ -105,10 +106,12 @@ export default function DashboardFinancialChart({
   return (
     <div
       data-financial-chart-canvas="true"
-      className="bg-[#09090B] border border-[#27272A] rounded-xl p-4 sm:p-5 h-full flex flex-col justify-between min-w-0"
+      className={`bg-[#09090B] border border-[#27272A] rounded-xl ${
+        compact ? 'p-3 sm:p-4' : 'p-4 sm:p-5'
+      } h-full flex flex-col justify-between min-w-0`}
     >
       {/* Editorial Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#27272A]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#27272A]">
         <span className="text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
           Composição Mensal ({currency})
         </span>
@@ -118,7 +121,7 @@ export default function DashboardFinancialChart({
       </div>
 
       {/* Plot Area */}
-      <div className="pt-6 pb-0.5 flex items-stretch gap-3 min-w-0">
+      <div className={`${compact ? 'pt-4' : 'pt-6'} pb-0.5 flex items-stretch gap-3 min-w-0`}>
         {/* Left Y-Axis Scale */}
         <div
           aria-hidden="true"
@@ -212,7 +215,11 @@ export default function DashboardFinancialChart({
                   </span>
 
                   {/* Bar Column Container */}
-                  <div className="h-32 sm:h-36 w-full max-w-[56px] flex items-end justify-center relative">
+                  <div
+                    className={`${
+                      compact ? 'h-24 sm:h-28' : 'h-32 sm:h-36'
+                    } w-full max-w-[56px] flex items-end justify-center relative transition-all duration-200`}
+                  >
                     {/* Clean Hover Tooltip */}
                     {isActive && (
                       <div

@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Wallet } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Maximize2, Minimize2, Wallet } from 'lucide-react';
 import { formatCurrencyByCode } from '../../utils/accountingLedger';
 import { useRollingCurrencyCounters } from '../../hooks/useFinancialAnimations';
 import DashboardFinancialChart from './DashboardFinancialChart';
@@ -7,6 +7,11 @@ import DashboardFinancialChart from './DashboardFinancialChart';
 export default function DashboardFinancialWidget({
   ledger,
   onOpenAccounting,
+  colSpan = 12,
+  density = 'compact',
+  isExpanded = false,
+  onToggleExpand,
+  isEditMode = false,
 }) {
   const [isRevealed, setIsRevealed] = useState(false);
   const [activeMetricKey, setActiveMetricKey] = useState(null);
@@ -93,16 +98,21 @@ export default function DashboardFinancialWidget({
     ]
   );
 
+  const isWide = colSpan >= 8;
+  const isCompact = !isExpanded && density === 'compact';
+
   return (
     <section
       aria-label="Resumo Financeiro"
-      className="bg-[#141417] border border-[#27272A] rounded-2xl p-4 sm:p-5 space-y-4"
+      className={`bg-[#141417] border border-[#27272A] rounded-2xl ${
+        isCompact ? 'p-4 space-y-3' : 'p-4 sm:p-5 space-y-4'
+      }`}
     >
       {/* Header Row (always crisp and accessible) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#F4F4F5] shrink-0">
-            <Wallet className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-xl bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#F4F4F5] shrink-0">
+            <Wallet className="w-4 h-4" />
           </div>
           <div className="min-w-0">
             <h2 className="font-serif text-lg font-medium text-[#FAFAFA] leading-tight">
@@ -119,7 +129,7 @@ export default function DashboardFinancialWidget({
             <button
               type="button"
               onClick={handleHide}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
             >
               <EyeOff className="w-3.5 h-3.5 text-[#A1A1AA]" />
               <span>Ocultar</span>
@@ -129,11 +139,34 @@ export default function DashboardFinancialWidget({
           <button
             type="button"
             onClick={onOpenAccounting}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#27272A] text-xs font-medium text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#27272A] text-xs font-medium text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer"
           >
             <span>Abrir Contabilidade</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
+
+          {!isEditMode && typeof onToggleExpand === 'function' && (
+            <button
+              type="button"
+              data-dashboard-expand-btn="true"
+              onClick={onToggleExpand}
+              aria-expanded={isExpanded}
+              title={isExpanded ? 'Recolher módulo' : 'Expandir módulo'}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+            >
+              {isExpanded ? (
+                <>
+                  <Minimize2 className="w-3 h-3" />
+                  <span className="hidden sm:inline">Recolher</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3 h-3" />
+                  <span className="hidden sm:inline">Expandir</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -141,14 +174,16 @@ export default function DashboardFinancialWidget({
       <div className="relative rounded-xl">
         <div
           aria-hidden={!isRevealed}
-          className={`grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch transition-all duration-300 ${
+          className={`grid ${
+            isWide ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1'
+          } gap-3.5 items-stretch transition-all duration-300 ${
             isRevealed
               ? 'grayscale-0 blur-0 opacity-100'
               : 'grayscale blur-sm select-none pointer-events-none opacity-80'
           }`}
         >
           {/* Left 2x2 KPI Readouts */}
-          <div className="lg:col-span-5 grid grid-cols-2 gap-2.5">
+          <div className={`${isWide ? 'lg:col-span-5' : ''} grid grid-cols-2 gap-2.5`}>
             {metrics.map((metric) => {
               const isActive = activeMetricKey === metric.key;
               return (
@@ -188,13 +223,14 @@ export default function DashboardFinancialWidget({
           </div>
 
           {/* Right Executive 4-Column Monthly Chart */}
-          <div className="lg:col-span-7 min-w-0">
+          <div className={`${isWide ? 'lg:col-span-7' : ''} min-w-0`}>
             <DashboardFinancialChart
               metrics={metrics}
               isRevealed={isRevealed}
               activeMetricKey={activeMetricKey}
               onActiveMetricChange={setActiveMetricKey}
               currency="BRL"
+              compact={isCompact}
             />
           </div>
         </div>

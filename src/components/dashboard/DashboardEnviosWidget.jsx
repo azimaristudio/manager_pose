@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   Clock,
   Link2,
+  Maximize2,
+  Minimize2,
   Plus,
   Send,
 } from 'lucide-react';
@@ -30,6 +32,11 @@ export default function DashboardEnviosWidget({
   activityLogs = [],
   talents = [],
   isParentLoading = false,
+  colSpan = 6,
+  density = 'compact',
+  isExpanded = false,
+  onToggleExpand,
+  isEditMode = false,
 }) {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -78,10 +85,14 @@ export default function DashboardEnviosWidget({
     [allDispatches]
   );
 
+  const isCompact = !isExpanded && density === 'compact';
+  const maxDispatches = isExpanded ? 12 : density === 'tall' ? 5 : 2;
   const recentDispatches = useMemo(
-    () => allDispatches.slice(0, 3),
-    [allDispatches]
+    () => allDispatches.slice(0, maxDispatches),
+    [allDispatches, maxDispatches]
   );
+  const hiddenCount = Math.max(0, allDispatches.length - recentDispatches.length);
+  const useTwoColumns = isExpanded && colSpan >= 8 && recentDispatches.length > 3;
 
   const isLoading = isParentLoading || invitesLoading;
 
@@ -137,8 +148,12 @@ export default function DashboardEnviosWidget({
   ];
 
   return (
-    <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#27272A]">
+    <div
+      className={`bg-[#141417] border border-[#27272A] rounded-2xl ${
+        isCompact ? 'p-4 sm:p-5 space-y-3' : 'p-5 sm:p-6 space-y-4'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#27272A]">
         <button
           type="button"
           onClick={() => navigate('/webmail')}
@@ -172,14 +187,41 @@ export default function DashboardEnviosWidget({
             onClick={() => navigate('/webmail')}
             className="inline-flex items-center gap-1 text-xs font-medium text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors cursor-pointer"
           >
-            <span>Abrir Envios</span>
+            <span className={colSpan <= 4 ? 'hidden xl:inline' : ''}>Abrir Envios</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
+
+          {!isEditMode && typeof onToggleExpand === 'function' && (
+            <button
+              type="button"
+              data-dashboard-expand-btn="true"
+              onClick={onToggleExpand}
+              aria-expanded={isExpanded}
+              title={isExpanded ? 'Recolher módulo' : 'Expandir módulo'}
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+            >
+              {isExpanded ? (
+                <>
+                  <Minimize2 className="w-3 h-3" />
+                  <span className="hidden sm:inline">Recolher</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3 h-3" />
+                  <span className="hidden sm:inline">Expandir</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
       {/* 4 Key Metric Tiles */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div
+        className={`grid ${
+          colSpan <= 4 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'
+        } gap-2.5`}
+      >
         {metricTiles.map((tile) => {
           const Icon = tile.icon;
           return (
@@ -236,6 +278,13 @@ export default function DashboardEnviosWidget({
         </div>
       ) : (
         <div className="space-y-2">
+          <div
+            className={
+              useTwoColumns
+                ? 'grid grid-cols-1 md:grid-cols-2 gap-2'
+                : 'space-y-2'
+            }
+          >
           {recentDispatches.map((item) => {
             const statusMeta =
               DISPATCH_STATUS_META[item.status] || DISPATCH_STATUS_META.enviado;
@@ -253,7 +302,7 @@ export default function DashboardEnviosWidget({
                     `/webmail?dispatch=${encodeURIComponent(String(item.id))}`
                   )
                 }
-                className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 rounded-xl px-4 py-3 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer"
               >
                 <div className="min-w-0 space-y-0.5">
                   <p className="text-sm font-medium text-[#F4F4F5] truncate">
@@ -278,6 +327,17 @@ export default function DashboardEnviosWidget({
               </button>
             );
           })}
+          </div>
+
+          {!isExpanded && hiddenCount > 0 && typeof onToggleExpand === 'function' && (
+            <button
+              type="button"
+              onClick={onToggleExpand}
+              className="w-full pt-1 text-center text-xs font-medium text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors cursor-pointer"
+            >
+              Expandir (+{hiddenCount} envios)
+            </button>
+          )}
         </div>
       )}
     </div>

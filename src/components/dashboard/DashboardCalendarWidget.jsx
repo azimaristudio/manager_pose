@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Calendar, ChevronRight } from 'lucide-react';
+import { ArrowRight, Calendar, ChevronRight, Maximize2, Minimize2 } from 'lucide-react';
 import { auth } from '../../firebase';
 import { Skeleton } from '../ui/Skeleton';
 import { stripEmojis } from '../../utils/fichaValidation';
@@ -48,6 +48,11 @@ function formatRelativeDateLabel(dateIso, todayIso, tomorrowIso) {
 export default function DashboardCalendarWidget({
   talents = [],
   isParentLoading = false,
+  colSpan = 4,
+  density = 'compact',
+  isExpanded = false,
+  onToggleExpand,
+  isEditMode = false,
 }) {
   const navigate = useNavigate();
   const [firestoreEvents, setFirestoreEvents] = useState([]);
@@ -205,17 +210,23 @@ export default function DashboardCalendarWidget({
     return list;
   }, [allEvents, todayIso]);
 
+  const isCompact = !isExpanded && density === 'compact';
+  const maxEvents = isExpanded ? 12 : density === 'tall' ? 6 : 3;
   const upcomingCount = upcomingEvents.length;
-  const visibleUpcomingEvents = upcomingEvents.slice(0, 5);
+  const visibleUpcomingEvents = upcomingEvents.slice(0, maxEvents);
+  const hiddenCount = Math.max(0, upcomingCount - visibleUpcomingEvents.length);
+  const useTwoColumns = isExpanded && colSpan >= 8 && visibleUpcomingEvents.length > 3;
   const isWidgetLoading = eventsLoading || isParentLoading;
 
   return (
     <div
       data-dashboard-calendar-widget="true"
-      className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-4"
+      className={`bg-[#141417] border border-[#27272A] rounded-2xl ${
+        isCompact ? 'p-4 sm:p-5 space-y-3' : 'p-5 sm:p-6 space-y-4'
+      }`}
     >
       {/* Header */}
-      <div className="flex items-start sm:items-center justify-between gap-3 pb-3 border-b border-[#27272A]">
+      <div className="flex items-start sm:items-center justify-between gap-2 pb-3 border-b border-[#27272A]">
         <button
           type="button"
           onClick={() => navigate('/calendario')}
@@ -232,20 +243,43 @@ export default function DashboardCalendarWidget({
           </div>
         </button>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {!isWidgetLoading && (
-            <span className="px-2.5 py-1 rounded-full bg-[#09090B] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5] tabular-nums">
-              {upcomingCount} {upcomingCount === 1 ? 'próximo' : 'próximos'}
+            <span className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-medium text-[#F4F4F5] tabular-nums">
+              {upcomingCount}
             </span>
           )}
           <button
             type="button"
             onClick={() => navigate('/calendario')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
           >
-            <span>Calendário</span>
+            <span className={colSpan <= 4 ? 'hidden xl:inline' : ''}>Calendário</span>
             <ArrowRight className="w-3.5 h-3.5 text-[#A1A1AA]" />
           </button>
+
+          {!isEditMode && typeof onToggleExpand === 'function' && (
+            <button
+              type="button"
+              data-dashboard-expand-btn="true"
+              onClick={onToggleExpand}
+              aria-expanded={isExpanded}
+              title={isExpanded ? 'Recolher módulo' : 'Expandir módulo'}
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+            >
+              {isExpanded ? (
+                <>
+                  <Minimize2 className="w-3 h-3" />
+                  <span className="hidden sm:inline">Recolher</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3 h-3" />
+                  <span className="hidden sm:inline">Expandir</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -344,7 +378,14 @@ export default function DashboardCalendarWidget({
         </div>
       ) : (
         <div className="space-y-2">
-          {visibleUpcomingEvents.map((ev) => {
+          <div
+            className={
+              useTwoColumns
+                ? 'grid grid-cols-1 md:grid-cols-2 gap-2'
+                : 'space-y-2'
+            }
+          >
+            {visibleUpcomingEvents.map((ev) => {
             const meta = resolveCategoryMeta(ev.categoryKey || ev.type);
             const dotColor = meta.dotColor || ev.dotColor || 'bg-zinc-400';
             const badgeLabel = stripEmojis(ev.type || meta.label || 'Evento');
@@ -424,15 +465,26 @@ export default function DashboardCalendarWidget({
               </button>
             );
           })}
+          </div>
 
-          {upcomingCount > visibleUpcomingEvents.length && (
+          {!isExpanded && hiddenCount > 0 && typeof onToggleExpand === 'function' ? (
             <button
               type="button"
-              onClick={() => navigate('/calendario')}
+              onClick={onToggleExpand}
               className="w-full pt-1 text-center text-xs font-medium text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors cursor-pointer"
             >
-              Ver todos os {upcomingCount} eventos no Calendário →
+              Expandir (+{hiddenCount} eventos)
             </button>
+          ) : (
+            upcomingCount > visibleUpcomingEvents.length && (
+              <button
+                type="button"
+                onClick={() => navigate('/calendario')}
+                className="w-full pt-1 text-center text-xs font-medium text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors cursor-pointer"
+              >
+                Ver todos os {upcomingCount} eventos no Calendário →
+              </button>
+            )
           )}
         </div>
       )}

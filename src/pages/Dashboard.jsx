@@ -5,19 +5,14 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
-  Cake,
   Camera,
-  Check,
   CheckCircle2,
   Clock,
-  Copy,
-  Layers,
   Link2,
-  MessageCircle,
-  Package,
   Plus,
+  RotateCcw,
+  SlidersHorizontal,
   Sparkles,
-  Trash2,
   UserCheck,
   Users,
   X,
@@ -28,32 +23,26 @@ import { auth, db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { useMediaTrash } from '../context/MediaTrashContext';
 import { purgeExpiredTrashMedia } from '../services/mediaTrashService';
-import { KpiCardSkeleton, Skeleton } from '../components/ui/Skeleton';
-import SmartImage from '../components/ui/SmartImage';
-import {
-  STATUS_BADGE_MAP,
-  formatTitleCase,
-  getTalentInitials,
-} from '../components/talents/TalentCard';
+import { KpiCardSkeleton } from '../components/ui/Skeleton';
+import { formatTitleCase } from '../components/talents/TalentCard';
 import { CATEGORY_OPTIONS } from '../data/talentFormOptions';
 import ActivityLogModal from '../components/dashboard/ActivityLogModal';
-import ActivityActionBadge from '../components/dashboard/ActivityActionBadge';
 import TalentOverviewModal from '../components/talents/TalentOverviewModal';
 import PackageEvaluationModal from '../components/packages/PackageEvaluationModal';
 import DashboardCalendarWidget from '../components/dashboard/DashboardCalendarWidget';
 import DashboardEnviosWidget from '../components/dashboard/DashboardEnviosWidget';
 import DashboardFinancialWidget from '../components/dashboard/DashboardFinancialWidget';
 import DashboardProjectsWidget from '../components/dashboard/DashboardProjectsWidget';
-import {
-  formatPackageTypesLabel,
-  subscribePackages,
-} from '../services/packagesService';
-import {
-  formatActivityDateTime,
-  getActivityActionMeta,
-  resolveActivityLogTarget,
-  subscribeToRecentActivityLogs,
-} from '../services/auditLogService';
+import DashboardPendingWidget from '../components/dashboard/DashboardPendingWidget';
+import DashboardCategoryWidget from '../components/dashboard/DashboardCategoryWidget';
+import DashboardActivityWidget from '../components/dashboard/DashboardActivityWidget';
+import DashboardBirthdaysWidget from '../components/dashboard/DashboardBirthdaysWidget';
+import DashboardEditToolbar from '../components/dashboard/DashboardEditToolbar';
+import DashboardWidgetShell from '../components/dashboard/DashboardWidgetShell';
+import { DASHBOARD_WIDGET_BY_ID } from '../components/dashboard/dashboardWidgetRegistry';
+import { useDashboardLayout } from '../hooks/useDashboardLayout';
+import { subscribePackages } from '../services/packagesService';
+import { subscribeToRecentActivityLogs } from '../services/auditLogService';
 import {
   normalizeTalentDoc,
   permanentlyDeleteTalent,
@@ -258,7 +247,7 @@ function buildBirthdayWhatsappUrl(talent) {
   const fullDisplay = formatTitleCase(talent.stageName || talent.fullName || '');
   const firstName = fullDisplay.split(/\s+/)[0] || '';
   const greeting = firstName ? `Olá, ${firstName}!` : 'Olá!';
-  const message = `${greeting} A equipe da Évora Models deseja a você um Feliz Aniversário, com muita saúde, sucesso e grandes realizações! ✨`;
+  const message = `${greeting} A equipe da Évora Models deseja a você um Feliz Aniversário, com muita saúde, sucesso e grandes realizações!`;
   return `https://wa.me/${talent.whatsappPhone}?text=${encodeURIComponent(
     message
   )}`;
@@ -365,9 +354,31 @@ function normalizeUpdate(snap) {
 
 export default function Dashboard({ workspaceName = 'Évora Models' }) {
   const navigate = useNavigate();
-  const { user, isAdmin } = useAuth();
+  const { user, userProfile, isAdmin, updateLocalUserProfile } = useAuth();
   const { trashItems } = useMediaTrash();
   const { ledger: accountingLedger, entries: accountingEntries } = useAccounting();
+
+  const {
+    layout,
+    visibleWidgets,
+    isEditMode,
+    setIsEditMode,
+    isWidgetExpanded,
+    toggleExpandWidget,
+    toggleWidgetVisibility,
+    setWidgetColSpan,
+    setWidgetHeight,
+    updateWidgetSize,
+    reorderWidgets,
+    moveWidget,
+    resetLayout,
+    finishEditing,
+  } = useDashboardLayout({
+    user,
+    userProfile,
+    updateLocalUserProfile,
+    workspaceName,
+  });
 
   const [talents, setTalents] = useState([]);
   const [talentUpdates, setTalentUpdates] = useState([]);
@@ -383,8 +394,11 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
   const [packages, setPackages] = useState([]);
   const [allPackages, setAllPackages] = useState([]);
   const [evaluatingPkg, setEvaluatingPkg] = useState(null);
+  const [draggedWidgetId, setDraggedWidgetId] = useState(null);
+  const [dropTargetWidgetId, setDropTargetWidgetId] = useState(null);
 
   const toastTimerRef = useRef(null);
+  const gridRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -572,7 +586,10 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
       .sort((a, b) => b.createdMs - a.createdMs);
 
     const categoryCounts = new Map(
-      CANONICAL_CATEGORIES.map((cat) => [cat, 0])
+      CANONICAL_CATEGORIES.map((cat) => [
+        cat,
+        { count: 0, activeCount: 0, standbyCount: 0 },
+      ])
     );
     activeTalentsList.forEach((t) => {
       const cats =
@@ -583,15 +600,28 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
           : [];
       cats.forEach((cat) => {
         if (categoryCounts.has(cat)) {
-          categoryCounts.set(cat, (categoryCounts.get(cat) || 0) + 1);
+          const entry = categoryCounts.get(cat);
+          entry.count += 1;
+          if (t.status === 'Ativo') entry.activeCount += 1;
+          if (t.status === 'Stand by') entry.standbyCount += 1;
         }
       });
     });
 
     const distribution = CANONICAL_CATEGORIES.map((label) => {
-      const count = categoryCounts.get(label) || 0;
-      const percentage = total > 0 ? Math.round((count / total) * 100) : 0;
-      return { label, count, percentage };
+      const entry = categoryCounts.get(label) || {
+        count: 0,
+        activeCount: 0,
+        standbyCount: 0,
+      };
+      const percentage = total > 0 ? Math.round((entry.count / total) * 100) : 0;
+      return {
+        label,
+        count: entry.count,
+        activeCount: entry.activeCount,
+        standbyCount: entry.standbyCount,
+        percentage,
+      };
     });
 
     const recent = [...activeTalentsList]
@@ -773,16 +803,104 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
     [packages]
   );
 
-  const hasAnyPendingInbox =
-    pendingUpdates.length > 0 ||
-    standbyList.length > 0 ||
-    pendingPackageReviews.length > 0;
+  const renderWidgetContent = (widgetId, shellCtx) => {
+    const commonProps = {
+      colSpan: shellCtx.colSpan,
+      density: shellCtx.density,
+      isExpanded: shellCtx.isExpanded,
+      isEditMode: shellCtx.isEditMode,
+      onToggleExpand: () => toggleExpandWidget(widgetId),
+    };
+
+    switch (widgetId) {
+      case 'financial':
+        return (
+          <DashboardFinancialWidget
+            {...commonProps}
+            ledger={accountingLedger}
+            entries={accountingEntries}
+            onOpenAccounting={() => navigate('/contabilidade')}
+          />
+        );
+      case 'pending':
+        return (
+          <DashboardPendingWidget
+            {...commonProps}
+            isLoading={isLoading}
+            pendingPackageReviews={pendingPackageReviews}
+            pendingUpdates={pendingUpdates}
+            standbyList={standbyList}
+            onEvaluatePackage={(pkg) => setEvaluatingPkg(pkg)}
+            onNavigate={(url) => navigate(url)}
+          />
+        );
+      case 'calendar':
+        return (
+          <DashboardCalendarWidget
+            {...commonProps}
+            talents={activeTalentsFull}
+            isParentLoading={talentsLoading}
+          />
+        );
+      case 'envios':
+        return (
+          <DashboardEnviosWidget
+            {...commonProps}
+            packages={packages}
+            pendingUpdates={pendingUpdates}
+            activityLogs={activityLogs}
+            talents={activeTalentsFull}
+            isParentLoading={isLoading}
+          />
+        );
+      case 'projects':
+        return <DashboardProjectsWidget {...commonProps} />;
+      case 'categories':
+        return (
+          <DashboardCategoryWidget
+            {...commonProps}
+            isLoading={isLoading}
+            totalTalents={totalTalents}
+            categoryDistribution={categoryDistribution}
+          />
+        );
+      case 'activity':
+        return (
+          <DashboardActivityWidget
+            {...commonProps}
+            isLoading={isLoading}
+            logsLoading={logsLoading}
+            activityLogs={activityLogs}
+            recentTalents={recentTalents}
+            allTalentsById={allTalentsById}
+            allPackagesByToken={allPackagesByToken}
+            onOpenFullLog={() => setIsActivityModalOpen(true)}
+            onReviewTalent={(id) => setReviewTalentId(id)}
+            onEvaluatePackage={(pkg) => setEvaluatingPkg(pkg)}
+            onNavigate={(url) => navigate(url)}
+            onShowToast={(toastObj) => showDashboardToast(toastObj)}
+          />
+        );
+      case 'birthdays':
+        return (
+          <DashboardBirthdaysWidget
+            {...commonProps}
+            isLoading={isLoading}
+            birthdaysThisMonth={birthdaysThisMonth}
+            todayBirthdaysCount={todayBirthdaysCount}
+            onNavigate={(url) => navigate(url)}
+          />
+        );
+      default:
+        return null;
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-[#F4F4F5] pb-12 overflow-x-clip">
-      <div className="max-w-[1600px] mx-auto px-4 md:px-6 lg:px-8 py-6 space-y-6">
+    <div className="min-h-screen bg-[#09090B] text-[#F4F4F5] pb-10 overflow-x-clip">
+      <div className="max-w-[1600px] mx-auto px-4 md:px-6 lg:px-8 py-4 sm:py-5 space-y-4">
         {/* Header & Quick Actions Bar */}
-        <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-2">
+        <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pb-1">
           <div className="space-y-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-[11px] uppercase tracking-widest text-[#71717A] font-medium">
               <span>{workspaceName}</span>
@@ -799,11 +917,11 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
           </div>
 
           {/* Quick Actions Bar (Booker Shortcuts) */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => navigate('/talentos/novo')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Adicionar Talento</span>
@@ -812,7 +930,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
             <button
               type="button"
               onClick={() => setIsInviteModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#141417] border border-[#27272A] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#141417] border border-[#27272A] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
             >
               <Link2 className="w-3.5 h-3.5 text-[#A1A1AA]" />
               <span>Convite Ficha Online</span>
@@ -821,13 +939,40 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
             <button
               type="button"
               onClick={() => navigate('/talentos')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#141417] border border-[#27272A] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#141417] border border-[#27272A] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
             >
               <span>Ir para Talentos</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#A1A1AA]" />
             </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                isEditMode ? finishEditing() : setIsEditMode(true)
+              }
+              aria-pressed={isEditMode}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
+                isEditMode
+                  ? 'bg-[#FAFAFA] border-[#FAFAFA] text-[#09090B] font-semibold'
+                  : 'bg-[#141417] border-[#27272A] hover:border-zinc-500 text-[#F4F4F5]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>
+                {isEditMode ? 'Concluir edição' : 'Editar Dashboard'}
+              </span>
+            </button>
           </div>
         </header>
+
+        {isEditMode && (
+          <DashboardEditToolbar
+            widgets={layout.widgets}
+            onToggleVisibility={toggleWidgetVisibility}
+            onResetLayout={resetLayout}
+            onFinishEditing={finishEditing}
+          />
+        )}
 
         {loadError && (
           <div className="bg-[#141417] border border-red-500/30 rounded-xl px-4 py-3 flex items-center gap-2.5 text-xs text-red-400">
@@ -839,7 +984,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
         {/* Top KPI Row */}
         <section
           aria-label="Indicadores do Elenco"
-          className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-3.5"
+          className="grid grid-cols-2 lg:grid-cols-5 gap-3"
         >
           {isLoading
             ? Array.from({ length: 5 }).map((_, idx) => (
@@ -852,7 +997,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                     key={card.id}
                     type="button"
                     onClick={() => navigate(card.targetUrl)}
-                    className={`group text-left rounded-xl p-4 sm:p-5 border transition-colors cursor-pointer min-w-0 ${
+                    className={`group text-left rounded-xl p-3.5 sm:p-4 border transition-colors cursor-pointer min-w-0 ${
                       idx === 4 ? 'col-span-2 lg:col-span-1' : ''
                     } ${
                       card.highlightAmber
@@ -862,7 +1007,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div
-                        className={`w-9 h-9 rounded-lg border flex items-center justify-center ${
+                        className={`w-8 h-8 rounded-lg border flex items-center justify-center ${
                           card.highlightAmber
                             ? 'bg-amber-500/10 border-amber-500/30 text-amber-400'
                             : 'bg-[#09090B] border-[#27272A] text-[#F4F4F5]'
@@ -879,17 +1024,17 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
                       )}
                     </div>
 
-                    <p className="text-xs font-medium text-[#A1A1AA] mt-4">
+                    <p className="text-xs font-medium text-[#A1A1AA] mt-2.5">
                       {card.label}
                     </p>
                     <p
-                      className={`text-2xl sm:text-3xl font-semibold tabular-nums mt-1 ${
+                      className={`text-xl sm:text-2xl font-semibold tabular-nums mt-0.5 ${
                         card.highlightAmber ? 'text-amber-400' : 'text-[#FAFAFA]'
                       }`}
                     >
                       {card.value}
                     </p>
-                    <p className="text-[11px] text-[#71717A] mt-1 truncate">
+                    <p className="text-[11px] text-[#71717A] mt-0.5 truncate">
                       {card.subtitle}
                     </p>
                   </button>
@@ -897,798 +1042,91 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
               })}
         </section>
 
-        {/* Resumo Financeiro (Contabilidade) */}
-        <DashboardFinancialWidget
-          ledger={accountingLedger}
-          entries={accountingEntries}
-          onOpenAccounting={() => navigate('/contabilidade')}
-        />
+        {/* Customizable 12-Column Widget Grid */}
+        {visibleWidgets.length === 0 ? (
+          <section className="bg-[#141417] border border-[#27272A] rounded-2xl p-8 text-center space-y-3">
+            <p className="text-sm font-medium text-[#F4F4F5]">
+              Nenhum módulo visível no Dashboard
+            </p>
+            <p className="text-xs text-[#A1A1AA]">
+              Ative módulos na barra de edição acima ou restaure o layout padrão.
+            </p>
+            <button
+              type="button"
+              onClick={resetLayout}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Restaurar padrão</span>
+            </button>
+          </section>
+        ) : (
+          <section
+            ref={gridRef}
+            aria-label="Módulos do Dashboard"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start min-w-0"
+          >
+            {visibleWidgets.map((widgetConfig, orderIndex) => {
+              const meta = DASHBOARD_WIDGET_BY_ID[widgetConfig.id];
+              if (!meta) return null;
 
-        {/* Main Content Grid (2 Columns on Desktop) */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
-          {/* Left Column — Pendências & Avaliações + Aniversariantes do Mês */}
-          <div className="lg:col-span-7 space-y-5 min-w-0">
-            <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-5">
-              <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#27272A]">
-                <div>
-                  <h2 className="font-serif text-lg font-medium text-[#FAFAFA]">
-                    Pendências &amp; Avaliações
-                  </h2>
-                  <p className="text-xs text-[#A1A1AA] mt-0.5">
-                    Atualizações semanais e novos cadastros aguardando revisão
-                  </p>
-                </div>
-                {!isLoading && hasAnyPendingInbox && (
-                  <span className="px-2.5 py-1 rounded-full bg-[#09090B] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5] tabular-nums">
-                    {pendingUpdates.length +
-                      standbyList.length +
-                      pendingPackageReviews.length}{' '}
-                    pendente
-                    {pendingUpdates.length +
-                      standbyList.length +
-                      pendingPackageReviews.length ===
-                    1
-                      ? ''
-                      : 's'}
-                  </span>
-                )}
-              </div>
-
-              {isLoading ? (
-                <div className="space-y-3">
-                  {Array.from({ length: 4 }).map((_, idx) => (
-                    <div
-                      key={idx}
-                      className="bg-[#09090B] border border-[#27272A] rounded-xl p-3.5 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Skeleton className="w-10 h-10 rounded-full shrink-0" />
-                        <div className="space-y-1.5">
-                          <Skeleton className="h-3.5 w-36" />
-                          <Skeleton className="h-3 w-24" />
-                        </div>
-                      </div>
-                      <Skeleton className="h-8 w-20 rounded-lg" />
-                    </div>
-                  ))}
-                </div>
-              ) : !hasAnyPendingInbox ? (
-                <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-8 text-center space-y-2.5">
-                  <div className="w-11 h-11 rounded-xl bg-[#141417] border border-[#27272A] flex items-center justify-center mx-auto text-[#F4F4F5]">
-                    <CheckCircle2 className="w-5 h-5" />
-                  </div>
-                  <p className="text-sm font-medium text-[#F4F4F5]">
-                    Tudo em dia — nenhuma pendência no momento
-                  </p>
-                  <p className="text-xs text-[#71717A]">
-                    Novas fichas online e envios de Polas aparecerão aqui em tempo
-                    real.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-6">
-                  {/* Avaliação de Pacotes (Respostas de Clientes) */}
-                  {pendingPackageReviews.length > 0 && (
-                    <div className="space-y-3 pb-2 border-b border-[#27272A]">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] flex items-center gap-2">
-                          <Package className="w-3.5 h-3.5 text-sky-400" />
-                          <span>Avaliação de Pacotes</span>
-                        </h3>
-                        <span className="text-[11px] text-[#71717A] tabular-nums">
-                          {pendingPackageReviews.length}
-                        </span>
-                      </div>
-
-                      <div className="space-y-2.5">
-                        {pendingPackageReviews.map((pkg) => {
-                          const totalCount = Array.isArray(pkg.talents)
-                            ? pkg.talents.length
-                            : 0;
-                          const selectedCount = Array.isArray(
-                            pkg.clientSelection?.selectedTalentIds
-                          )
-                            ? pkg.clientSelection.selectedTalentIds.length
-                            : 0;
-                          const submittedCompany =
-                            pkg.clientSelection?.clientCompanyName ||
-                            pkg.clientSelection?.clientContactName ||
-                            '';
-
-                          return (
-                            <div
-                              key={pkg.token || pkg.id}
-                              className="bg-[#09090B] border border-sky-500/30 hover:border-sky-400/60 rounded-xl px-4 py-3 flex items-center justify-between gap-3 transition-colors"
-                            >
-                              <div className="min-w-0 space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-sm font-medium text-[#F4F4F5] truncate">
-                                    {pkg.clientName} — {pkg.title}
-                                  </span>
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/35 text-[10px] font-medium text-sky-300">
-                                    <Package className="w-2.5 h-2.5" />
-                                    <span>Avaliação de Pacotes</span>
-                                  </span>
-                                  <span className="px-2 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[10px] font-semibold text-[#A1A1AA]">
-                                    {formatPackageTypesLabel(pkg)}
-                                  </span>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#71717A]">
-                                  <span className="text-sky-300 font-medium">
-                                    {selectedCount} de {totalCount} talentos
-                                    selecionados
-                                  </span>
-                                  {submittedCompany && (
-                                    <span>• Enviado por {submittedCompany}</span>
-                                  )}
-                                  {pkg.clientSelection?.submittedAt && (
-                                    <span>
-                                      •{' '}
-                                      {formatDatePtBr(
-                                        pkg.clientSelection.submittedAt
-                                      )}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() => setEvaluatingPkg(pkg)}
-                                className="px-3 py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer shrink-0"
-                              >
-                                Revisar seleção
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Atualizações de Polas & Medidas Pendentes */}
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] flex items-center gap-2">
-                        <Camera className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Atualizações de Polas &amp; Medidas Pendentes</span>
-                      </h3>
-                      <span className="text-[11px] text-[#71717A] tabular-nums">
-                        {pendingUpdates.length}
-                      </span>
-                    </div>
-
-                    {pendingUpdates.length > 0 ? (
-                      <div className="space-y-2.5">
-                        {pendingUpdates.slice(0, 6).map((item) => (
-                          <div
-                            key={item.id}
-                            className="bg-[#09090B] border border-[#27272A] hover:border-zinc-600 rounded-xl px-4 py-3 flex items-center justify-between gap-3 transition-colors"
-                          >
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-sm font-medium text-[#F4F4F5] truncate">
-                                  {formatTitleCase(item.talentName)}
-                                </span>
-                                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-medium text-amber-400">
-                                  Pendente
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#71717A]">
-                                <span>
-                                  Enviado em{' '}
-                                  {formatDatePtBr(
-                                    item.createdAt || item.createdAtIso
-                                  )}
-                                </span>
-                                {item.photosCount > 0 && (
-                                  <span>
-                                    • {item.photosCount}{' '}
-                                    {item.photosCount === 1 ? 'foto' : 'fotos'}
-                                  </span>
-                                )}
-                                {item.measCount > 0 && (
-                                  <span>
-                                    • {item.measCount}{' '}
-                                    {item.measCount === 1 ? 'medida' : 'medidas'}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                navigate(
-                                  item.talentId
-                                    ? `/talentos?talent=${encodeURIComponent(
-                                        String(item.talentId)
-                                      )}`
-                                    : '/talentos'
-                                )
-                              }
-                              className="px-3 py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer shrink-0"
-                            >
-                              Revisar
-                            </button>
-                          </div>
-                        ))}
-                        {pendingUpdates.length > 6 && (
-                          <button
-                            type="button"
-                            onClick={() => navigate('/talentos')}
-                            className="text-xs text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors cursor-pointer"
-                          >
-                            Ver todas as {pendingUpdates.length} atualizações em
-                            Talentos →
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="bg-[#09090B] border border-[#27272A] rounded-xl px-4 py-3 text-xs text-[#71717A]">
-                        Nenhuma atualização de Polas pendente no momento.
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Novos Cadastros (Stand by / Ficha Online) */}
-                  <div className="space-y-3 pt-2 border-t border-[#27272A]">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] flex items-center gap-2">
-                        <Clock className="w-3.5 h-3.5 text-[#F4F4F5]" />
-                        <span>Novos Cadastros (Stand by / Ficha Online)</span>
-                      </h3>
-                      <span className="text-[11px] text-[#71717A] tabular-nums">
-                        {standbyList.length}
-                      </span>
-                    </div>
-
-                    {standbyList.length > 0 ? (
-                      <div className="space-y-2.5">
-                        {standbyList.slice(0, 5).map((talent) => (
-                          <div
-                            key={talent.id}
-                            className="bg-[#09090B] border border-[#27272A] hover:border-zinc-600 rounded-xl px-4 py-3 flex items-center justify-between gap-3 transition-colors"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              {talent.photoUrl ? (
-                                <SmartImage
-                                  src={talent.photoUrl}
-                                  alt={talent.stageName}
-                                  wrapperClassName="w-10 h-10 rounded-full border border-[#27272A] shrink-0"
-                                  className="w-full h-full object-cover object-top"
-                                  fallbackIcon="user"
-                                />
-                              ) : (
-                                <div className="w-10 h-10 rounded-full bg-[#141417] border border-[#27272A] flex items-center justify-center text-xs font-semibold text-[#F4F4F5] shrink-0">
-                                  {getTalentInitials(talent)}
-                                </div>
-                              )}
-
-                              <div className="min-w-0 space-y-0.5">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-sm font-medium text-[#F4F4F5] truncate">
-                                    {formatTitleCase(talent.stageName)}
-                                  </span>
-                                  {talent.source === 'ficha_online' && (
-                                    <span className="px-2 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[10px] text-[#A1A1AA]">
-                                      Ficha Online
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-[11px] text-[#71717A] truncate">
-                                  {talent.code ? `${talent.code} • ` : ''}
-                                  Recebido em{' '}
-                                  {formatDatePtBr(
-                                    talent.createdAt || talent.createdAtIso
-                                  )}
-                                </p>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                navigate(
-                                  talent.id
-                                    ? `/talentos?talent=${encodeURIComponent(
-                                        String(talent.id)
-                                      )}`
-                                    : '/talentos?status=Stand%20by'
-                                )
-                              }
-                              className="px-3 py-1.5 rounded-lg bg-transparent border border-[#27272A] hover:bg-[#141417] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer shrink-0"
-                            >
-                              Avaliar
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="bg-[#09090B] border border-[#27272A] rounded-xl px-4 py-3 text-xs text-[#71717A]">
-                        Nenhum talento em Stand by aguardando avaliação.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Envios & Pacotes */}
-            <DashboardEnviosWidget
-              packages={packages}
-              pendingUpdates={pendingUpdates}
-              activityLogs={activityLogs}
-              talents={activeTalentsFull}
-              isParentLoading={isLoading}
-            />
-
-            {/* Projetos */}
-            <DashboardProjectsWidget />
-
-            {/* Aniversariantes do Mês */}
-            <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#27272A]">
-                <div className="flex items-start gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#F4F4F5] shrink-0 mt-0.5">
-                    <Cake className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h2 className="font-serif text-lg font-medium text-[#FAFAFA]">
-                      Aniversariantes do Mês
-                    </h2>
-                    <p className="text-xs text-[#A1A1AA] mt-0.5">
-                      Talentos celebrando aniversário neste mês
-                    </p>
-                  </div>
-                </div>
-
-                {!isLoading && (
-                  <div className="flex items-center gap-2 shrink-0">
-                    {todayBirthdaysCount > 0 && (
-                      <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-medium text-amber-400">
-                        {todayBirthdaysCount} hoje
-                      </span>
-                    )}
-                    <span className="px-2.5 py-1 rounded-full bg-[#09090B] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5] tabular-nums">
-                      {birthdaysThisMonth.length} este mês
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {isLoading ? (
-                <div className="space-y-3">
-                  {Array.from({ length: 3 }).map((_, idx) => (
-                    <div
-                      key={idx}
-                      className="bg-[#09090B] border border-[#27272A] rounded-xl p-3.5 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Skeleton className="w-10 h-10 rounded-full shrink-0" />
-                        <div className="space-y-1.5">
-                          <Skeleton className="h-3.5 w-32" />
-                          <Skeleton className="h-3 w-24" />
-                        </div>
-                      </div>
-                      <Skeleton className="h-8 w-24 rounded-lg" />
-                    </div>
-                  ))}
-                </div>
-              ) : birthdaysThisMonth.length === 0 ? (
-                <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-6 text-center space-y-1.5">
-                  <p className="text-xs font-medium text-[#A1A1AA]">
-                    Nenhum aniversariante cadastrado neste mês
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {birthdaysThisMonth.map((talent) => (
-                    <div
-                      key={talent.id}
-                      className={`bg-[#09090B] border rounded-xl px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
-                        talent.isToday
-                          ? 'border-amber-500/40'
-                          : 'border-[#27272A] hover:border-zinc-600'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        {talent.photoUrl ? (
-                          <SmartImage
-                            src={talent.photoUrl}
-                            alt={talent.stageName}
-                            wrapperClassName="w-10 h-10 rounded-full border border-[#27272A] shrink-0"
-                            className="w-full h-full object-cover object-top"
-                            fallbackIcon="user"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-full bg-[#141417] border border-[#27272A] flex items-center justify-center text-xs font-semibold text-[#F4F4F5] shrink-0">
-                            {getTalentInitials(talent)}
-                          </div>
-                        )}
-
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-sm font-medium text-[#F4F4F5] truncate">
-                              {formatTitleCase(talent.stageName)}
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[9px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                              TALENTO
-                            </span>
-                            {talent.isToday && (
-                              <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-medium text-amber-400">
-                                Hoje
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-[#71717A] tabular-nums">
-                            {talent.dateLabel}
-                            {talent.turningAge !== null && talent.turningAge >= 0
-                              ? ` • Completa ${talent.turningAge} ${
-                                  talent.turningAge === 1 ? 'ano' : 'anos'
-                                }`
-                              : ''}
-                          </p>
-                        </div>
-                      </div>
-
-                      {talent.whatsappUrl ? (
-                        <a
-                          href={talent.whatsappUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors shrink-0"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          <span>Parabenizar</span>
-                        </a>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => navigate('/talentos')}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-transparent border border-[#27272A] hover:bg-[#141417] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer shrink-0"
-                        >
-                          <span>Parabenizar</span>
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Right Column — Agenda, Elenco & Distribuição */}
-          <div className="lg:col-span-5 space-y-5 min-w-0">
-            <DashboardCalendarWidget
-              talents={activeTalentsFull}
-              isParentLoading={talentsLoading}
-            />
-
-            {/* Distribuição por Categoria */}
-            <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#27272A]">
-                <div>
-                  <h2 className="font-serif text-lg font-medium text-[#FAFAFA]">
-                    Distribuição por Categoria
-                  </h2>
-                  <p className="text-xs text-[#A1A1AA] mt-0.5">
-                    Composição atual do casting ({totalTalents}{' '}
-                    {totalTalents === 1 ? 'talento' : 'talentos'})
-                  </p>
-                </div>
-                <Layers className="w-4 h-4 text-[#A1A1AA] shrink-0" />
-              </div>
-
-              {isLoading ? (
-                <div className="space-y-3.5">
-                  {Array.from({ length: 5 }).map((_, idx) => (
-                    <div key={idx} className="space-y-1.5">
-                      <div className="flex justify-between">
-                        <Skeleton className="h-3 w-28" />
-                        <Skeleton className="h-3 w-12" />
-                      </div>
-                      <Skeleton className="h-2 w-full rounded-full" />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="space-y-3.5">
-                  {categoryDistribution.map((cat) => (
-                    <div key={cat.label} className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-[#F4F4F5]">
-                          {cat.label}
-                        </span>
-                        <span className="text-[#A1A1AA] tabular-nums">
-                          {cat.count}{' '}
-                          <span className="text-[#71717A]">
-                            ({cat.percentage}%)
-                          </span>
-                        </span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-[#09090B] border border-[#27272A] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[#FAFAFA] transition-all duration-500"
-                          style={{ width: `${cat.percentage}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Últimas Atualizações do Elenco */}
-            <div className="bg-[#141417] border border-[#27272A] rounded-2xl p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#27272A]">
-                <div>
-                  <h2 className="font-serif text-lg font-medium text-[#FAFAFA]">
-                    Últimas Atualizações do Elenco
-                  </h2>
-                  <p className="text-xs text-[#A1A1AA] mt-0.5">
-                    Criações, edições e exclusões recentes com autor e horário
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsActivityModalOpen(true)}
-                  className="text-xs font-medium text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors cursor-pointer shrink-0"
-                >
-                  Ver log completo
-                </button>
-              </div>
-
-              {isLoading || logsLoading ? (
-                <div className="space-y-2.5">
-                  {Array.from({ length: 5 }).map((_, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between gap-3 py-2"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Skeleton className="w-9 h-9 rounded-full shrink-0" />
-                        <div className="space-y-1.5">
-                          <Skeleton className="h-3.5 w-32" />
-                          <Skeleton className="h-2.5 w-24" />
-                        </div>
-                      </div>
-                      <Skeleton className="h-5 w-16 rounded-full" />
-                    </div>
-                  ))}
-                </div>
-              ) : activityLogs.length > 0 ? (
-                <div className="divide-y divide-[#27272A] max-h-[460px] overflow-y-auto pr-1 pb-4">
-                  {activityLogs.slice(0, 7).map((log) => {
-                    const meta = getActivityActionMeta(log.action);
-                    const target = resolveActivityLogTarget(
-                      log,
-                      allTalentsById,
-                      allPackagesByToken
-                    );
-                    const isReviewDeletion = target.mode === 'review_deletion';
-                    const isReviewPackageDeletion =
-                      target.mode === 'review_package_deletion';
-                    const isPurged =
-                      target.mode === 'purged' ||
-                      target.mode === 'purged_package';
-                    const isDeletedLog =
-                      log.action === 'deleted' ||
-                      log.action === 'talent_purged' ||
-                      log.action === 'package_purged' ||
-                      log.action === 'package_expired' ||
-                      isReviewDeletion;
-                    const displayName = formatTitleCase(
-                      log.talentName || 'Talento'
-                    );
-                    const formattedWhen = formatActivityDateTime(log);
-                    const badgeLabel =
-                      (isReviewDeletion || isReviewPackageDeletion) &&
-                      target.pillLabel
-                        ? target.pillLabel
-                        : meta.label;
-                    const canClick =
-                      isReviewDeletion ||
-                      isReviewPackageDeletion ||
-                      target.mode === 'navigate_packages_trash' ||
-                      target.mode === 'open_package' ||
-                      isPurged ||
-                      target.mode === 'open_active' ||
-                      target.mode === 'navigate';
-
-                    const rowInner = (
-                      <>
-                        <div className="flex items-start gap-3 min-w-0">
-                          {isDeletedLog ? (
-                            <div className="w-9 h-9 rounded-full bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0 mt-0.5">
-                              <Trash2 className="w-4 h-4" />
-                            </div>
-                          ) : log.talentPhoto ? (
-                            <SmartImage
-                              src={log.talentPhoto}
-                              alt={displayName}
-                              wrapperClassName="w-9 h-9 rounded-full border border-[#27272A] shrink-0 mt-0.5"
-                              className="w-full h-full object-cover object-top"
-                              fallbackIcon="user"
-                            />
-                          ) : (
-                            <div className="w-9 h-9 rounded-full bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[11px] font-semibold text-[#F4F4F5] shrink-0 mt-0.5">
-                              {getTalentInitials({ stageName: log.talentName })}
-                            </div>
-                          )}
-
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className={`text-sm font-medium text-[#F4F4F5] truncate ${
-                                  isPurged ? 'line-through opacity-75' : ''
-                                }`}
-                              >
-                                {displayName}
-                              </span>
-                              <ActivityActionBadge
-                                action={
-                                  isReviewDeletion ? 'deleted' : log.action
-                                }
-                                label={badgeLabel}
-                              />
-                            </div>
-                            <p className="text-xs text-[#A1A1AA] truncate">
-                              {log.details}
-                            </p>
-                            <p className="text-[11px] text-[#71717A] truncate tabular-nums">
-                              Por {log.actorName} • {formattedWhen}
-                              {isPurged
-                                ? ' • Exclusão definitiva concluída'
-                                : ''}
-                            </p>
-                          </div>
-                        </div>
-
-                        {(isReviewDeletion || isReviewPackageDeletion) && (
-                          <span className="px-2.5 py-1 rounded-lg bg-[#09090B] border border-[#27272A] text-[11px] font-medium text-[#F4F4F5] shrink-0">
-                            Revisar
-                          </span>
-                        )}
-                      </>
-                    );
-
-                    if (canClick) {
-                      return (
-                        <button
-                          key={log.id}
-                          type="button"
-                          onClick={() => {
-                            if (isReviewDeletion) {
-                              if (target.talent?.id) {
-                                setReviewTalentId(target.talent.id);
-                              }
-                            } else if (isReviewPackageDeletion) {
-                              const tok = target.pkg?.token || target.pkg?.id;
-                              navigate(
-                                tok
-                                  ? `/pacotes?view=trash&review=${encodeURIComponent(
-                                      tok
-                                    )}`
-                                  : '/pacotes?view=trash'
-                              );
-                            } else if (
-                              target.mode === 'navigate_packages_trash'
-                            ) {
-                              navigate('/pacotes?view=trash');
-                            } else if (target.mode === 'open_package') {
-                              setEvaluatingPkg(target.pkg);
-                            } else if (target.mode === 'purged_package') {
-                              showDashboardToast({
-                                type: 'info',
-                                title:
-                                  'Este pacote já foi excluído definitivamente do sistema.',
-                              });
-                            } else if (isPurged) {
-                              showDashboardToast({
-                                type: 'info',
-                                title:
-                                  'Este perfil já foi excluído definitivamente do sistema.',
-                              });
-                            } else {
-                              navigate(
-                                log.talentId
-                                  ? `/talentos?talent=${encodeURIComponent(
-                                      log.talentId
-                                    )}`
-                                  : '/talentos'
-                              );
-                            }
-                          }}
-                          className="w-full py-3 first:pt-1 last:pb-2 flex items-center justify-between gap-3 text-left hover:opacity-90 transition-opacity cursor-pointer"
-                        >
-                          {rowInner}
-                        </button>
-                      );
+              return (
+                <DashboardWidgetShell
+                  key={widgetConfig.id}
+                  widgetConfig={widgetConfig}
+                  meta={meta}
+                  orderIndex={orderIndex}
+                  totalVisible={visibleWidgets.length}
+                  isEditMode={isEditMode}
+                  isExpanded={isWidgetExpanded(widgetConfig.id)}
+                  isDragged={draggedWidgetId === widgetConfig.id}
+                  isDropTarget={
+                    dropTargetWidgetId === widgetConfig.id &&
+                    draggedWidgetId !== widgetConfig.id
+                  }
+                  gridRef={gridRef}
+                  onDragStart={(id) => {
+                    setDraggedWidgetId(id);
+                    setDropTargetWidgetId(null);
+                  }}
+                  onDragOver={(id) => {
+                    if (draggedWidgetId && draggedWidgetId !== id) {
+                      setDropTargetWidgetId(id);
                     }
-
-                    return (
-                      <div
-                        key={log.id}
-                        title={
-                          isPurged
-                            ? 'Exclusão definitiva concluída'
-                            : undefined
-                        }
-                        className="w-full py-3 first:pt-1 last:pb-2 flex items-center justify-between gap-3 text-left opacity-85"
-                      >
-                        {rowInner}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : recentTalents.length === 0 ? (
-                <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-6 text-center text-xs text-[#71717A]">
-                  Nenhum talento cadastrado no Firestore ainda.
-                </div>
-              ) : (
-                <div className="divide-y divide-[#27272A]">
-                  {recentTalents.map((talent) => {
-                    const statusBadge =
-                      STATUS_BADGE_MAP[talent.status] || STATUS_BADGE_MAP.Ativo;
-                    const formattedDate = formatDatePtBr(
-                      talent.updatedAt ||
-                        talent.createdAt ||
-                        talent.createdAtIso
-                    );
-
-                    return (
-                      <button
-                        key={talent.id}
-                        type="button"
-                        onClick={() =>
-                          navigate(
-                            `/talentos?talent=${encodeURIComponent(talent.id)}`
-                          )
-                        }
-                        className="w-full py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3 text-left hover:opacity-90 transition-opacity cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          {talent.photoUrl ? (
-                            <SmartImage
-                              src={talent.photoUrl}
-                              alt={talent.stageName}
-                              wrapperClassName="w-9 h-9 rounded-full border border-[#27272A] shrink-0"
-                              className="w-full h-full object-cover object-top"
-                              fallbackIcon="user"
-                            />
-                          ) : (
-                            <div className="w-9 h-9 rounded-full bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[11px] font-semibold text-[#F4F4F5] shrink-0">
-                              {getTalentInitials(talent)}
-                            </div>
-                          )}
-
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-[#F4F4F5] truncate">
-                              {formatTitleCase(talent.stageName)}
-                            </p>
-                            <p className="text-[11px] text-[#71717A] truncate">
-                              Atualizado em {formattedDate}
-                            </p>
-                          </div>
-                        </div>
-
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-medium shrink-0 ${statusBadge.wrapper}`}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot}`}
-                          />
-                          <span>{talent.status}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
+                  }}
+                  onDragLeave={(id) => {
+                    if (dropTargetWidgetId === id) {
+                      setDropTargetWidgetId(null);
+                    }
+                  }}
+                  onDrop={(sourceId, targetId) => {
+                    const effectiveSource = sourceId || draggedWidgetId;
+                    if (
+                      effectiveSource &&
+                      targetId &&
+                      effectiveSource !== targetId
+                    ) {
+                      reorderWidgets(effectiveSource, targetId);
+                    }
+                    setDraggedWidgetId(null);
+                    setDropTargetWidgetId(null);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedWidgetId(null);
+                    setDropTargetWidgetId(null);
+                  }}
+                  onResizeCommit={(id, patch) => updateWidgetSize(id, patch)}
+                  onSetColSpan={setWidgetColSpan}
+                  onSetHeight={setWidgetHeight}
+                  onMoveOffset={moveWidget}
+                  onHideWidget={toggleWidgetVisibility}
+                >
+                  {(shellCtx) => renderWidgetContent(widgetConfig.id, shellCtx)}
+                </DashboardWidgetShell>
+              );
+            })}
+          </section>
+        )}
       </div>
 
       <ActivityLogModal
