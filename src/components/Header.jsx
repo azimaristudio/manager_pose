@@ -49,6 +49,10 @@ const NAV_ITEMS = [
   { label: 'Contabilidade', path: '/contabilidade' },
 ];
 
+const ASSET_BASE_URL = import.meta.env.BASE_URL || '/';
+const BRAND_LOGO_SRC = `${ASSET_BASE_URL}Management.svg`;
+const MINI_LOGO_SRC = `${ASSET_BASE_URL}mini_posemanager.png`;
+
 export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -61,11 +65,18 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [brandLogoFailed, setBrandLogoFailed] = useState(false);
+  const [miniLogoFailed, setMiniLogoFailed] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   const contractsContainerRef = useRef(null);
   const tasksContainerRef = useRef(null);
   const notificationsContainerRef = useRef(null);
   const userMenuContainerRef = useRef(null);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [user?.photoURL]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -203,11 +214,23 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
           title="Ir para o Dashboard"
           className="flex items-center shrink-0 group"
         >
-          <img
-            src="/Management.svg"
-            alt="Pose Manager"
-            className="h-7 md:h-8 w-auto shrink-0 object-contain transition-opacity group-hover:opacity-90"
-          />
+          {brandLogoFailed ? (
+            <span className="font-serif text-base md:text-lg tracking-tight text-[#F4F4F5] whitespace-nowrap transition-opacity group-hover:opacity-90">
+              Pose Manager
+            </span>
+          ) : (
+            <img
+              src={BRAND_LOGO_SRC}
+              alt="Pose Manager"
+              loading="eager"
+              decoding="async"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                setBrandLogoFailed(true);
+              }}
+              className="h-7 md:h-8 w-auto shrink-0 object-contain transition-opacity group-hover:opacity-90"
+            />
+          )}
         </Link>
 
         <nav
@@ -417,11 +440,26 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
             ref={userMenuContainerRef}
             className="relative md:pl-2 lg:pl-2.5 md:border-l md:border-[#27272A] flex items-center gap-1.5"
           >
-            <img
-              src="/mini_posemanager.png"
-              alt="Pose Manager"
-              className="hidden md:block h-7 w-7 object-contain rounded-md border border-[#27272A] shrink-0"
-            />
+            {miniLogoFailed ? (
+              <span
+                aria-label="Pose Manager"
+                className="hidden md:flex h-7 w-7 items-center justify-center rounded-md border border-[#27272A] bg-[#141417] text-[10px] font-semibold tracking-wider text-[#F4F4F5] shrink-0"
+              >
+                PM
+              </span>
+            ) : (
+              <img
+                src={MINI_LOGO_SRC}
+                alt="Pose Manager"
+                loading="eager"
+                decoding="async"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  setMiniLogoFailed(true);
+                }}
+                className="hidden md:block h-7 w-7 object-contain rounded-md border border-[#27272A] shrink-0"
+              />
+            )}
             <button
               type="button"
               onClick={handleToggleUserMenu}
@@ -430,10 +468,14 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                 isUserMenuOpen ? 'bg-[#27272A] text-[#F4F4F5]' : 'hover:bg-[#141417]'
               }`}
             >
-              {user?.photoURL ? (
+              {user?.photoURL && !avatarFailed ? (
                 <img
                   src={user.photoURL}
                   alt={user.displayName || user.email || 'Avatar'}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    setAvatarFailed(true);
+                  }}
                   className="w-7 h-7 rounded-full object-cover border border-[#27272A]"
                 />
               ) : (

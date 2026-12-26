@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { useAuth } from './AuthContext';
@@ -29,6 +30,15 @@ import {
 
 const AccountingContext = createContext(null);
 
+function safeUnsubscribe(fn) {
+  if (typeof fn !== 'function') return;
+  try {
+    fn();
+  } catch {
+    // Ignore teardown errors when closing Firestore listeners
+  }
+}
+
 export function AccountingProvider({
   children,
   talents = [],
@@ -40,8 +50,12 @@ export function AccountingProvider({
   const [talentStatements, setTalentStatements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const unsubsRef = useRef([]);
 
   useEffect(() => {
+    unsubsRef.current.forEach(safeUnsubscribe);
+    unsubsRef.current = [];
+
     if (authLoading) return undefined;
     if (!user || !auth.currentUser) {
       setEntries([]);
@@ -52,15 +66,18 @@ export function AccountingProvider({
       return undefined;
     }
 
+    let isActive = true;
     setLoading(true);
     setError(null);
 
     const unsubEntries = subscribeAccountingEntries(
       (items) => {
+        if (!isActive) return;
         setEntries(Array.isArray(items) ? items : []);
         setLoading(false);
       },
       (err) => {
+        if (!isActive) return;
         console.error('[AccountingContext] Erro ao assinar lançamentos:', err);
         setError(err);
         setLoading(false);
@@ -69,26 +86,35 @@ export function AccountingProvider({
 
     const unsubAccounts = subscribeAccountingAccounts(
       (items) => {
+        if (!isActive) return;
         setAccounts(Array.isArray(items) ? items : []);
       },
       (err) => {
+        if (!isActive) return;
         console.error('[AccountingContext] Erro ao assinar contas:', err);
       }
     );
 
     const unsubStatements = subscribeTalentStatements(
       (items) => {
+        if (!isActive) return;
         setTalentStatements(Array.isArray(items) ? items : []);
       },
       (err) => {
+        if (!isActive) return;
         console.error('[AccountingContext] Erro ao assinar extratos:', err);
       }
     );
 
+    const activeUnsubs = [unsubEntries, unsubAccounts, unsubStatements];
+    unsubsRef.current = activeUnsubs;
+
     return () => {
-      if (typeof unsubEntries === 'function') unsubEntries();
-      if (typeof unsubAccounts === 'function') unsubAccounts();
-      if (typeof unsubStatements === 'function') unsubStatements();
+      isActive = false;
+      activeUnsubs.forEach(safeUnsubscribe);
+      if (unsubsRef.current === activeUnsubs) {
+        unsubsRef.current = [];
+      }
     };
   }, [user?.uid, authLoading]);
 

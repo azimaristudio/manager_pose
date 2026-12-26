@@ -159,24 +159,68 @@ async function safeAuditLog(payload) {
   }
 }
 
+function isTransientAbortError(err) {
+  const code = String(err?.code || '').toLowerCase();
+  const message = String(err?.message || '').toLowerCase();
+  const combined = `${code} ${message}`;
+  return (
+    combined.includes('ns_binding_aborted') ||
+    combined.includes('aborted') ||
+    combined.includes('cancelled')
+  );
+}
+
+function createSafeUnsubscribe(rawUnsub, onUnsubscribe) {
+  let called = false;
+  return () => {
+    if (called) return;
+    called = true;
+    if (typeof onUnsubscribe === 'function') {
+      onUnsubscribe();
+    }
+    if (typeof rawUnsub === 'function') {
+      try {
+        rawUnsub();
+      } catch (err) {
+        if (!isTransientAbortError(err)) {
+          console.warn('[Contabilidade] Erro não bloqueante ao encerrar listener:', err);
+        }
+      }
+    }
+  };
+}
+
 export function subscribeAccountingEntries(onNext, onError) {
   if (!auth.currentUser) {
     onNext([]);
     return () => {};
   }
-  const q = query(
-    collection(db, ACCOUNTING_ENTRIES_COLLECTION),
-    orderBy('createdAt', 'desc')
-  );
-  return onSnapshot(
-    q,
-    (snap) => {
-      onNext(snap.docs.map(normalizeAccountingEntry));
-    },
-    (err) => {
-      if (onError) onError(err);
-    }
-  );
+  let unsubscribed = false;
+  try {
+    const q = query(
+      collection(db, ACCOUNTING_ENTRIES_COLLECTION),
+      orderBy('createdAt', 'desc')
+    );
+    const rawUnsub = onSnapshot(
+      q,
+      (snap) => {
+        if (unsubscribed) return;
+        onNext(snap.docs.map(normalizeAccountingEntry));
+      },
+      (err) => {
+        if (unsubscribed) return;
+        if (onError) onError(err);
+      }
+    );
+    return createSafeUnsubscribe(rawUnsub, () => {
+      unsubscribed = true;
+    });
+  } catch (err) {
+    if (!unsubscribed && onError) onError(err);
+    return () => {
+      unsubscribed = true;
+    };
+  }
 }
 
 export function subscribeAccountingAccounts(onNext, onError) {
@@ -184,15 +228,28 @@ export function subscribeAccountingAccounts(onNext, onError) {
     onNext([]);
     return () => {};
   }
-  return onSnapshot(
-    collection(db, ACCOUNTING_ACCOUNTS_COLLECTION),
-    (snap) => {
-      onNext(snap.docs.map(normalizeBankAccount));
-    },
-    (err) => {
-      if (onError) onError(err);
-    }
-  );
+  let unsubscribed = false;
+  try {
+    const rawUnsub = onSnapshot(
+      collection(db, ACCOUNTING_ACCOUNTS_COLLECTION),
+      (snap) => {
+        if (unsubscribed) return;
+        onNext(snap.docs.map(normalizeBankAccount));
+      },
+      (err) => {
+        if (unsubscribed) return;
+        if (onError) onError(err);
+      }
+    );
+    return createSafeUnsubscribe(rawUnsub, () => {
+      unsubscribed = true;
+    });
+  } catch (err) {
+    if (!unsubscribed && onError) onError(err);
+    return () => {
+      unsubscribed = true;
+    };
+  }
 }
 
 export function subscribeTalentStatements(onNext, onError) {
@@ -200,15 +257,28 @@ export function subscribeTalentStatements(onNext, onError) {
     onNext([]);
     return () => {};
   }
-  return onSnapshot(
-    collection(db, ACCOUNTING_TALENT_STATEMENTS_COLLECTION),
-    (snap) => {
-      onNext(snap.docs.map(normalizeTalentStatement));
-    },
-    (err) => {
-      if (onError) onError(err);
-    }
-  );
+  let unsubscribed = false;
+  try {
+    const rawUnsub = onSnapshot(
+      collection(db, ACCOUNTING_TALENT_STATEMENTS_COLLECTION),
+      (snap) => {
+        if (unsubscribed) return;
+        onNext(snap.docs.map(normalizeTalentStatement));
+      },
+      (err) => {
+        if (unsubscribed) return;
+        if (onError) onError(err);
+      }
+    );
+    return createSafeUnsubscribe(rawUnsub, () => {
+      unsubscribed = true;
+    });
+  } catch (err) {
+    if (!unsubscribed && onError) onError(err);
+    return () => {
+      unsubscribed = true;
+    };
+  }
 }
 
 export async function fetchAccountingEntriesSnapshot() {
