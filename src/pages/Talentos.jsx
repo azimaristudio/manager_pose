@@ -1535,7 +1535,13 @@ export default function Talentos({
                     onClick={handleOpenSelectedInCompoMake}
                     className="w-full px-3.5 py-2 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
                   >
-                    <LayoutGrid className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                    <img
+                      src="/composite_maker.webp"
+                      alt=""
+                      aria-hidden="true"
+                      data-header-icon-invert="true"
+                      className="w-5 h-5 object-contain shrink-0"
+                    />
                     <span>Abrir no CompositeMaker</span>
                   </button>
                   <button

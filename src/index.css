@@ -907,10 +907,22 @@ html[data-theme='light']
 /* Header black-line-art PNG/WEBP icons: invert to crisp white in Dark Mode, original black in Light Mode */
 [data-header-icon-invert='true'] {
   filter: invert(1);
+  mix-blend-mode: screen;
 }
 
 html[data-theme='light'] #root [data-header-icon-invert='true'] {
   filter: none !important;
+  mix-blend-mode: multiply !important;
+}
+
+[data-header-icon-invert='inverted'] {
+  filter: none;
+  mix-blend-mode: multiply;
+}
+
+html[data-theme='light'] #root [data-header-icon-invert='inverted'] {
+  filter: invert(1) !important;
+  mix-blend-mode: screen !important;
 }
 
 /* Pending Actions: High-Contrast Badges, Banners & Highlights (Dark & Light Modes) */

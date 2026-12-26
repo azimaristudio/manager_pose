@@ -12,8 +12,6 @@ import {
   Camera,
   Video,
   FileText,
-  Sparkles,
-  ExternalLink,
   Trash2,
   Pencil,
   Image as ImageIcon,
@@ -2095,7 +2093,13 @@ export default function TalentOverviewModal({
                   onClick={() => onOpenCompoMake(talent)}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-medium transition-colors cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <img
+                    src="/composite_maker.webp"
+                    alt=""
+                    aria-hidden="true"
+                    data-header-icon-invert="inverted"
+                    className="w-5 h-5 object-contain shrink-0"
+                  />
                   <span>Abrir no CompositeMaker</span>
                 </button>
               )}
@@ -2149,7 +2153,13 @@ export default function TalentOverviewModal({
                 onClick={() => onOpenCompoMake(talent)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
               >
-                <ExternalLink className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                <img
+                  src="/composite_maker.webp"
+                  alt=""
+                  aria-hidden="true"
+                  data-header-icon-invert="true"
+                  className="w-5 h-5 object-contain shrink-0"
+                />
                 <span>CompositeMaker</span>
               </button>
             )}

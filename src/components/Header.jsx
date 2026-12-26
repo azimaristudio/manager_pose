@@ -6,8 +6,6 @@ import {
   Folder,
   Flag,
   Hourglass,
-  Layers,
-  MessageCircle,
   UserCircle2,
   ChevronDown,
   Menu,
@@ -52,8 +50,8 @@ const NAV_ITEMS = [
 const ASSET_BASE_URL = import.meta.env.BASE_URL || '/';
 const BRAND_LOGO_SRC = `${ASSET_BASE_URL}Management.svg`;
 const MINI_LOGO_SRC = `${ASSET_BASE_URL}mini_posemanager.png`;
-const COMPOSITE_MAKER_ICON_SRC = `${ASSET_BASE_URL}composite_maker.webp`;
-const SUPPORT_ICON_SRC = `${ASSET_BASE_URL}bate-papo-online.png`;
+const COMPOSITE_MAKER_ICON_SRC = '/composite_maker.webp';
+const SUPPORT_ICON_SRC = '/bate-papo-online.png';
 
 export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const location = useLocation();
@@ -74,8 +72,6 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [brandLogoFailed, setBrandLogoFailed] = useState(false);
   const [miniLogoFailed, setMiniLogoFailed] = useState(false);
-  const [compositeIconFailed, setCompositeIconFailed] = useState(false);
-  const [supportIconFailed, setSupportIconFailed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
   const contractsContainerRef = useRef(null);
@@ -312,22 +308,14 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               aria-label="CompositeMaker"
               className="p-1.5 hover:bg-[#141417] hover:text-[#F4F4F5] rounded-lg transition-colors cursor-pointer flex items-center justify-center"
             >
-              {compositeIconFailed ? (
-                <Layers className="w-4 h-4" />
-              ) : (
-                <img
-                  src={COMPOSITE_MAKER_ICON_SRC}
-                  alt="CompositeMaker"
-                  loading="eager"
-                  decoding="async"
-                  data-header-icon-invert="true"
-                  onError={(e) => {
-                    e.currentTarget.onerror = null;
-                    setCompositeIconFailed(true);
-                  }}
-                  className="w-5 h-5 object-contain shrink-0"
-                />
-              )}
+              <img
+                src={COMPOSITE_MAKER_ICON_SRC}
+                alt="CompositeMaker"
+                loading="eager"
+                decoding="async"
+                data-header-icon-invert="true"
+                className="w-5 h-5 object-contain shrink-0"
+              />
             </button>
 
             {/* 2º Ícone: Pasta (Contratos) */}
@@ -444,22 +432,14 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                   : 'hover:bg-[#141417] hover:text-[#F4F4F5]'
               }`}
             >
-              {supportIconFailed ? (
-                <MessageCircle className="w-4 h-4" />
-              ) : (
-                <img
-                  src={SUPPORT_ICON_SRC}
-                  alt="Suporte"
-                  loading="eager"
-                  decoding="async"
-                  data-header-icon-invert="true"
-                  onError={(e) => {
-                    e.currentTarget.onerror = null;
-                    setSupportIconFailed(true);
-                  }}
-                  className="w-4 h-4 object-contain shrink-0"
-                />
-              )}
+              <img
+                src={SUPPORT_ICON_SRC}
+                alt="Suporte"
+                loading="eager"
+                decoding="async"
+                data-header-icon-invert="true"
+                className="w-5 h-5 object-contain shrink-0"
+              />
             </button>
           </div>
 
@@ -622,7 +602,17 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               }}
               className="w-full px-3.5 py-2.5 rounded-lg text-left text-sm text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5] transition-colors cursor-pointer flex items-center justify-between gap-2"
             >
-              <span>CompositeMaker</span>
+              <span className="inline-flex items-center gap-2">
+                <img
+                  src={COMPOSITE_MAKER_ICON_SRC}
+                  alt="CompositeMaker"
+                  loading="eager"
+                  decoding="async"
+                  data-header-icon-invert="true"
+                  className="w-5 h-5 object-contain shrink-0"
+                />
+                <span>CompositeMaker</span>
+              </span>
             </button>
           )}
 
@@ -638,7 +628,17 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                 : 'text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5]'
             }`}
           >
-            <span>Suporte</span>
+            <span className="inline-flex items-center gap-2">
+              <img
+                src={SUPPORT_ICON_SRC}
+                alt="Suporte"
+                loading="eager"
+                decoding="async"
+                data-header-icon-invert="true"
+                className="w-5 h-5 object-contain shrink-0"
+              />
+              <span>Suporte</span>
+            </span>
           </button>
 
           <button
