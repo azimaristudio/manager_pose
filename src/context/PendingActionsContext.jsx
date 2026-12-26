@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 const DEFAULT_PENDING_ACTIONS = {
   pendingUpdates: [],
   activePendingUpdates: [],
+  pendingUpdatesLoading: false,
   pendingUpdatesByTalentId: {},
   standByTalents: [],
   evaluatedPackages: [],

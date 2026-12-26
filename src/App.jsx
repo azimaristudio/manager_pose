@@ -64,7 +64,9 @@ function AppRoutes() {
   const [talentsLoading, setTalentsLoading] = useState(true);
   const [talentsError, setTalentsError] = useState(null);
   const [pendingUpdates, setPendingUpdates] = useState([]);
+  const [pendingUpdatesLoading, setPendingUpdatesLoading] = useState(true);
   const [activePackages, setActivePackages] = useState([]);
+  const [allPackages, setAllPackages] = useState([]);
   const [trashItems, setTrashItems] = useState([]);
   const [trashLoading, setTrashLoading] = useState(true);
   const [isTrashOpen, setIsTrashOpen] = useState(false);
@@ -165,41 +167,19 @@ function AppRoutes() {
 
     if (!user || !auth.currentUser) {
       setPendingUpdates([]);
+      setPendingUpdatesLoading(false);
       return undefined;
     }
 
+    setPendingUpdatesLoading(true);
     const unsubscribe = subscribeToPendingTalentUpdates(
       (items) => {
         setPendingUpdates(Array.isArray(items) ? items : []);
+        setPendingUpdatesLoading(false);
       },
       (err) => {
         console.error('Erro ao carregar atualizações pendentes:', err);
-      }
-    );
-
-    return () => unsubscribe();
-  }, [user?.uid, authLoading]);
-
-  useEffect(() => {
-    if (authLoading) {
-      return undefined;
-    }
-
-    if (!user || !auth.currentUser) {
-      setContactsData(EMPTY_CONTACTS_DATA);
-      setContactsLoading(false);
-      return undefined;
-    }
-
-    setContactsLoading(true);
-    const unsubscribe = subscribeToContacts(
-      (grouped) => {
-        setContactsData(grouped);
-        setContactsLoading(false);
-      },
-      (err) => {
-        console.error('Erro ao carregar contatos do Firestore:', err);
-        setContactsLoading(false);
+        setPendingUpdatesLoading(false);
       }
     );
 
@@ -213,17 +193,19 @@ function AppRoutes() {
 
     if (!user || !auth.currentUser) {
       setActivePackages([]);
+      setAllPackages([]);
       return undefined;
     }
 
     const unsubscribe = subscribePackages(
-      (items) => {
-        setActivePackages(Array.isArray(items) ? items : []);
+      (items, split) => {
+        setAllPackages(Array.isArray(items) ? items : []);
+        setActivePackages(Array.isArray(split?.active) ? split.active : []);
       },
       (err) => {
         console.error('Erro ao carregar pacotes:', err);
       },
-      { includeDeleted: false }
+      { includeDeleted: true }
     );
 
     return () => {
@@ -277,6 +259,7 @@ function AppRoutes() {
     return {
       pendingUpdates,
       activePendingUpdates,
+      pendingUpdatesLoading,
       pendingUpdatesByTalentId,
       standByTalents,
       evaluatedPackages,
@@ -296,7 +279,7 @@ function AppRoutes() {
         evaluatedPackagesCount +
         contractsSummary.totalAlertsCount,
     };
-  }, [pendingUpdates, deletedTalentIds, activeTalents, activePackages]);
+  }, [pendingUpdates, pendingUpdatesLoading, deletedTalentIds, activeTalents, activePackages]);
 
   const mediaTrashValue = useMemo(
     () => ({
@@ -455,7 +438,12 @@ function AppRoutes() {
               >
                 <Dashboard
                   talents={talents}
+                  packages={activePackages}
+                  allPackages={allPackages}
                   isLoading={talentsLoading}
+                  updatesLoading={pendingUpdatesLoading}
+                  error={talentsError}
+                  onTalentsDeleted={handleTalentsDeleted}
                 />
               </AppLayout>
             </ProtectedRoute>
@@ -475,7 +463,12 @@ function AppRoutes() {
               >
                 <Dashboard
                   talents={talents}
+                  packages={activePackages}
+                  allPackages={allPackages}
                   isLoading={talentsLoading}
+                  updatesLoading={pendingUpdatesLoading}
+                  error={talentsError}
+                  onTalentsDeleted={handleTalentsDeleted}
                 />
               </AppLayout>
             </ProtectedRoute>
@@ -495,6 +488,7 @@ function AppRoutes() {
               >
                 <Talentos
                   talents={activeTalents}
+                  packages={activePackages}
                   isLoading={talentsLoading}
                   error={talentsError}
                   onOpenAddTalent={() => navigate('/talentos/novo')}

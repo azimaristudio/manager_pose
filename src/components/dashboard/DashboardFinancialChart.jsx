@@ -30,9 +30,15 @@ const BAR_STYLES = {
     cap: 'bg-amber-400/90',
     dot: 'bg-amber-400',
   },
+  locked: {
+    bar: 'bg-zinc-500/15 border border-zinc-500/25',
+    cap: 'bg-zinc-400/60',
+    dot: 'bg-zinc-500',
+  },
 };
 
-function resolveBarTone(metric) {
+function resolveBarTone(metric, isRevealed = true) {
+  if (!isRevealed) return 'locked';
   if (metric?.key === 'balance') {
     return Number(metric.value) < 0 ? 'balance-negative' : 'balance';
   }
@@ -68,7 +74,9 @@ export default function DashboardFinancialChart({
   const showExpenses = seriesMode === 'fluxo' || seriesMode === 'saidas';
 
   const { maxAbsValue, hasData, yAxisTicks } = useMemo(() => {
-    const peak = isTimeSeries
+    const peak = !isRevealed
+      ? 0
+      : isTimeSeries
       ? buckets.reduce((acc, b) => {
           let next = acc;
           if (showIncomes && (Number(b?.incomes) || 0) > next) {
@@ -84,7 +92,7 @@ export default function DashboardFinancialChart({
           return absVal > acc ? absVal : acc;
         }, 0);
 
-    const hasValues = peak > 0;
+    const hasValues = isRevealed && peak > 0;
     const ticks = [1, 0.66, 0.33, 0].map((ratio) => {
       const raw = isRevealed && hasValues ? peak * ratio : 0;
       return formatCompactCurrency(raw, currency);
@@ -106,6 +114,7 @@ export default function DashboardFinancialChart({
   ]);
 
   const triggerKey = useMemo(() => {
+    if (!isRevealed) return 'locked';
     if (isTimeSeries) {
       return (
         animationKey ||
@@ -117,7 +126,7 @@ export default function DashboardFinancialChart({
     return metrics
       .map((m) => `${m?.key || ''}:${Number(m?.value) || 0}`)
       .join('|');
-  }, [isTimeSeries, animationKey, period, seriesMode, currency, buckets, metrics]);
+  }, [isRevealed, isTimeSeries, animationKey, period, seriesMode, currency, buckets, metrics]);
 
   const { barsRisen, reducedMotion } = useFinancialBarAnimation({
     active: isRevealed,
@@ -190,6 +199,7 @@ export default function DashboardFinancialChart({
   ]);
 
   const computeHeightPct = (value) => {
+    if (!isRevealed) return 0;
     const absVal = Math.abs(Number(value) || 0);
     if (absVal <= 0 || maxAbsValue <= 0) return 0;
     return Math.max(6, Math.round((absVal / maxAbsValue) * 100));
@@ -281,8 +291,8 @@ export default function DashboardFinancialChart({
               }`}
             >
               {buckets.map((bucket, idx) => {
-                const incomePct = computeHeightPct(bucket.incomes);
-                const expensePct = computeHeightPct(bucket.expenses);
+                const incomePct = isRevealed ? computeHeightPct(bucket.incomes) : 0;
+                const expensePct = isRevealed ? computeHeightPct(bucket.expenses) : 0;
                 const isActive = isRevealed && internalHoveredKey === bucket.key;
                 const isDimmed =
                   isRevealed &&
@@ -297,6 +307,7 @@ export default function DashboardFinancialChart({
                     : bucket.net;
 
                 const showTopValueLabel =
+                  isRevealed &&
                   !compact &&
                   hasData &&
                   buckets.length <= 6 &&
@@ -333,7 +344,7 @@ export default function DashboardFinancialChart({
                           : 'text-transparent select-none'
                       }`}
                     >
-                      {showTopValueLabel
+                      {isRevealed && showTopValueLabel
                         ? formatCompactCurrency(singleValue, currency)
                         : '—'}
                     </span>
@@ -393,7 +404,7 @@ export default function DashboardFinancialChart({
 
                       {showIncomes && (
                         <div
-                          data-dashboard-fin-bar="incomes"
+                          data-dashboard-fin-bar={isRevealed ? 'incomes' : 'locked'}
                           style={{
                             height: `${incomePct}%`,
                             transform:
@@ -417,19 +428,21 @@ export default function DashboardFinancialChart({
                               ? 'w-1/2 max-w-[22px]'
                               : 'w-full max-w-[40px]'
                           } rounded-t-[3px] relative overflow-hidden ${
-                            BAR_STYLES.incomes.bar
+                            isRevealed ? BAR_STYLES.incomes.bar : BAR_STYLES.locked.bar
                           }`}
                         >
                           <div
-                            data-dashboard-fin-bar-cap="incomes"
-                            className={`absolute inset-x-0 top-0 h-[2px] ${BAR_STYLES.incomes.cap}`}
+                            data-dashboard-fin-bar-cap={isRevealed ? 'incomes' : 'locked'}
+                            className={`absolute inset-x-0 top-0 h-[2px] ${
+                              isRevealed ? BAR_STYLES.incomes.cap : BAR_STYLES.locked.cap
+                            }`}
                           />
                         </div>
                       )}
 
                       {showExpenses && (
                         <div
-                          data-dashboard-fin-bar="expenses"
+                          data-dashboard-fin-bar={isRevealed ? 'expenses' : 'locked'}
                           style={{
                             height: `${expensePct}%`,
                             transform:
@@ -453,12 +466,14 @@ export default function DashboardFinancialChart({
                               ? 'w-1/2 max-w-[22px]'
                               : 'w-full max-w-[40px]'
                           } rounded-t-[3px] relative overflow-hidden ${
-                            BAR_STYLES.expenses.bar
+                            isRevealed ? BAR_STYLES.expenses.bar : BAR_STYLES.locked.bar
                           }`}
                         >
                           <div
-                            data-dashboard-fin-bar-cap="expenses"
-                            className={`absolute inset-x-0 top-0 h-[2px] ${BAR_STYLES.expenses.cap}`}
+                            data-dashboard-fin-bar-cap={isRevealed ? 'expenses' : 'locked'}
+                            className={`absolute inset-x-0 top-0 h-[2px] ${
+                              isRevealed ? BAR_STYLES.expenses.cap : BAR_STYLES.locked.cap
+                            }`}
                           />
                         </div>
                       )}
@@ -479,10 +494,10 @@ export default function DashboardFinancialChart({
             /* 4 Monthly Columns (Dashboard Composition Mode) */
             <div className="relative z-[1] grid grid-cols-4 gap-3 sm:gap-5 items-end">
               {metrics.map((metric, idx) => {
-                const barTone = resolveBarTone(metric);
-                const toneStyle = BAR_STYLES[barTone] || BAR_STYLES.balance;
-                const rawVal = Number(metric?.value) || 0;
-                const heightPct = computeHeightPct(rawVal);
+                const barTone = resolveBarTone(metric, isRevealed);
+                const toneStyle = BAR_STYLES[barTone] || BAR_STYLES.locked;
+                const rawVal = isRevealed ? Number(metric?.value) || 0 : 0;
+                const heightPct = isRevealed ? computeHeightPct(rawVal) : 0;
 
                 const isActive = isRevealed && activeMetricKey === metric.key;
                 const isDimmed =
@@ -490,10 +505,10 @@ export default function DashboardFinancialChart({
                   activeMetricKey !== null &&
                   activeMetricKey !== metric.key;
 
-                const displayCompact = formatCompactCurrency(
-                  isRevealed ? metric.animatedValue ?? 0 : 0,
-                  currency
-                );
+                const showTopValueLabel = isRevealed;
+                const displayCompact = showTopValueLabel
+                  ? formatCompactCurrency(metric.animatedValue ?? 0, currency)
+                  : '—';
 
                 const tooltipAlignClass =
                   idx === 0
@@ -518,7 +533,11 @@ export default function DashboardFinancialChart({
                     {/* Top Compact Value Label */}
                     <span
                       className={`text-[10px] sm:text-[11px] font-medium tabular-nums truncate max-w-full transition-colors ${
-                        isActive ? 'text-[#FAFAFA]' : 'text-[#A1A1AA]'
+                        showTopValueLabel
+                          ? isActive
+                            ? 'text-[#FAFAFA]'
+                            : 'text-[#A1A1AA]'
+                          : 'text-transparent select-none'
                       }`}
                     >
                       {displayCompact}

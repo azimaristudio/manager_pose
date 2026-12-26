@@ -54,38 +54,45 @@ export default function DashboardFinancialWidget({
         key: 'balance',
         label: 'Saldo atual',
         detailLabel: 'Saldo consolidado',
-        value: currentBalance,
+        value: isRevealed ? currentBalance : 0,
         animatedValue: isRevealed ? animatedValues.balance ?? 0 : 0,
-        kpiValueClass:
-          currentBalance < 0 ? 'text-rose-400' : 'text-[#F4F4F5]',
-        dotClass: currentBalance < 0 ? 'bg-rose-400' : 'bg-slate-300',
+        kpiValueClass: !isRevealed
+          ? 'text-[#A1A1AA]'
+          : currentBalance < 0
+          ? 'text-rose-400'
+          : 'text-[#F4F4F5]',
+        dotClass: !isRevealed
+          ? 'bg-zinc-500'
+          : currentBalance < 0
+          ? 'bg-rose-400'
+          : 'bg-slate-300',
       },
       {
         key: 'incomes',
         label: 'Entradas',
         detailLabel: 'Receitas confirmadas',
-        value: totalIncomes,
+        value: isRevealed ? totalIncomes : 0,
         animatedValue: isRevealed ? animatedValues.incomes ?? 0 : 0,
-        kpiValueClass: 'text-emerald-400',
-        dotClass: 'bg-emerald-400',
+        kpiValueClass: !isRevealed ? 'text-[#A1A1AA]' : 'text-emerald-400',
+        dotClass: !isRevealed ? 'bg-zinc-500' : 'bg-emerald-400',
       },
       {
         key: 'expenses',
         label: 'Saídas',
         detailLabel: 'Despesas registradas',
-        value: totalExpenses,
+        value: isRevealed ? totalExpenses : 0,
         animatedValue: isRevealed ? animatedValues.expenses ?? 0 : 0,
-        kpiValueClass: 'text-rose-400',
-        dotClass: 'bg-rose-400',
+        kpiValueClass: !isRevealed ? 'text-[#A1A1AA]' : 'text-rose-400',
+        dotClass: !isRevealed ? 'bg-zinc-500' : 'bg-rose-400',
       },
       {
         key: 'pending',
         label: 'A receber',
         detailLabel: 'Previsto em aberto',
-        value: pendingIncomes,
+        value: isRevealed ? pendingIncomes : 0,
         animatedValue: isRevealed ? animatedValues.pending ?? 0 : 0,
-        kpiValueClass: 'text-amber-400',
-        dotClass: 'bg-amber-400',
+        kpiValueClass: !isRevealed ? 'text-[#A1A1AA]' : 'text-amber-400',
+        dotClass: !isRevealed ? 'bg-zinc-500' : 'bg-amber-400',
       },
     ],
     [
@@ -192,7 +199,7 @@ export default function DashboardFinancialWidget({
           {/* Left 2x2 KPI Readouts */}
           <div className={`${isWide ? 'lg:col-span-5' : ''} grid grid-cols-2 gap-2.5`}>
             {metrics.map((metric) => {
-              const isActive = activeMetricKey === metric.key;
+              const isActive = isRevealed && activeMetricKey === metric.key;
               return (
                 <button
                   key={metric.key}
@@ -219,10 +226,9 @@ export default function DashboardFinancialWidget({
                   <p
                     className={`text-sm sm:text-base font-semibold mt-1.5 tabular-nums truncate ${metric.kpiValueClass}`}
                   >
-                    {formatCurrencyByCode(
-                      isRevealed ? animatedValues[metric.key] ?? 0 : 0,
-                      'BRL'
-                    )}
+                    {isRevealed
+                      ? formatCurrencyByCode(animatedValues[metric.key] ?? 0, 'BRL')
+                      : 'R$ ••••'}
                   </p>
                 </button>
               );

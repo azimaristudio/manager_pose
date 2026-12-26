@@ -41,7 +41,6 @@ import PendingUpdatesModal from '../components/talents/PendingUpdatesModal';
 import { OnlineInfosheetModal } from '../components/talent-form/OnlineInfosheetModal';
 import ImportTalentsModal from '../components/ImportTalentsModal';
 import CreateOrAddPackageModal from '../components/packages/CreateOrAddPackageModal';
-import { subscribePackages } from '../services/packagesService';
 import { TalentCardSkeleton } from '../components/ui/Skeleton';
 import { INITIAL_NORMALIZED_FILTERS } from '../data/mockFilters';
 import {
@@ -125,6 +124,7 @@ function isTalentCreatedThisMonth(talent, referenceNow = new Date()) {
 
 export default function Talentos({
   talents = [],
+  packages: propPackages = [],
   onOpenAddTalent,
   onTalentsDeleted,
   onTalentStatusUpdated,
@@ -164,7 +164,10 @@ export default function Talentos({
   const [deleteError, setDeleteError] = useState('');
   const [isShareFichaOpen, setIsShareFichaOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [packagesList, setPackagesList] = useState([]);
+  const packagesList = useMemo(
+    () => (Array.isArray(propPackages) ? propPackages : []),
+    [propPackages]
+  );
   const [packageModalState, setPackageModalState] = useState({
     isOpen: false,
     mode: 'create',
@@ -654,16 +657,6 @@ export default function Talentos({
     setDeleteError('');
     setDeleteTargets(selectedTalents);
   };
-
-  useEffect(() => {
-    const unsub = subscribePackages(
-      (items) => setPackagesList(items),
-      (err) => console.error('Erro ao carregar pacotes em Talentos:', err)
-    );
-    return () => {
-      if (typeof unsub === 'function') unsub();
-    };
-  }, []);
 
   const handleOpenPackageAction = (targetMode = 'create') => {
     setIsActionsOpen(false);
@@ -1216,6 +1209,7 @@ export default function Talentos({
               {pendingFilter !== 'all' && (
                 <button
                   type="button"
+                  data-talentos-show-all="true"
                   onClick={() => setPendingFilter('all')}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#27272A] bg-[#09090B]/70 text-xs font-medium text-[#F4F4F5] hover:border-zinc-500 transition-colors cursor-pointer"
                 >
@@ -1312,6 +1306,8 @@ export default function Talentos({
           <div className="bg-[#09090B] p-1 rounded-lg border border-[#27272A] inline-flex items-center gap-1 self-start shrink-0">
             <button
               type="button"
+              data-talentos-view-btn={viewMode === 'CARDS' ? 'active' : 'inactive'}
+              aria-pressed={viewMode === 'CARDS'}
               onClick={() => setViewMode('CARDS')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                 viewMode === 'CARDS'
@@ -1324,6 +1320,8 @@ export default function Talentos({
             </button>
             <button
               type="button"
+              data-talentos-view-btn={viewMode === 'LIST' ? 'active' : 'inactive'}
+              aria-pressed={viewMode === 'LIST'}
               onClick={() => setViewMode('LIST')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                 viewMode === 'LIST'
@@ -1339,6 +1337,9 @@ export default function Talentos({
           <div className="w-full max-w-full min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
             <button
               type="button"
+              data-talentos-alpha={activeLetter === 'ALL' ? 'active' : 'inactive'}
+              data-talentos-alpha-all="true"
+              aria-pressed={activeLetter === 'ALL'}
               onClick={() => setActiveLetter('ALL')}
               className={`px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer shrink-0 ${
                 activeLetter === 'ALL'
@@ -1350,6 +1351,8 @@ export default function Talentos({
             </button>
             <button
               type="button"
+              data-talentos-alpha={activeLetter === '#' ? 'active' : 'inactive'}
+              aria-pressed={activeLetter === '#'}
               onClick={() => setActiveLetter('#')}
               className={`w-7 h-7 rounded-md text-xs font-medium transition-colors cursor-pointer shrink-0 flex items-center justify-center ${
                 activeLetter === '#'
@@ -1363,6 +1366,8 @@ export default function Talentos({
               <button
                 key={letter}
                 type="button"
+                data-talentos-alpha={activeLetter === letter ? 'active' : 'inactive'}
+                aria-pressed={activeLetter === letter}
                 onClick={() => setActiveLetter(letter)}
                 className={`w-7 h-7 rounded-md text-xs font-medium transition-colors cursor-pointer shrink-0 flex items-center justify-center ${
                   activeLetter === letter
@@ -1844,6 +1849,7 @@ export default function Talentos({
               <div className="flex flex-wrap items-center justify-center gap-1.5">
                 <button
                   type="button"
+                  data-talentos-page="nav"
                   disabled={safePage <= 1}
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                   aria-label="Página anterior"
@@ -1859,6 +1865,8 @@ export default function Talentos({
                     <button
                       key={pageNumber}
                       type="button"
+                      data-talentos-page={isActive ? 'active' : 'inactive'}
+                      aria-current={isActive ? 'page' : undefined}
                       onClick={() => setCurrentPage(pageNumber)}
                       className={`w-8 h-8 rounded-lg text-xs font-semibold border transition-colors cursor-pointer tabular-nums ${
                         isActive
@@ -1873,6 +1881,7 @@ export default function Talentos({
 
                 <button
                   type="button"
+                  data-talentos-page="nav"
                   disabled={safePage >= totalPages}
                   onClick={() =>
                     setCurrentPage((p) => Math.min(totalPages, p + 1))

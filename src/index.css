@@ -1514,6 +1514,15 @@ html[data-theme='light'] #root [data-dashboard-fin-bar-cap='balance'] {
   background-color: #334155 !important;
 }
 
+html[data-theme='light'] #root [data-dashboard-fin-bar='locked'] {
+  background-color: rgba(113, 113, 122, 0.12) !important;
+  border-color: rgba(113, 113, 122, 0.24) !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-fin-bar-cap='locked'] {
+  background-color: #a1a1aa !important;
+}
+
 html[data-theme='light'] #root [data-dashboard-fin-bar='balance-negative'],
 html[data-theme='light'] #root [data-dashboard-fin-bar='expenses'] {
   background-color: rgba(190, 18, 60, 0.13) !important;
@@ -1712,4 +1721,106 @@ html[data-theme='light'] #root [data-dashboard-expand-btn='true'] {
 html[data-theme='light'] #root [data-dashboard-expand-btn='true']:hover {
   background-color: #eff1f5 !important;
   border-color: #a1a1aa !important;
+}
+
+/* ============================================================================
+   Talentos — High-Contrast Light Mode Controls
+   ============================================================================ */
+html[data-theme='light'] #root [data-talentos-show-all='true'],
+html[data-theme='light'] #root button[data-talentos-show-all='true'] {
+  background-color: #09090b !important;
+  border-color: #09090b !important;
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] #root [data-talentos-show-all='true']:hover,
+html[data-theme='light'] #root button[data-talentos-show-all='true']:hover {
+  background-color: #27272a !important;
+  border-color: #27272a !important;
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] #root [data-talentos-show-all='true'] *,
+html[data-theme='light'] #root [data-talentos-show-all='true'] svg {
+  color: #ffffff !important;
+  stroke: currentColor !important;
+}
+
+html[data-theme='light'] #root [data-talentos-view-btn='active'],
+html[data-theme='light'] #root [data-talentos-alpha='active'],
+html[data-theme='light'] #root [data-talentos-page='active'] {
+  background-color: #09090b !important;
+  border-color: #09090b !important;
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] #root [data-talentos-view-btn='active'] *,
+html[data-theme='light'] #root [data-talentos-view-btn='active'] svg,
+html[data-theme='light'] #root [data-talentos-alpha='active'] *,
+html[data-theme='light'] #root [data-talentos-page='active'] * {
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] #root [data-talentos-view-btn='inactive'] {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: #52525b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-view-btn='inactive'] *,
+html[data-theme='light'] #root [data-talentos-view-btn='inactive'] svg {
+  color: #52525b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-view-btn='inactive']:hover {
+  background-color: #e4e4e7 !important;
+  color: #09090b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-view-btn='inactive']:hover *,
+html[data-theme='light'] #root [data-talentos-view-btn='inactive']:hover svg {
+  color: #09090b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-alpha='inactive'] {
+  background-color: transparent !important;
+  color: #52525b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-alpha-all='true'][data-talentos-alpha='inactive'] {
+  background-color: #ffffff !important;
+  border-color: #d4d4d8 !important;
+  color: #3f3f46 !important;
+}
+
+html[data-theme='light'] #root [data-talentos-alpha='inactive']:hover {
+  background-color: #f4f4f5 !important;
+  border-color: #a1a1aa !important;
+  color: #09090b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-page='inactive'],
+html[data-theme='light'] #root [data-talentos-page='nav'] {
+  background-color: #ffffff !important;
+  border-color: #d4d4d8 !important;
+  color: #3f3f46 !important;
+}
+
+html[data-theme='light'] #root [data-talentos-page='inactive'] *,
+html[data-theme='light'] #root [data-talentos-page='nav'] *,
+html[data-theme='light'] #root [data-talentos-page='nav'] svg {
+  color: #3f3f46 !important;
+}
+
+html[data-theme='light'] #root [data-talentos-page='inactive']:hover:not(:disabled),
+html[data-theme='light'] #root [data-talentos-page='nav']:hover:not(:disabled) {
+  background-color: #f4f4f5 !important;
+  border-color: #71717a !important;
+  color: #09090b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-page='inactive']:hover:not(:disabled) *,
+html[data-theme='light'] #root [data-talentos-page='nav']:hover:not(:disabled) *,
+html[data-theme='light'] #root [data-talentos-page='nav']:hover:not(:disabled) svg {
+  color: #09090b !important;
 }

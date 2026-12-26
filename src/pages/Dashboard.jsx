@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, onSnapshot } from 'firebase/firestore';
 import {
   AlertCircle,
   AlertTriangle,
@@ -19,8 +18,9 @@ import {
 } from 'lucide-react';
 import { useAccounting } from '../context/AccountingContext';
 import { OnlineInfosheetModal } from '../components/talent-form/OnlineInfosheetModal';
-import { auth, db } from '../firebase';
+import { auth } from '../firebase';
 import { useAuth } from '../context/AuthContext';
+import { usePendingActions } from '../context/PendingActionsContext';
 import { useMediaTrash } from '../context/MediaTrashContext';
 import { purgeExpiredTrashMedia } from '../services/mediaTrashService';
 import { KpiCardSkeleton } from '../components/ui/Skeleton';
@@ -41,12 +41,9 @@ import DashboardEditToolbar from '../components/dashboard/DashboardEditToolbar';
 import DashboardWidgetShell from '../components/dashboard/DashboardWidgetShell';
 import { DASHBOARD_WIDGET_BY_ID } from '../components/dashboard/dashboardWidgetRegistry';
 import { useDashboardLayout } from '../hooks/useDashboardLayout';
-import { subscribePackages } from '../services/packagesService';
 import { subscribeToRecentActivityLogs } from '../services/auditLogService';
 import {
-  normalizeTalentDoc,
   permanentlyDeleteTalent,
-  purgeExpiredDeletedTalents,
   restoreDeletedTalent,
 } from '../services/talentsService';
 
@@ -270,8 +267,9 @@ function resolveCategoryLabel(raw) {
   return str;
 }
 
-function normalizeTalent(snap) {
-  const data = snap.data() || {};
+function mapTalentForDashboard(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const data = raw;
   const rawCategories =
     Array.isArray(data.categories) && data.categories.length > 0
       ? data.categories
@@ -297,10 +295,8 @@ function normalizeTalent(snap) {
   const fullName =
     data.fullName || data.personal?.fullName || stageName || '';
 
-  const fullTalent = normalizeTalentDoc(snap);
-
   return {
-    id: snap.id,
+    id: data.id,
     code: data.code || '',
     stageName,
     fullName,
@@ -317,12 +313,12 @@ function normalizeTalent(snap) {
     createdAt: data.createdAt || null,
     createdAtIso: data.createdAtIso || '',
     updatedAt: data.updatedAt || null,
-    fullTalent,
+    fullTalent: data,
   };
 }
 
-function normalizeUpdate(snap) {
-  const data = snap.data() || {};
+function mapUpdateForDashboard(data) {
+  if (!data || typeof data !== 'object') return null;
   const slotsCount =
     data.polaSlots && typeof data.polaSlots === 'object'
       ? Object.values(data.polaSlots).filter(
@@ -339,7 +335,7 @@ function normalizeUpdate(snap) {
       : 0;
 
   return {
-    id: snap.id,
+    id: data.id,
     talentId: data.talentId || null,
     talentName: data.talentName || 'Talento',
     instagram: data.instagram || '',
@@ -352,9 +348,20 @@ function normalizeUpdate(snap) {
   };
 }
 
-export default function Dashboard({ workspaceName = 'Évora Models' }) {
+export default function Dashboard({
+  workspaceName = 'Évora Models',
+  talents: propTalents = [],
+  packages: propPackages = [],
+  allPackages: propAllPackages = null,
+  isLoading: externalTalentsLoading = false,
+  updatesLoading: externalUpdatesLoading = false,
+  error: externalError = null,
+  onTalentsDeleted,
+}) {
   const navigate = useNavigate();
   const { user, userProfile, isAdmin, updateLocalUserProfile } = useAuth();
+  const { pendingUpdates: contextPendingUpdates, pendingUpdatesLoading } =
+    usePendingActions();
   const { trashItems } = useMediaTrash();
   const { ledger: accountingLedger, entries: accountingEntries } = useAccounting();
 
@@ -381,19 +388,43 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
     workspaceName,
   });
 
-  const [talents, setTalents] = useState([]);
-  const [talentUpdates, setTalentUpdates] = useState([]);
+  const talents = useMemo(
+    () =>
+      (Array.isArray(propTalents) ? propTalents : [])
+        .map(mapTalentForDashboard)
+        .filter(Boolean),
+    [propTalents]
+  );
+
+  const talentUpdates = useMemo(
+    () =>
+      (Array.isArray(contextPendingUpdates) ? contextPendingUpdates : [])
+        .map(mapUpdateForDashboard)
+        .filter(Boolean),
+    [contextPendingUpdates]
+  );
+
+  const packages = useMemo(
+    () => (Array.isArray(propPackages) ? propPackages : []),
+    [propPackages]
+  );
+
+  const allPackages = useMemo(
+    () =>
+      Array.isArray(propAllPackages)
+        ? propAllPackages
+        : Array.isArray(propPackages)
+        ? propPackages
+        : [],
+    [propAllPackages, propPackages]
+  );
+
   const [activityLogs, setActivityLogs] = useState([]);
-  const [talentsLoading, setTalentsLoading] = useState(true);
-  const [updatesLoading, setUpdatesLoading] = useState(true);
   const [logsLoading, setLogsLoading] = useState(true);
   const [isActivityModalOpen, setIsActivityModalOpen] = useState(false);
   const [reviewTalentId, setReviewTalentId] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
-  const [loadError, setLoadError] = useState('');
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
-  const [packages, setPackages] = useState([]);
-  const [allPackages, setAllPackages] = useState([]);
   const [evaluatingPkg, setEvaluatingPkg] = useState(null);
   const [draggedWidgetId, setDraggedWidgetId] = useState(null);
   const [dropTargetWidgetId, setDropTargetWidgetId] = useState(null);
@@ -418,21 +449,6 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
       purgeExpiredTrashMedia(trashItems);
     }
   }, [trashItems]);
-
-  useEffect(() => {
-    if (!auth.currentUser) return undefined;
-    const unsub = subscribePackages(
-      (allItems, split) => {
-        setPackages(Array.isArray(split?.active) ? split.active : []);
-        setAllPackages(Array.isArray(allItems) ? allItems : []);
-      },
-      (err) => console.error('Erro ao carregar pacotes no Dashboard:', err),
-      { includeDeleted: true }
-    );
-    return () => {
-      if (typeof unsub === 'function') unsub();
-    };
-  }, [user?.uid]);
 
   const showDashboardToast = (toastObj, duration = 6000) => {
     setToastMessage(toastObj);
@@ -475,50 +491,12 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
 
   useEffect(() => {
     if (!user || !auth.currentUser) {
-      setTalents([]);
-      setTalentUpdates([]);
       setActivityLogs([]);
-      setTalentsLoading(false);
-      setUpdatesLoading(false);
       setLogsLoading(false);
       return undefined;
     }
 
-    setTalentsLoading(true);
-    setUpdatesLoading(true);
     setLogsLoading(true);
-    setLoadError('');
-
-    const unsubTalents = onSnapshot(
-      collection(db, 'talents'),
-      (snapshot) => {
-        const normalized = snapshot.docs.map(normalizeTalent);
-        setTalents(normalized);
-        setTalentsLoading(false);
-        if (isAdmin) {
-          purgeExpiredDeletedTalents(normalized, { isAdmin });
-        }
-      },
-      (err) => {
-        console.error('Erro ao assinar talentos no Dashboard:', err);
-        setLoadError('Não foi possível sincronizar todos os dados do Firestore.');
-        setTalentsLoading(false);
-      }
-    );
-
-    const unsubUpdates = onSnapshot(
-      collection(db, 'talent_updates'),
-      (snapshot) => {
-        setTalentUpdates(snapshot.docs.map(normalizeUpdate));
-        setUpdatesLoading(false);
-      },
-      (err) => {
-        console.error('Erro ao assinar talent_updates no Dashboard:', err);
-        setLoadError('Não foi possível sincronizar as atualizações de Polas.');
-        setUpdatesLoading(false);
-      }
-    );
-
     const unsubLogs = subscribeToRecentActivityLogs(
       (items) => {
         setActivityLogs(items);
@@ -531,13 +509,17 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
     );
 
     return () => {
-      unsubTalents();
-      unsubUpdates();
       unsubLogs();
     };
-  }, [user?.uid, isAdmin]);
+  }, [user?.uid]);
 
-  const isLoading = talentsLoading || updatesLoading;
+  const talentsLoading = Boolean(externalTalentsLoading);
+  const isLoading = Boolean(
+    externalTalentsLoading || externalUpdatesLoading || pendingUpdatesLoading
+  );
+  const loadError = externalError
+    ? 'Não foi possível sincronizar todos os dados do Firestore.'
+    : '';
 
   const allTalentsById = useMemo(() => {
     const map = new Map();
@@ -742,9 +724,7 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
     }
     try {
       await permanentlyDeleteTalent(talent);
-      setTalents((prev) =>
-        prev.filter((item) => String(item.id) !== String(talent.id))
-      );
+      onTalentsDeleted?.([talent.id]);
       setReviewTalentId(null);
       showDashboardToast({
         type: 'success',
