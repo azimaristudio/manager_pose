@@ -19,7 +19,10 @@ import {
 } from '../../../utils/accountingLedger';
 import { stripEmojis } from '../../../utils/fichaValidation';
 import { formatTitleCase } from '../../../utils/textFormatters';
-import { formatFirestoreAccountingError } from '../../../services/accountingService';
+import {
+  formatFirestoreAccountingError,
+  isTransientAbortError,
+} from '../../../services/accountingService';
 
 export default function NewEntryModal({
   isOpen,
@@ -35,6 +38,14 @@ export default function NewEntryModal({
 }) {
   const { accounts, addEntry, editEntry } = useAccounting();
   const fileInputRef = useRef(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const isEdit = Boolean(initialEntry?.id);
   const effectiveMode = initialEntry?.type || mode;
@@ -116,6 +127,7 @@ export default function NewEntryModal({
     : 'Nova entrada';
 
   const handleSubmit = async () => {
+    if (busy) return;
     setErrorMsg('');
     const parsedAmount = parseAccountingAmount(amount);
     if (parsedAmount <= 0) {
@@ -183,12 +195,18 @@ export default function NewEntryModal({
       }
       onClose?.();
     } catch (err) {
-      console.error('[NewEntryModal] Erro ao salvar:', err);
+      if (!isTransientAbortError(err)) {
+        console.error('[NewEntryModal] Erro ao salvar:', err);
+      }
       const friendlyMsg = formatFirestoreAccountingError(err);
-      setErrorMsg(friendlyMsg);
+      if (isMountedRef.current) {
+        setErrorMsg(friendlyMsg);
+      }
       onError?.(friendlyMsg);
     } finally {
-      setBusy(false);
+      if (isMountedRef.current) {
+        setBusy(false);
+      }
     }
   };
 

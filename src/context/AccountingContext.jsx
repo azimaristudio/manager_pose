@@ -15,6 +15,7 @@ import {
   createBalanceAdjustmentEntry,
   deleteAccountingEntry,
   importAccountingBatch,
+  isTransientAbortError,
   reconcileAccountingEntries,
   subscribeAccountingAccounts,
   subscribeAccountingEntries,
@@ -51,6 +52,14 @@ export function AccountingProvider({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const unsubsRef = useRef([]);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     unsubsRef.current.forEach(safeUnsubscribe);
@@ -77,7 +86,7 @@ export function AccountingProvider({
         setLoading(false);
       },
       (err) => {
-        if (!isActive) return;
+        if (!isActive || isTransientAbortError(err)) return;
         console.error('[AccountingContext] Erro ao assinar lançamentos:', err);
         setError(err);
         setLoading(false);
@@ -90,7 +99,7 @@ export function AccountingProvider({
         setAccounts(Array.isArray(items) ? items : []);
       },
       (err) => {
-        if (!isActive) return;
+        if (!isActive || isTransientAbortError(err)) return;
         console.error('[AccountingContext] Erro ao assinar contas:', err);
       }
     );
@@ -101,7 +110,7 @@ export function AccountingProvider({
         setTalentStatements(Array.isArray(items) ? items : []);
       },
       (err) => {
-        if (!isActive) return;
+        if (!isActive || isTransientAbortError(err)) return;
         console.error('[AccountingContext] Erro ao assinar extratos:', err);
       }
     );
@@ -145,12 +154,13 @@ export function AccountingProvider({
       });
       try {
         const saved = await createAccountingEntry(payload, user);
+        if (!isMountedRef.current) return saved;
         setEntries((curr) =>
           curr.map((item) => (item.id === tempId ? saved : item))
         );
         return saved;
       } catch (err) {
-        if (prevEntries) setEntries(prevEntries);
+        if (isMountedRef.current && prevEntries) setEntries(prevEntries);
         throw err;
       }
     },
@@ -159,19 +169,22 @@ export function AccountingProvider({
 
   const editEntry = useCallback(
     async (entryId, patch) => {
-      let prevEntries = null;
-      setEntries((curr) => {
-        prevEntries = curr;
-        return curr.map((item) =>
-          item.id === entryId
-            ? normalizeAccountingEntry({ ...item, ...patch, id: entryId })
-            : item
-        );
-      });
+      let prevEntry = null;
+      setEntries((curr) =>
+        curr.map((item) => {
+          if (item.id !== entryId) return item;
+          prevEntry = item;
+          return normalizeAccountingEntry({ ...item, ...patch, id: entryId });
+        })
+      );
       try {
         await updateAccountingEntry(entryId, patch, user);
       } catch (err) {
-        if (prevEntries) setEntries(prevEntries);
+        if (isMountedRef.current && prevEntry) {
+          setEntries((curr) =>
+            curr.map((item) => (item.id === entryId ? prevEntry : item))
+          );
+        }
         throw err;
       }
     },
@@ -189,7 +202,7 @@ export function AccountingProvider({
       try {
         await deleteAccountingEntry(entry, user);
       } catch (err) {
-        if (prevEntries) setEntries(prevEntries);
+        if (isMountedRef.current && prevEntries) setEntries(prevEntries);
         throw err;
       }
     },
@@ -219,7 +232,7 @@ export function AccountingProvider({
       try {
         await reconcileAccountingEntries(entryIds, reconciled, user);
       } catch (err) {
-        if (prevEntries) setEntries(prevEntries);
+        if (isMountedRef.current && prevEntries) setEntries(prevEntries);
         throw err;
       }
     },

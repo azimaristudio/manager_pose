@@ -159,12 +159,15 @@ async function safeAuditLog(payload) {
   }
 }
 
-function isTransientAbortError(err) {
+export function isTransientAbortError(err) {
   const code = String(err?.code || '').toLowerCase();
   const message = String(err?.message || '').toLowerCase();
   const combined = `${code} ${message}`;
   return (
+    combined.includes('ns_base_stream_closed') ||
     combined.includes('ns_binding_aborted') ||
+    combined.includes('stream_closed') ||
+    combined.includes('stream closed') ||
     combined.includes('aborted') ||
     combined.includes('cancelled')
   );
@@ -208,7 +211,7 @@ export function subscribeAccountingEntries(onNext, onError) {
         onNext(snap.docs.map(normalizeAccountingEntry));
       },
       (err) => {
-        if (unsubscribed) return;
+        if (unsubscribed || isTransientAbortError(err)) return;
         if (onError) onError(err);
       }
     );
@@ -237,7 +240,7 @@ export function subscribeAccountingAccounts(onNext, onError) {
         onNext(snap.docs.map(normalizeBankAccount));
       },
       (err) => {
-        if (unsubscribed) return;
+        if (unsubscribed || isTransientAbortError(err)) return;
         if (onError) onError(err);
       }
     );
@@ -266,7 +269,7 @@ export function subscribeTalentStatements(onNext, onError) {
         onNext(snap.docs.map(normalizeTalentStatement));
       },
       (err) => {
-        if (unsubscribed) return;
+        if (unsubscribed || isTransientAbortError(err)) return;
         if (onError) onError(err);
       }
     );
