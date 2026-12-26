@@ -26,6 +26,7 @@ const CalendarView = lazy(() => import('./components/calendar/CalendarView'));
 const StatisticsLayout = lazy(() =>
   import('./components/statistics/StatisticsLayout')
 );
+const Suporte = lazy(() => import('./pages/Suporte'));
 
 function LazyModuleFallback() {
   return (
@@ -902,6 +903,27 @@ function AppRoutes() {
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
                 <BackgroundJobs />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Rota (/suporte): Central de Suporte */}
+        <Route
+          path="/suporte"
+          element={
+            <ProtectedRoute>
+              <AppLayout
+                hideSidebar={true}
+                hideSubHeader={true}
+                customTalents={activeTalents}
+                onOpenAddTalent={() => navigate('/talentos/novo')}
+              >
+                <ErrorBoundary variant="route" resetKey="suporte">
+                  <Suspense fallback={<LazyModuleFallback />}>
+                    <Suporte />
+                  </Suspense>
+                </ErrorBoundary>
               </AppLayout>
             </ProtectedRoute>
           }

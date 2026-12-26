@@ -320,9 +320,12 @@ export default function CompoMakeModal({
           <div className="border-l-2 border-[#FAFAFA] pl-3.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-serif text-2xl font-medium text-[#F4F4F5] tracking-tight leading-none">
-                {mode === 'switch' ? 'Trocar Talento' : 'CompoMake'}
+                {mode === 'switch' ? 'Trocar Talento' : 'CompositeMaker'}
               </h2>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#27272A]/70 border border-[#27272A] text-[10px] font-medium text-[#A1A1AA] tabular-nums">
+              <span
+                data-compositemaker-badge="true"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#27272A]/70 border border-[#27272A] text-[10px] font-medium text-[#A1A1AA] tabular-nums"
+              >
                 <Layers className="w-3 h-3 shrink-0" />
                 <span>{selectedLayout.totalSlots} Slots</span>
               </span>
@@ -337,7 +340,7 @@ export default function CompoMakeModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar modal CompoMake"
+            aria-label="Fechar modal CompositeMaker"
             className="p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
@@ -557,7 +560,10 @@ export default function CompoMakeModal({
                               <span className="text-xs font-semibold text-[#F4F4F5]">
                                 {layout.shortLabel}
                               </span>
-                              <span className="px-1.5 py-0.5 rounded bg-[#27272A]/70 text-[9.5px] font-medium text-[#A1A1AA] tabular-nums">
+                              <span
+                                data-compositemaker-badge="true"
+                                className="px-1.5 py-0.5 rounded bg-[#27272A]/70 border border-[#27272A] text-[9.5px] font-medium text-[#A1A1AA] tabular-nums"
+                              >
                                 {layout.totalSlots} slots
                               </span>
                             </div>
@@ -630,6 +636,7 @@ export default function CompoMakeModal({
 
               <button
                 type="submit"
+                data-compositemaker-submit="true"
                 disabled={!selectedTalent}
                 title={
                   !selectedTalent

@@ -949,7 +949,7 @@ export default function Talentos({
     if (selectedTalents.length === 0) {
       setToastMessage({
         type: 'error',
-        title: 'Selecione pelo menos um talento para abrir no CompoMake.',
+        title: 'Selecione pelo menos um talento para abrir no CompositeMaker.',
         duration: 3500,
       });
       return;
@@ -1536,7 +1536,7 @@ export default function Talentos({
                     className="w-full px-3.5 py-2 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
                   >
                     <LayoutGrid className="w-3.5 h-3.5 text-[#A1A1AA]" />
-                    <span>Abrir no CompoMake</span>
+                    <span>Abrir no CompositeMaker</span>
                   </button>
                   <button
                     type="button"

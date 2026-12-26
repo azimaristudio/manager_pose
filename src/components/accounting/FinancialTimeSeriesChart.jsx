@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3 } from 'lucide-react';
 import DashboardFinancialChart from '../dashboard/DashboardFinancialChart';
 import { formatCurrencyByCode } from '../../utils/accountingLedger';
@@ -41,6 +41,11 @@ export default function FinancialTimeSeriesChart({
   compact = false,
 }) {
   const [internalPeriod, setInternalPeriod] = useState('6m');
+  const [selectedMetric, setSelectedMetric] = useState(null);
+
+  useEffect(() => {
+    setSelectedMetric(null);
+  }, [seriesMode]);
 
   const activePeriod = controlledPeriod ?? internalPeriod;
   const handleSelectPeriod = (nextPeriod) => {
@@ -115,9 +120,37 @@ export default function FinancialTimeSeriesChart({
     staggerMs: 75,
   });
 
-  const animationTriggerKey = `${activePeriod}|${currency}|${flowType}|${seriesMode}|${series.totals.incomes}|${series.totals.expenses}`;
-  const showIncomes = seriesMode === 'fluxo' || seriesMode === 'entradas';
-  const showExpenses = seriesMode === 'fluxo' || seriesMode === 'saidas';
+  const effectiveMetric = compact
+    ? seriesMode
+    : selectedMetric ??
+      (seriesMode === 'entradas'
+        ? 'entradas'
+        : seriesMode === 'saidas'
+        ? 'saidas'
+        : 'saldo');
+
+  const activeSeries =
+    !compact &&
+    selectedMetric !== null &&
+    selectedMetric !== seriesMode &&
+    Array.isArray(allEntries)
+      ? summarySeries
+      : series;
+
+  const displayTitle = useMemo(() => {
+    if (compact) return title;
+    if (effectiveMetric === 'entradas') return 'Evolução de Entradas';
+    if (effectiveMetric === 'saidas') return 'Evolução de Saídas';
+    if (effectiveMetric === 'saldo') return 'Evolução do Saldo';
+    if (effectiveMetric === 'a_receber') return 'Evolução de Valores a Receber';
+    return title;
+  }, [compact, effectiveMetric, title]);
+
+  const animationTriggerKey = `${activePeriod}|${currency}|${flowType}|${effectiveMetric}|${activeSeries.totals.incomes}|${activeSeries.totals.expenses}|${activeSeries.totals.pendingIncomes || 0}`;
+  const showIncomes = effectiveMetric === 'fluxo' || effectiveMetric === 'entradas';
+  const showExpenses = effectiveMetric === 'fluxo' || effectiveMetric === 'saidas';
+  const showBalance = effectiveMetric === 'saldo';
+  const showPending = effectiveMetric === 'a_receber';
 
   const headerLeftNode = compact ? (
     <span className="text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
@@ -135,6 +168,18 @@ export default function FinancialTimeSeriesChart({
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
           <span>Saídas</span>
+        </span>
+      )}
+      {showBalance && (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" />
+          <span>Saldo</span>
+        </span>
+      )}
+      {showPending && (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+          <span>A receber</span>
         </span>
       )}
     </div>
@@ -179,15 +224,15 @@ export default function FinancialTimeSeriesChart({
   const chartCanvas = (
     <DashboardFinancialChart
       mode="timeseries"
-      buckets={series.buckets}
-      seriesMode={seriesMode}
+      buckets={activeSeries.buckets}
+      seriesMode={effectiveMetric}
       period={activePeriod}
-      rangeLabel={series.rangeLabel}
+      rangeLabel={activeSeries.rangeLabel}
       headerLeft={headerLeftNode}
       headerRight={compactHeaderRightNode}
       animationKey={animationTriggerKey}
       isRevealed={active}
-      currency={series.currency}
+      currency={activeSeries.currency}
       compact={compact}
     />
   );
@@ -196,9 +241,57 @@ export default function FinancialTimeSeriesChart({
     return chartCanvas;
   }
 
+  const summaryCards = [
+    {
+      key: 'entradas',
+      label: 'Entradas no período',
+      dotClass: 'bg-emerald-400',
+      valueClass: 'text-emerald-400',
+      activeBorderClass: 'border-emerald-400/70 ring-1 ring-emerald-400/30',
+      formattedValue: formatCurrencyByCode(
+        animatedCounters.incomes ?? 0,
+        series.currency
+      ),
+    },
+    {
+      key: 'saidas',
+      label: 'Saídas no período',
+      dotClass: 'bg-rose-400',
+      valueClass: 'text-rose-400',
+      activeBorderClass: 'border-rose-400/70 ring-1 ring-rose-400/30',
+      formattedValue: formatCurrencyByCode(
+        animatedCounters.expenses ?? 0,
+        series.currency
+      ),
+    },
+    {
+      key: 'saldo',
+      label: 'Saldo no período',
+      dotClass: 'bg-slate-300',
+      valueClass:
+        summarySeries.totals.net >= 0 ? 'text-[#F4F4F5]' : 'text-rose-400',
+      activeBorderClass: 'border-[#FAFAFA]/70 ring-1 ring-[#FAFAFA]/25',
+      formattedValue: formatCurrencyByCode(
+        animatedCounters.net ?? 0,
+        series.currency
+      ),
+    },
+    {
+      key: 'a_receber',
+      label: 'A receber',
+      dotClass: 'bg-amber-400',
+      valueClass: 'text-amber-400',
+      activeBorderClass: 'border-amber-400/70 ring-1 ring-amber-400/30',
+      formattedValue: formatCurrencyByCode(
+        animatedCounters.pendingIncomes ?? 0,
+        series.currency
+      ),
+    },
+  ];
+
   return (
     <section
-      aria-label={title}
+      aria-label={displayTitle}
       className="bg-[#141417] border border-[#27272A] rounded-2xl p-4 sm:p-5 space-y-4"
     >
       {/* Card Header + Period Switcher */}
@@ -210,7 +303,7 @@ export default function FinancialTimeSeriesChart({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-serif text-base sm:text-lg font-medium text-[#FAFAFA] leading-tight">
-                {title}
+                {displayTitle}
               </h2>
               {cleanFilterBadge && (
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] font-medium text-[#A1A1AA]">
@@ -254,78 +347,54 @@ export default function FinancialTimeSeriesChart({
         </div>
       </div>
 
-      {/* Period Summary Counters (Entradas, Saídas, Saldo, A receber) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <div
-          className={`bg-[#09090B] border rounded-xl px-3.5 py-2.5 transition-colors ${
-            seriesMode === 'entradas'
-              ? 'border-emerald-500/40'
-              : 'border-[#27272A]'
-          }`}
-        >
-          <div className="flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-            <span className="text-[10px] uppercase tracking-wider text-[#A1A1AA] truncate">
-              Entradas no período
-            </span>
-          </div>
-          <p className="text-sm sm:text-base font-semibold text-emerald-400 mt-1 tabular-nums truncate">
-            {formatCurrencyByCode(animatedCounters.incomes ?? 0, series.currency)}
-          </p>
-        </div>
-
-        <div
-          className={`bg-[#09090B] border rounded-xl px-3.5 py-2.5 transition-colors ${
-            seriesMode === 'saidas'
-              ? 'border-rose-500/40'
-              : 'border-[#27272A]'
-          }`}
-        >
-          <div className="flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0" />
-            <span className="text-[10px] uppercase tracking-wider text-[#A1A1AA] truncate">
-              Saídas no período
-            </span>
-          </div>
-          <p className="text-sm sm:text-base font-semibold text-rose-400 mt-1 tabular-nums truncate">
-            {formatCurrencyByCode(animatedCounters.expenses ?? 0, series.currency)}
-          </p>
-        </div>
-
-        <div
-          className={`bg-[#09090B] border rounded-xl px-3.5 py-2.5 transition-colors ${
-            seriesMode === 'fluxo' ? 'border-zinc-500/50' : 'border-[#27272A]'
-          }`}
-        >
-          <div className="flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-slate-300 shrink-0" />
-            <span className="text-[10px] uppercase tracking-wider text-[#A1A1AA] truncate">
-              Saldo no período
-            </span>
-          </div>
-          <p
-            className={`text-sm sm:text-base font-semibold mt-1 tabular-nums truncate ${
-              summarySeries.totals.net >= 0 ? 'text-[#F4F4F5]' : 'text-rose-400'
-            }`}
-          >
-            {formatCurrencyByCode(animatedCounters.net ?? 0, series.currency)}
-          </p>
-        </div>
-
-        <div className="bg-[#09090B] border border-[#27272A] rounded-xl px-3.5 py-2.5 transition-colors">
-          <div className="flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-            <span className="text-[10px] uppercase tracking-wider text-[#A1A1AA] truncate">
-              A receber
-            </span>
-          </div>
-          <p className="text-sm sm:text-base font-semibold text-amber-400 mt-1 tabular-nums truncate">
-            {formatCurrencyByCode(
-              animatedCounters.pendingIncomes ?? 0,
-              series.currency
-            )}
-          </p>
-        </div>
+      {/* Clickable Period Summary Switcher (Entradas, Saídas, Saldo, A receber) */}
+      <div
+        role="group"
+        aria-label="Alternar métrica do gráfico"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-2.5"
+      >
+        {summaryCards.map((card) => {
+          const isSelected = effectiveMetric === card.key;
+          return (
+            <button
+              key={card.key}
+              type="button"
+              aria-pressed={isSelected}
+              data-accounting-metric-card={isSelected ? 'active' : 'idle'}
+              data-accounting-metric-tone={card.key}
+              onClick={() => setSelectedMetric(card.key)}
+              className={`text-left bg-[#09090B] border rounded-xl px-3.5 py-2.5 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA]/60 ${
+                isSelected
+                  ? card.activeBorderClass
+                  : 'border-[#27272A] hover:border-zinc-500'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${card.dotClass}`}
+                  />
+                  <span className="text-[10px] uppercase tracking-wider text-[#A1A1AA] truncate">
+                    {card.label}
+                  </span>
+                </div>
+                {isSelected && (
+                  <span
+                    data-accounting-metric-active-pill="true"
+                    className="px-1.5 py-0.5 rounded bg-[#FAFAFA] text-[#09090B] text-[9px] font-semibold uppercase tracking-wider shrink-0"
+                  >
+                    Ativo
+                  </span>
+                )}
+              </div>
+              <p
+                className={`text-sm sm:text-base font-semibold mt-1 tabular-nums truncate ${card.valueClass}`}
+              >
+                {card.formattedValue}
+              </p>
+            </button>
+          );
+        })}
       </div>
 
       {chartCanvas}

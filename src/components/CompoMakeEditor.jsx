@@ -715,7 +715,7 @@ export default function CompoMakeEditor({ talents = [] }) {
     hydratedTalentKeyRef.current = null;
     setSwitchedContext(payload);
     showToast(
-      'Talento carregado no CompoMake',
+      'Talento carregado no CompositeMaker',
       `${getTalentDisplayName(payload.talent)} selecionado para edição.`
     );
   };
@@ -1463,7 +1463,7 @@ export default function CompoMakeEditor({ talents = [] }) {
           <div className="border-l-2 border-[#FAFAFA] pl-4 min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[#F4F4F5] tracking-tight leading-none">
-                CompoMake
+                CompositeMaker
               </h1>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-xs font-medium text-[#F4F4F5]">
                 {activeTalent ? talentDisplayName : 'Nenhum talento selecionado'}

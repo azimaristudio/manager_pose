@@ -493,7 +493,7 @@ export default function AppLayout({
         customTalents={talentsList}
         onCreateSuccess={(payload) => {
           setCompoToast({
-            title: 'CompoMake: Abrindo Editor!',
+            title: 'CompositeMaker: Abrindo Editor!',
             subtitle: `Talento: ${payload.talent.name} • Desenho: ${payload.designTemplate}`,
           });
           setTimeout(() => setCompoToast(null), 5000);

@@ -77,7 +77,7 @@ export default function CompoConfig() {
       {/* Texto Explicativo no Topo */}
       <div className="pb-4 mb-4 border-b border-[#27272A] text-[#A1A1AA]">
         <p className="text-xs font-normal text-[#A1A1AA]">
-          Selecionar the default measures for Compomaker
+          Selecione as medidas padrão para o CompositeMaker
         </p>
         <p className="text-[11px] text-[#A1A1AA] mt-1 leading-relaxed">
           Adicionar the measures para the{' '}

@@ -159,7 +159,7 @@ export default function MediaUploadForm({
               className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-transparent hover:bg-[#27272A]/60 text-[#F4F4F5] border border-[#27272A] rounded-lg text-[11px] font-medium transition-colors cursor-pointer shrink-0"
             >
               <LayoutGrid className="w-3.5 h-3.5 text-[#A1A1AA]" />
-              <span>CompoMake</span>
+              <span>CompositeMaker</span>
             </button>
           )}
         </div>

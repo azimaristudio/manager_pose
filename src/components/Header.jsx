@@ -6,10 +6,10 @@ import {
   Folder,
   Flag,
   Hourglass,
-  LifeBuoy,
+  Layers,
+  MessageCircle,
   UserCircle2,
   ChevronDown,
-  User,
   Menu,
   X,
   SlidersHorizontal,
@@ -52,6 +52,8 @@ const NAV_ITEMS = [
 const ASSET_BASE_URL = import.meta.env.BASE_URL || '/';
 const BRAND_LOGO_SRC = `${ASSET_BASE_URL}Management.svg`;
 const MINI_LOGO_SRC = `${ASSET_BASE_URL}mini_posemanager.png`;
+const COMPOSITE_MAKER_ICON_SRC = `${ASSET_BASE_URL}composite_maker.webp`;
+const SUPPORT_ICON_SRC = `${ASSET_BASE_URL}bate-papo-online.png`;
 
 export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const location = useLocation();
@@ -72,6 +74,8 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [brandLogoFailed, setBrandLogoFailed] = useState(false);
   const [miniLogoFailed, setMiniLogoFailed] = useState(false);
+  const [compositeIconFailed, setCompositeIconFailed] = useState(false);
+  const [supportIconFailed, setSupportIconFailed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
   const contractsContainerRef = useRef(null);
@@ -294,29 +298,36 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
         {/* Grupo Superior Direito */}
         <div className="flex items-center gap-1 lg:gap-1.5 xl:gap-2 text-[#A1A1AA] shrink-0">
           <div className="hidden md:flex items-center gap-0.5 lg:gap-1 xl:gap-1.5">
-            {/* 1º Ícone: CompoMake */}
+            {/* 1º Ícone: CompositeMaker */}
             <button
               type="button"
               onClick={() => {
                 setIsContractsOpen(false);
                 setIsTasksOpen(false);
+                setIsNotificationsOpen(false);
                 setIsUserMenuOpen(false);
                 if (onOpenCompoMake) onOpenCompoMake();
               }}
-              title="Abrir CompoMake (Criar Composite)"
-              className="p-1 lg:p-1.5 hover:bg-[#141417] rounded-lg transition-all cursor-pointer group"
+              title="Abrir CompositeMaker (Criar Composite)"
+              aria-label="CompositeMaker"
+              className="p-1.5 hover:bg-[#141417] hover:text-[#F4F4F5] rounded-lg transition-colors cursor-pointer flex items-center justify-center"
             >
-              <div className="w-7 h-5 border border-[#27272A] bg-[#141417] rounded-[3px] p-0.5 flex items-center gap-0.5 group-hover:border-[#FAFAFA]/40 transition-colors">
-                <div className="w-1/2 h-full bg-[#09090B] flex items-end justify-center overflow-hidden">
-                  <User className="w-3 h-3 text-[#F4F4F5] translate-y-0.5" />
-                </div>
-                <div className="w-1/2 h-full grid grid-cols-2 grid-rows-2 gap-[1.5px]">
-                  <div className="bg-[#A1A1AA]" />
-                  <div className="bg-[#A1A1AA]" />
-                  <div className="bg-[#A1A1AA]" />
-                  <div className="bg-[#A1A1AA]" />
-                </div>
-              </div>
+              {compositeIconFailed ? (
+                <Layers className="w-4 h-4" />
+              ) : (
+                <img
+                  src={COMPOSITE_MAKER_ICON_SRC}
+                  alt="CompositeMaker"
+                  loading="eager"
+                  decoding="async"
+                  data-header-icon-invert="true"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    setCompositeIconFailed(true);
+                  }}
+                  className="w-5 h-5 object-contain shrink-0"
+                />
+              )}
             </button>
 
             {/* 2º Ícone: Pasta (Contratos) */}
@@ -418,10 +429,37 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
             {/* Suporte */}
             <button
               type="button"
-              title="Suporte e Tutoriais"
-              className="p-1 lg:p-1.5 hover:bg-[#141417] hover:text-[#F4F4F5] rounded-lg transition-colors cursor-pointer"
+              onClick={() => {
+                setIsContractsOpen(false);
+                setIsTasksOpen(false);
+                setIsNotificationsOpen(false);
+                setIsUserMenuOpen(false);
+                navigateWithTransition('/suporte');
+              }}
+              title="Suporte"
+              aria-label="Suporte"
+              className={`p-1 lg:p-1.5 rounded-lg transition-colors cursor-pointer flex items-center justify-center ${
+                location.pathname.startsWith('/suporte')
+                  ? 'bg-[#27272A] text-[#F4F4F5]'
+                  : 'hover:bg-[#141417] hover:text-[#F4F4F5]'
+              }`}
             >
-              <LifeBuoy className="w-4 h-4" />
+              {supportIconFailed ? (
+                <MessageCircle className="w-4 h-4" />
+              ) : (
+                <img
+                  src={SUPPORT_ICON_SRC}
+                  alt="Suporte"
+                  loading="eager"
+                  decoding="async"
+                  data-header-icon-invert="true"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    setSupportIconFailed(true);
+                  }}
+                  className="w-4 h-4 object-contain shrink-0"
+                />
+              )}
             </button>
           </div>
 
@@ -584,9 +622,24 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               }}
               className="w-full px-3.5 py-2.5 rounded-lg text-left text-sm text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5] transition-colors cursor-pointer flex items-center justify-between gap-2"
             >
-              <span>CompoMake</span>
+              <span>CompositeMaker</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsMobileMenuOpen(false);
+              navigateWithTransition('/suporte');
+            }}
+            className={`w-full px-3.5 py-2.5 rounded-lg text-left text-sm transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+              location.pathname.startsWith('/suporte')
+                ? 'bg-[#27272A] text-white font-medium'
+                : 'text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5]'
+            }`}
+          >
+            <span>Suporte</span>
+          </button>
 
           <button
             type="button"

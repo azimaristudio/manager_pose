@@ -117,7 +117,7 @@ const EMPTY_DESCRIPTIONS = {
   atividades: 'Nenhuma atividade recente registrada para este talento.',
   contratos: 'Nenhum contrato ou termo vinculado até o momento.',
   voos: 'Nenhuma reserva aérea cadastrada para este talento.',
-  compo: 'Nenhum composite salvo ainda. Crie um layout personalizado no CompoMake.',
+  compo: 'Nenhum composite salvo ainda. Crie um layout personalizado no CompositeMaker.',
   video: 'Nenhum showreel ou vídeo cadastrado ainda.',
   docs: 'Nenhum documento anexado ao prontuário do talento.',
 };
@@ -2096,7 +2096,7 @@ export default function TalentOverviewModal({
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-medium transition-colors cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Abrir no CompoMake</span>
+                  <span>Abrir no CompositeMaker</span>
                 </button>
               )}
             </div>
@@ -2150,7 +2150,7 @@ export default function TalentOverviewModal({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
               >
                 <ExternalLink className="w-3.5 h-3.5 text-[#A1A1AA]" />
-                <span>CompoMake</span>
+                <span>CompositeMaker</span>
               </button>
             )}
             {!isSoftDeleted && onOpenPackages && (

@@ -551,7 +551,7 @@ export default function TalentCompositesTab({
                     ? 'composite salvo'
                     : 'composites salvos'
                 }`
-              : 'Layouts gerados no CompoMake ou enviados na ficha'}
+              : 'Layouts gerados no CompositeMaker ou enviados na ficha'}
           </p>
         </div>
 
@@ -573,7 +573,7 @@ export default function TalentCompositesTab({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-xs font-semibold text-[#09090B] transition-colors cursor-pointer shrink-0"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Abrir no CompoMake</span>
+              <span>Abrir no CompositeMaker</span>
             </button>
           )}
         </div>
@@ -784,7 +784,7 @@ export default function TalentCompositesTab({
             </h4>
             <p className="text-xs text-[#A1A1AA] leading-relaxed">
               Nenhum composite salvo ainda. Crie um layout personalizado no
-              CompoMake.
+              CompositeMaker.
             </p>
           </div>
           {onOpenCompoMake && (
@@ -794,7 +794,7 @@ export default function TalentCompositesTab({
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-medium transition-colors cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Abrir no CompoMake</span>
+              <span>Abrir no CompositeMaker</span>
             </button>
           )}
         </div>
