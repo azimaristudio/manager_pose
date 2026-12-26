@@ -56,9 +56,16 @@ export default function DashboardFinancialWidget({
         detailLabel: 'Saldo consolidado',
         value: currentBalance,
         animatedValue: isRevealed ? animatedValues.balance ?? 0 : 0,
-        kpiValueClass:
-          currentBalance < 0 ? 'text-rose-400' : 'text-[#F4F4F5]',
-        dotClass: currentBalance < 0 ? 'bg-rose-400' : 'bg-slate-300',
+        kpiValueClass: !isRevealed
+          ? 'text-[#F4F4F5]'
+          : currentBalance < 0
+          ? 'text-rose-400'
+          : 'text-[#F4F4F5]',
+        dotClass: !isRevealed
+          ? 'bg-slate-300'
+          : currentBalance < 0
+          ? 'bg-rose-400'
+          : 'bg-slate-300',
       },
       {
         key: 'incomes',
@@ -66,8 +73,8 @@ export default function DashboardFinancialWidget({
         detailLabel: 'Receitas confirmadas',
         value: totalIncomes,
         animatedValue: isRevealed ? animatedValues.incomes ?? 0 : 0,
-        kpiValueClass: 'text-emerald-400',
-        dotClass: 'bg-emerald-400',
+        kpiValueClass: isRevealed ? 'text-emerald-400' : 'text-[#F4F4F5]',
+        dotClass: isRevealed ? 'bg-emerald-400' : 'bg-slate-300',
       },
       {
         key: 'expenses',
@@ -75,8 +82,8 @@ export default function DashboardFinancialWidget({
         detailLabel: 'Despesas registradas',
         value: totalExpenses,
         animatedValue: isRevealed ? animatedValues.expenses ?? 0 : 0,
-        kpiValueClass: 'text-rose-400',
-        dotClass: 'bg-rose-400',
+        kpiValueClass: isRevealed ? 'text-rose-400' : 'text-[#F4F4F5]',
+        dotClass: isRevealed ? 'bg-rose-400' : 'bg-slate-300',
       },
       {
         key: 'pending',
@@ -84,8 +91,8 @@ export default function DashboardFinancialWidget({
         detailLabel: 'Previsto em aberto',
         value: pendingIncomes,
         animatedValue: isRevealed ? animatedValues.pending ?? 0 : 0,
-        kpiValueClass: 'text-amber-400',
-        dotClass: 'bg-amber-400',
+        kpiValueClass: isRevealed ? 'text-amber-400' : 'text-[#F4F4F5]',
+        dotClass: isRevealed ? 'bg-amber-400' : 'bg-slate-300',
       },
     ],
     [

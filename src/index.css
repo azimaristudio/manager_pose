@@ -271,6 +271,17 @@ html[data-theme='light']
 }
 
 html[data-theme='light']
+  .bg-\[\#09090B\]\/30:not(.theme-dark-preserve):not(.theme-dark-preserve *),
+html[data-theme='light']
+  .bg-\[\#09090B\]\/40:not(.theme-dark-preserve):not(.theme-dark-preserve *),
+html[data-theme='light']
+  .bg-\[\#09090B\]\/70:not(.theme-dark-preserve):not(.theme-dark-preserve *),
+html[data-theme='light']
+  .bg-\[\#09090B\]\/80:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
+  background-color: #f8f9fa !important;
+}
+
+html[data-theme='light']
   .bg-\[\#09090B\]\/95:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
   background-color: rgba(244, 244, 245, 0.95) !important;
 }
@@ -395,6 +406,15 @@ html[data-theme='light']
   .border-r-\[\#27272A\]:not(.theme-dark-preserve):not(.theme-dark-preserve *),
 html[data-theme='light']
   .divide-\[\#27272A\]:not(.theme-dark-preserve):not(.theme-dark-preserve *)
+  > :not(:last-child),
+html[data-theme='light']
+  .divide-\[\#27272A\]\/60:not(.theme-dark-preserve):not(.theme-dark-preserve *)
+  > :not(:last-child),
+html[data-theme='light']
+  .divide-\[\#27272A\]\/70:not(.theme-dark-preserve):not(.theme-dark-preserve *)
+  > :not(:last-child),
+html[data-theme='light']
+  .divide-\[\#27272A\]\/80:not(.theme-dark-preserve):not(.theme-dark-preserve *)
   > :not(:last-child) {
   border-color: #e4e4e7 !important;
 }

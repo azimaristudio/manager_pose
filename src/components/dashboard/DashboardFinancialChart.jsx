@@ -32,7 +32,8 @@ const BAR_STYLES = {
   },
 };
 
-function resolveBarTone(metric) {
+function resolveBarTone(metric, isRevealed = true) {
+  if (!isRevealed) return 'balance';
   if (metric?.key === 'balance') {
     return Number(metric.value) < 0 ? 'balance-negative' : 'balance';
   }
@@ -190,6 +191,7 @@ export default function DashboardFinancialChart({
   ]);
 
   const computeHeightPct = (value) => {
+    if (!isRevealed) return 0;
     const absVal = Math.abs(Number(value) || 0);
     if (absVal <= 0 || maxAbsValue <= 0) return 0;
     return Math.max(6, Math.round((absVal / maxAbsValue) * 100));
@@ -297,6 +299,7 @@ export default function DashboardFinancialChart({
                     : bucket.net;
 
                 const showTopValueLabel =
+                  isRevealed &&
                   !compact &&
                   hasData &&
                   buckets.length <= 6 &&
@@ -393,7 +396,7 @@ export default function DashboardFinancialChart({
 
                       {showIncomes && (
                         <div
-                          data-dashboard-fin-bar="incomes"
+                          data-dashboard-fin-bar={isRevealed ? 'incomes' : 'balance'}
                           style={{
                             height: `${incomePct}%`,
                             transform:
@@ -417,19 +420,21 @@ export default function DashboardFinancialChart({
                               ? 'w-1/2 max-w-[22px]'
                               : 'w-full max-w-[40px]'
                           } rounded-t-[3px] relative overflow-hidden ${
-                            BAR_STYLES.incomes.bar
+                            (isRevealed ? BAR_STYLES.incomes : BAR_STYLES.balance).bar
                           }`}
                         >
                           <div
-                            data-dashboard-fin-bar-cap="incomes"
-                            className={`absolute inset-x-0 top-0 h-[2px] ${BAR_STYLES.incomes.cap}`}
+                            data-dashboard-fin-bar-cap={isRevealed ? 'incomes' : 'balance'}
+                            className={`absolute inset-x-0 top-0 h-[2px] ${
+                              (isRevealed ? BAR_STYLES.incomes : BAR_STYLES.balance).cap
+                            }`}
                           />
                         </div>
                       )}
 
                       {showExpenses && (
                         <div
-                          data-dashboard-fin-bar="expenses"
+                          data-dashboard-fin-bar={isRevealed ? 'expenses' : 'balance'}
                           style={{
                             height: `${expensePct}%`,
                             transform:
@@ -453,12 +458,14 @@ export default function DashboardFinancialChart({
                               ? 'w-1/2 max-w-[22px]'
                               : 'w-full max-w-[40px]'
                           } rounded-t-[3px] relative overflow-hidden ${
-                            BAR_STYLES.expenses.bar
+                            (isRevealed ? BAR_STYLES.expenses : BAR_STYLES.balance).bar
                           }`}
                         >
                           <div
-                            data-dashboard-fin-bar-cap="expenses"
-                            className={`absolute inset-x-0 top-0 h-[2px] ${BAR_STYLES.expenses.cap}`}
+                            data-dashboard-fin-bar-cap={isRevealed ? 'expenses' : 'balance'}
+                            className={`absolute inset-x-0 top-0 h-[2px] ${
+                              (isRevealed ? BAR_STYLES.expenses : BAR_STYLES.balance).cap
+                            }`}
                           />
                         </div>
                       )}
@@ -479,7 +486,7 @@ export default function DashboardFinancialChart({
             /* 4 Monthly Columns (Dashboard Composition Mode) */
             <div className="relative z-[1] grid grid-cols-4 gap-3 sm:gap-5 items-end">
               {metrics.map((metric, idx) => {
-                const barTone = resolveBarTone(metric);
+                const barTone = resolveBarTone(metric, isRevealed);
                 const toneStyle = BAR_STYLES[barTone] || BAR_STYLES.balance;
                 const rawVal = Number(metric?.value) || 0;
                 const heightPct = computeHeightPct(rawVal);
