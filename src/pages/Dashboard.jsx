@@ -20,11 +20,9 @@ import {
   Trash2,
   UserCheck,
   Users,
-  Wallet,
   X,
 } from 'lucide-react';
 import { useAccounting } from '../context/AccountingContext';
-import { formatCurrencyByCode } from '../utils/accountingLedger';
 import { OnlineInfosheetModal } from '../components/talent-form/OnlineInfosheetModal';
 import { auth, db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
@@ -44,6 +42,7 @@ import TalentOverviewModal from '../components/talents/TalentOverviewModal';
 import PackageEvaluationModal from '../components/packages/PackageEvaluationModal';
 import DashboardCalendarWidget from '../components/dashboard/DashboardCalendarWidget';
 import DashboardEnviosWidget from '../components/dashboard/DashboardEnviosWidget';
+import DashboardFinancialWidget from '../components/dashboard/DashboardFinancialWidget';
 import DashboardProjectsWidget from '../components/dashboard/DashboardProjectsWidget';
 import {
   formatPackageTypesLabel,
@@ -899,80 +898,10 @@ export default function Dashboard({ workspaceName = 'Évora Models' }) {
         </section>
 
         {/* Resumo Financeiro (Contabilidade) */}
-        <section
-          aria-label="Resumo Financeiro"
-          className="bg-[#141417] border border-[#27272A] rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#09090B] border border-[#27272A] flex items-center justify-center text-[#F4F4F5] shrink-0">
-              <Wallet className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="font-serif text-lg font-medium text-[#FAFAFA] leading-tight">
-                Resumo Financeiro
-              </h2>
-              <p className="text-xs text-[#A1A1AA]">
-                Totais sincronizados com Contabilidade (BRL)
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1 lg:max-w-2xl">
-            <div className="bg-[#09090B] border border-[#27272A] rounded-xl px-3.5 py-2.5">
-              <span className="text-[10px] uppercase tracking-wider text-[#A1A1AA]">
-                Saldo atual
-              </span>
-              <p className="text-sm font-semibold text-[#F4F4F5] mt-0.5 tabular-nums">
-                {formatCurrencyByCode(
-                  accountingLedger?.totalsByCurrency?.BRL?.currentBalance || 0,
-                  'BRL'
-                )}
-              </p>
-            </div>
-            <div className="bg-[#09090B] border border-[#27272A] rounded-xl px-3.5 py-2.5">
-              <span className="text-[10px] uppercase tracking-wider text-[#A1A1AA]">
-                Entradas
-              </span>
-              <p className="text-sm font-semibold text-emerald-400 mt-0.5 tabular-nums">
-                {formatCurrencyByCode(
-                  accountingLedger?.totalsByCurrency?.BRL?.totalIncomes || 0,
-                  'BRL'
-                )}
-              </p>
-            </div>
-            <div className="bg-[#09090B] border border-[#27272A] rounded-xl px-3.5 py-2.5">
-              <span className="text-[10px] uppercase tracking-wider text-[#A1A1AA]">
-                Saídas
-              </span>
-              <p className="text-sm font-semibold text-red-400 mt-0.5 tabular-nums">
-                {formatCurrencyByCode(
-                  accountingLedger?.totalsByCurrency?.BRL?.totalExpenses || 0,
-                  'BRL'
-                )}
-              </p>
-            </div>
-            <div className="bg-[#09090B] border border-[#27272A] rounded-xl px-3.5 py-2.5">
-              <span className="text-[10px] uppercase tracking-wider text-[#A1A1AA]">
-                A receber
-              </span>
-              <p className="text-sm font-semibold text-amber-400 mt-0.5 tabular-nums">
-                {formatCurrencyByCode(
-                  accountingLedger?.totalsByCurrency?.BRL?.pendingIncomes || 0,
-                  'BRL'
-                )}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => navigate('/contabilidade')}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#27272A] text-xs font-medium text-[#F4F4F5] hover:bg-[#27272A]/60 transition-colors cursor-pointer shrink-0"
-          >
-            <span>Abrir Contabilidade</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </section>
+        <DashboardFinancialWidget
+          ledger={accountingLedger}
+          onOpenAccounting={() => navigate('/contabilidade')}
+        />
 
         {/* Main Content Grid (2 Columns on Desktop) */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">

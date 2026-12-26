@@ -1436,3 +1436,10 @@ html[data-theme='light'] #root [data-stats-rail-item='inactive']:hover {
 html[data-theme='light'] #root [data-stats-bar-fill='true'] {
   background-color: #09090b !important;
 }
+
+/* ============================================================================
+   Dashboard — Financial Privacy Shield Light Mode Parity
+   ============================================================================ */
+html[data-theme='light'] #root [data-financial-shield='true'] {
+  background-color: rgba(248, 249, 250, 0.55) !important;
+}
