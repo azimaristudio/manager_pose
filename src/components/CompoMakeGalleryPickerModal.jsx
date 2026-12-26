@@ -3,6 +3,7 @@ import { Check, Folder, Image as ImageIcon, X } from 'lucide-react';
 import {
   collectTalentPhotos,
   resolvePhotoFolders,
+  resolveTalentPhotoFolderId,
 } from './talents/TalentPhotosManager';
 import { extractCuratedPolas } from './talents/TalentCuratedPolasTab';
 import SmartImage from './ui/SmartImage';
@@ -52,11 +53,11 @@ export function buildTalentCompoGallery(talent) {
     const url = photo?.url;
     if (!url || byUrl.has(url)) return;
 
-    const assignedFolder = folderMap[url];
-    const folderId =
-      assignedFolder && validFolderIds.has(assignedFolder)
-        ? assignedFolder
-        : 'unselected';
+    const folderId = resolveTalentPhotoFolderId(
+      photo,
+      folderMap,
+      validFolderIds
+    );
     const folderObj = folders.find((f) => f.id === folderId);
 
     byUrl.set(url, {

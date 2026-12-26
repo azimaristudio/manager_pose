@@ -27,7 +27,12 @@ import {
 import {
   computeAccountingLedger,
   normalizeAccountingEntry,
+  normalizeCurrencyCode,
 } from '../utils/accountingLedger';
+import {
+  matchesAgencyScope,
+  resolveActiveAgencyContext,
+} from '../utils/statisticsUtils';
 
 const AccountingContext = createContext(null);
 
@@ -44,8 +49,9 @@ export function AccountingProvider({
   children,
   talents = [],
   projects = [],
+  workspaceName = 'Évora Models',
 }) {
-  const { user, authLoading } = useAuth();
+  const { user, userProfile, authLoading } = useAuth();
   const [entries, setEntries] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [talentStatements, setTalentStatements] = useState([]);
@@ -127,16 +133,87 @@ export function AccountingProvider({
     };
   }, [user?.uid, authLoading]);
 
+  const agencyContext = useMemo(
+    () =>
+      resolveActiveAgencyContext({
+        user,
+        userProfile,
+        workspaceName,
+      }),
+    [user, userProfile, workspaceName]
+  );
+
+  const scopedEntries = useMemo(
+    () =>
+      (Array.isArray(entries) ? entries : []).filter(
+        (item) => item && matchesAgencyScope(item, agencyContext)
+      ),
+    [entries, agencyContext]
+  );
+
+  const scopedAccounts = useMemo(
+    () =>
+      (Array.isArray(accounts) ? accounts : []).filter(
+        (item) => item && matchesAgencyScope(item, agencyContext)
+      ),
+    [accounts, agencyContext]
+  );
+
+  const scopedTalentStatements = useMemo(
+    () =>
+      (Array.isArray(talentStatements) ? talentStatements : []).filter(
+        (item) => item && matchesAgencyScope(item, agencyContext)
+      ),
+    [talentStatements, agencyContext]
+  );
+
+  const scopedTalents = useMemo(
+    () =>
+      (Array.isArray(talents) ? talents : []).filter(
+        (item) =>
+          item &&
+          item.isDeleted !== true &&
+          matchesAgencyScope(item, agencyContext)
+      ),
+    [talents, agencyContext]
+  );
+
+  const scopedProjects = useMemo(
+    () =>
+      (Array.isArray(projects) ? projects : []).filter(
+        (item) => item && matchesAgencyScope(item, agencyContext)
+      ),
+    [projects, agencyContext]
+  );
+
+  const agencyCurrency = useMemo(() => {
+    const profileCurrency =
+      userProfile?.defaultCurrency ||
+      userProfile?.currency ||
+      user?.defaultCurrency;
+    if (profileCurrency) return normalizeCurrencyCode(profileCurrency);
+    const defaultAcc =
+      scopedAccounts.find((acc) => acc?.isDefault && acc?.currency) ||
+      scopedAccounts.find((acc) => acc?.currency);
+    return normalizeCurrencyCode(defaultAcc?.currency || 'BRL');
+  }, [userProfile, user, scopedAccounts]);
+
   const ledger = useMemo(
     () =>
       computeAccountingLedger({
-        entries,
-        accounts,
-        talentStatements,
-        talents,
-        projects,
+        entries: scopedEntries,
+        accounts: scopedAccounts,
+        talentStatements: scopedTalentStatements,
+        talents: scopedTalents,
+        projects: scopedProjects,
       }),
-    [entries, accounts, talentStatements, talents, projects]
+    [
+      scopedEntries,
+      scopedAccounts,
+      scopedTalentStatements,
+      scopedTalents,
+      scopedProjects,
+    ]
   );
 
   const addEntry = useCallback(
@@ -262,11 +339,13 @@ export function AccountingProvider({
 
   const value = useMemo(
     () => ({
-      entries,
+      entries: scopedEntries,
       accounts: ledger.bankAccountSummaries,
-      rawAccounts: accounts,
-      talentStatements,
+      rawAccounts: scopedAccounts,
+      talentStatements: scopedTalentStatements,
       ledger,
+      agencyContext,
+      agencyCurrency,
       loading,
       error,
       addEntry,
@@ -280,10 +359,13 @@ export function AccountingProvider({
       importBatch,
     }),
     [
-      entries,
+      scopedEntries,
       accounts,
-      talentStatements,
+      scopedAccounts,
+      scopedTalentStatements,
       ledger,
+      agencyContext,
+      agencyCurrency,
       loading,
       error,
       addEntry,
@@ -314,6 +396,8 @@ export function useAccounting() {
       rawAccounts: [],
       talentStatements: [],
       ledger: computeAccountingLedger(),
+      agencyContext: resolveActiveAgencyContext(),
+      agencyCurrency: 'BRL',
       loading: false,
       error: null,
       addEntry: async () => {},

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Calendar, ChevronRight, Maximize2, Minimize2 } from 'lucide-react';
 import { auth } from '../../firebase';
+import { useAuth } from '../../context/AuthContext';
 import { Skeleton } from '../ui/Skeleton';
 import { stripEmojis } from '../../utils/fichaValidation';
 import { toBrazilianTitleCase } from '../../utils/textFormatters';
@@ -55,12 +56,17 @@ export default function DashboardCalendarWidget({
   isEditMode = false,
 }) {
   const navigate = useNavigate();
+  const { user, authLoading } = useAuth();
   const [firestoreEvents, setFirestoreEvents] = useState([]);
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventsError, setEventsError] = useState('');
 
   useEffect(() => {
-    if (!auth.currentUser) {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
       setFirestoreEvents([]);
       setEventsLoading(false);
       return undefined;
@@ -84,7 +90,7 @@ export default function DashboardCalendarWidget({
     return () => {
       if (typeof unsubscribe === 'function') unsubscribe();
     };
-  }, []);
+  }, [user?.uid, authLoading]);
 
   const activeTalents = useMemo(
     () =>

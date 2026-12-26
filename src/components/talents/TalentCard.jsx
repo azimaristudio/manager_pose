@@ -4,7 +4,7 @@ import {
   Check,
   MoreHorizontal,
   Calendar,
-  BookOpen,
+  Image as ImageIcon,
   Video,
   Eye,
   Pencil,
@@ -536,18 +536,18 @@ export default function TalentCard({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onOpenOverview?.(talent, 'Book');
+                onOpenOverview?.(talent, 'Fotos');
               }}
               className={`font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors inline-flex items-center cursor-pointer min-w-0 truncate ${
                 isMedium ? 'text-[10px] gap-0.5' : 'text-[11px] gap-1'
               }`}
             >
-              <BookOpen
+              <ImageIcon
                 className={
                   isMedium ? 'w-2.5 h-2.5 shrink-0' : 'w-3 h-3 shrink-0'
                 }
               />
-              <span className="truncate">Book</span>
+              <span className="truncate">Fotos</span>
             </button>
             <button
               type="button"

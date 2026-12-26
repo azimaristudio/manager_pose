@@ -181,6 +181,7 @@ export function normalizeTalentDoc(docSnap) {
 
 export function subscribeToTalents(onData, onError) {
   if (!auth.currentUser) {
+    onData?.([]);
     return () => {};
   }
 
@@ -201,6 +202,18 @@ export function subscribeToTalents(onData, onError) {
   );
 }
 
+function normalizeTalentMediaCategory(rawCategory) {
+  const cat = String(rawCategory || '').trim();
+  const lower = cat.toLowerCase();
+  if (lower === 'fotos' || lower === 'portfolio' || lower === 'portfólio') {
+    return 'Book';
+  }
+  if (lower === 'polas' || lower === 'snaps' || lower === 'polaroid') {
+    return 'Polaroid / Snap';
+  }
+  return cat || 'Book';
+}
+
 async function processTalentMedia({
   profilePhotoFile,
   profilePhotoPreviewUrl,
@@ -215,7 +228,7 @@ async function processTalentMedia({
       : Promise.resolve(null);
 
   const galleryUploadPromises = galleryItemsToProcess.map(async (item) => {
-    const itemCategory = item?.category || 'Book';
+    const itemCategory = normalizeTalentMediaCategory(item?.category);
     const r2Folder =
       itemCategory === 'Composite'
         ? 'composites'
@@ -405,12 +418,19 @@ function buildTalentDocumentFields({
 
   const existingOverview = existingTalent?.overview || {};
 
+  const normalizedGalleryMedia = (Array.isArray(galleryMedia) ? galleryMedia : []).map(
+    (m) => ({
+      ...m,
+      category: normalizeTalentMediaCategory(m?.category),
+    })
+  );
+
   // 1. Composite -> composites / compositeUrl / overview.compo (exclusivo da aba Compo)
   const existingCompoEntries = [
     ...(Array.isArray(existingTalent?.composites) ? existingTalent.composites : []),
     ...(Array.isArray(existingOverview.compo) ? existingOverview.compo : []),
   ];
-  const compoItems = galleryMedia
+  const compoItems = normalizedGalleryMedia
     .filter((m) => m.category === 'Composite')
     .map((m) => {
       const preserved = existingCompoEntries.find(
@@ -432,7 +452,7 @@ function buildTalentDocumentFields({
   const existingCuratedList = Array.isArray(existingTalent?.curatedPolas)
     ? existingTalent.curatedPolas
     : [];
-  const curatedPolas = galleryMedia
+  const curatedPolas = normalizedGalleryMedia
     .filter((m) => m.category === 'Polaroid / Snap')
     .map((m) => {
       const preserved = existingCuratedList.find(
@@ -448,8 +468,8 @@ function buildTalentDocumentFields({
       };
     });
 
-  // 3. Book / Portfolio -> photos + photoFolderMap['portfolio'] + overview.book
-  const bookMedia = galleryMedia.filter((m) => m.category === 'Book');
+  // 3. Fotos / Portfólio -> photos + photoFolderMap['portfolio'] + overview.book (legado)
+  const bookMedia = normalizedGalleryMedia.filter((m) => m.category === 'Book');
   const photos = Array.from(
     new Set(bookMedia.map((m) => m.url).filter(Boolean))
   );
@@ -471,7 +491,7 @@ function buildTalentDocumentFields({
     }
   });
 
-  const bookItems = galleryMedia
+  const bookItems = normalizedGalleryMedia
     .filter((m) => m.category === 'Book' || m.category === 'Perfil')
     .map((m) => ({
       id: m.id,

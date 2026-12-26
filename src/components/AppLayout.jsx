@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import ErrorBoundary from './ErrorBoundary';
 import {
   Search,
   Plus,
@@ -20,7 +21,7 @@ const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
 const TALENT_QUICK_LINKS = [
   { group: 1, items: ['Info', 'Agenda', 'Atividades', 'Contratos', 'Vôos'] },
-  { group: 2, items: ['Compo', 'Book', 'Snaps', 'Video'] },
+  { group: 2, items: ['Fotos', 'Polas', 'Compo', 'Video'] },
   { group: 3, items: ['Docs'] },
 ];
 
@@ -36,6 +37,7 @@ export default function AppLayout({
   children,
 }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [activeLetter, setActiveLetter] = useState('ALL'); // 'ALL' ou A-Z
   const [viewMode, setViewMode] = useState('CARDS'); // 'CARDS' | 'LIST'
   const [searchQuery, setSearchQuery] = useState('');
@@ -194,9 +196,13 @@ export default function AppLayout({
         )}
 
         <section className="flex-1 w-full min-w-0">
-          {children ? (
-            children
-          ) : (
+          <ErrorBoundary
+            variant="route"
+            resetKey={`${location.pathname}${location.search}`}
+          >
+            {children ? (
+              children
+            ) : (
             <>
               {/* Barra Alfabética (MOSTRAR TUDO + A..Z + SELECIONAR TUDO + AÇÕES) */}
               <div className="bg-[#141417] border border-[#27272A] rounded-xs p-1 flex flex-wrap items-center justify-between gap-2">
@@ -456,6 +462,7 @@ export default function AppLayout({
               </div>
             </>
           )}
+          </ErrorBoundary>
         </section>
       </main>
 

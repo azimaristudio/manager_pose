@@ -94,7 +94,7 @@ function getChannelIcon(item) {
 export default function WebmailLayout({ talents = [], contactsData = {} }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, authLoading } = useAuth();
   const { pendingUpdates } = usePendingActions();
 
   const [packages, setPackages] = useState([]);
@@ -135,6 +135,10 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
   }, [location.pathname]);
 
   useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
     if (!user || !auth.currentUser) {
       setPackages([]);
       setInvites([]);
@@ -178,7 +182,7 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
       if (typeof unsubInvites === 'function') unsubInvites();
       if (typeof unsubLogs === 'function') unsubLogs();
     };
-  }, [user?.uid]);
+  }, [user?.uid, authLoading]);
 
   const showToast = (toastObj) => {
     setToast(toastObj);

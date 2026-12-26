@@ -9,7 +9,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import { stripEmojis } from '../utils/fichaValidation';
 import { toBrazilianTitleCase } from '../utils/textFormatters';
 
@@ -632,6 +632,9 @@ function buildNormalizedEventPayload(payload = {}) {
     'city',
     'attachedFileName',
     'eTicketFileName',
+    'linkedFlightEventId',
+    'linkedForaEventId',
+    'linkedContractId',
   ];
   optionalStringKeys.forEach((key) => {
     if (payload[key] !== undefined && payload[key] !== null) {
@@ -660,6 +663,10 @@ export function isFlightCalendarEvent(ev) {
 }
 
 export function subscribeToCalendarEvents(onData, onError) {
+  if (!auth.currentUser) {
+    onData?.([]);
+    return () => {};
+  }
   const ref = collection(db, CALENDAR_COLLECTION);
   return onSnapshot(
     ref,
@@ -674,8 +681,8 @@ export function subscribeToCalendarEvents(onData, onError) {
 }
 
 export function subscribeToTalentCalendarEvents(talentId, onData, onError) {
-  if (!talentId) {
-    onData([]);
+  if (!talentId || !auth.currentUser) {
+    onData?.([]);
     return () => {};
   }
   const q = query(

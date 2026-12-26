@@ -31,6 +31,7 @@ import EventDetailModal from './modals/EventDetailModal';
 import DeviceSyncModal from './modals/DeviceSyncModal';
 import PageHeader from '../ui/PageHeader';
 import SlidingIndicator, { useSlidingIndicator } from '../ui/SlidingIndicator';
+import { auth } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
 import {
   CALENDAR_EVENT_CATEGORIES,
@@ -260,7 +261,7 @@ function getEventChipMeta(ev) {
 }
 
 export default function CalendarView({ talents = [] }) {
-  const { user } = useAuth();
+  const { user, authLoading } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -386,6 +387,16 @@ export default function CalendarView({ talents = [] }) {
   };
 
   useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
+      setFirestoreEvents([]);
+      setEventsLoading(false);
+      return undefined;
+    }
+
     setEventsLoading(true);
     setEventsError('');
     const unsubscribe = subscribeToCalendarEvents(
@@ -399,8 +410,10 @@ export default function CalendarView({ talents = [] }) {
         setEventsLoading(false);
       }
     );
-    return () => unsubscribe();
-  }, []);
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [user?.uid, authLoading]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -817,40 +830,76 @@ export default function CalendarView({ talents = [] }) {
     setActiveModalKey(modalKey);
   }, []);
 
+  const findLinkedForaEvents = (flightId, flightObj = null) => {
+    const targetId = flightId ? String(flightId) : '';
+    const linkedForaId = flightObj?.linkedForaEventId
+      ? String(flightObj.linkedForaEventId)
+      : '';
+    return firestoreEvents.filter(
+      (ev) =>
+        ev &&
+        !ev.readOnly &&
+        ((targetId && String(ev.linkedFlightEventId || '') === targetId) ||
+          (linkedForaId && String(ev.id || '') === linkedForaId))
+    );
+  };
+
+  const buildLinkedForaFromFlight = (eventPayload, flightId) => {
+    const foraStartIso =
+      eventPayload.dateIso || dateKeyToIso(eventPayload.departureDate);
+    const foraEndIso =
+      eventPayload.endDateIso ||
+      dateKeyToIso(eventPayload.returnDate) ||
+      foraStartIso;
+    return {
+      type: 'Fora',
+      categoryKey: 'fora',
+      dotColor: 'bg-[#EF4444]',
+      title: eventPayload.talentName
+        ? `Fora (${eventPayload.destination || 'Viagem'}) - ${eventPayload.talentName}`
+        : 'Fora',
+      dateIso: foraStartIso,
+      dateKey: eventPayload.dateKey || eventPayload.departureDate,
+      endDateIso: foraEndIso,
+      endDateKey:
+        eventPayload.endDateKey ||
+        eventPayload.returnDate ||
+        eventPayload.departureDate,
+      startTime: eventPayload.departureTime || eventPayload.startTime || '',
+      endTime: eventPayload.returnTime || eventPayload.endTime || '',
+      talentId: eventPayload.talentId || '',
+      talentName: eventPayload.talentName || '',
+      location: eventPayload.destination || eventPayload.location || '',
+      notes: `Criado automaticamente a partir do vôo (${eventPayload.departureFrom || ''} → ${eventPayload.destination || ''})`,
+      linkedFlightEventId: String(flightId),
+      source: 'flight_sync',
+    };
+  };
+
   const handleSaveNewEvent = async (eventPayload) => {
     try {
-      await createCalendarEvent(eventPayload, user);
-      if (eventPayload?.type === 'Vôo' && eventPayload?.createFora) {
-        const foraStartIso =
-          eventPayload.dateIso || dateKeyToIso(eventPayload.departureDate);
-        const foraEndIso =
-          eventPayload.endDateIso ||
-          dateKeyToIso(eventPayload.returnDate) ||
-          foraStartIso;
-        await createCalendarEvent(
-          {
-            type: 'Fora',
-            categoryKey: 'fora',
-            dotColor: 'bg-[#EF4444]',
-            title: eventPayload.talentName
-              ? `Fora - ${eventPayload.talentName}`
-              : 'Fora',
-            dateIso: foraStartIso,
-            dateKey: eventPayload.dateKey || eventPayload.departureDate,
-            endDateIso: foraEndIso,
-            endDateKey:
-              eventPayload.endDateKey ||
-              eventPayload.returnDate ||
-              eventPayload.departureDate,
-            startTime: eventPayload.departureTime || '',
-            endTime: eventPayload.returnTime || '',
-            talentId: eventPayload.talentId || '',
-            talentName: eventPayload.talentName || '',
-            location: eventPayload.destination || '',
-            notes: `Criado automaticamente a partir do vôo (${eventPayload.departureFrom || ''} → ${eventPayload.destination || ''})`,
-          },
-          user
-        );
+      const created = await createCalendarEvent(eventPayload, user);
+      if (
+        eventPayload?.type === 'Vôo' &&
+        eventPayload?.createFora &&
+        created?.id
+      ) {
+        const foraPayload = buildLinkedForaFromFlight(eventPayload, created.id);
+        const createdFora = await createCalendarEvent(foraPayload, user);
+        if (createdFora?.id) {
+          try {
+            await updateCalendarEvent(
+              created.id,
+              {
+                ...eventPayload,
+                linkedForaEventId: String(createdFora.id),
+              },
+              user
+            );
+          } catch {
+            // Non-blocking
+          }
+        }
       }
       showToast('Evento salvo no calendário.');
     } catch (err) {
@@ -861,12 +910,44 @@ export default function CalendarView({ talents = [] }) {
   };
 
   const handleUpdateEvent = async (eventId, updates) => {
+    const existing = firestoreEvents.find(
+      (ev) => String(ev?.id || '') === String(eventId)
+    );
     await updateCalendarEvent(eventId, updates, user);
+    if (
+      (updates?.categoryKey === 'voo' ||
+        updates?.type === 'Vôo' ||
+        existing?.categoryKey === 'voo' ||
+        existing?.type === 'Vôo') &&
+      eventId
+    ) {
+      const linkedForaEvents = findLinkedForaEvents(eventId, existing);
+      if (linkedForaEvents.length > 0) {
+        const foraPayload = buildLinkedForaFromFlight(
+          { ...(existing || {}), ...(updates || {}) },
+          eventId
+        );
+        await Promise.allSettled(
+          linkedForaEvents.map((foraEv) =>
+            updateCalendarEvent(foraEv.id, { ...foraEv, ...foraPayload }, user)
+          )
+        );
+      }
+    }
     showToast('Evento atualizado.');
   };
 
   const handleDeleteEvent = async (eventId) => {
+    const existing = firestoreEvents.find(
+      (ev) => String(ev?.id || '') === String(eventId)
+    );
+    const linkedForaEvents = findLinkedForaEvents(eventId, existing);
     await deleteCalendarEvent(eventId);
+    if (linkedForaEvents.length > 0) {
+      await Promise.allSettled(
+        linkedForaEvents.map((foraEv) => deleteCalendarEvent(foraEv.id))
+      );
+    }
     showToast('Evento excluído do calendário.');
   };
 

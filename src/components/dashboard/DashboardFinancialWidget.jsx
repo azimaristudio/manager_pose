@@ -1,11 +1,24 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Maximize2, Minimize2, Wallet } from 'lucide-react';
-import { formatCurrencyByCode } from '../../utils/accountingLedger';
+import {
+  formatCurrencyByCode,
+  normalizeCurrencyCode,
+} from '../../utils/accountingLedger';
 import { useRollingCurrencyCounters } from '../../hooks/useFinancialAnimations';
 import DashboardFinancialChart from './DashboardFinancialChart';
 
+const CURRENCY_ORDER = ['BRL', 'USD', 'EUR'];
+
+function getMaskedCurrencyLabel(code) {
+  if (code === 'USD') return '$ ••••';
+  if (code === 'EUR') return '€ ••••';
+  return 'R$ ••••';
+}
+
 export default function DashboardFinancialWidget({
   ledger,
+  defaultCurrency = 'BRL',
+  agencyName = 'Évora Models',
   onOpenAccounting,
   colSpan = 12,
   density = 'compact',
@@ -15,17 +28,34 @@ export default function DashboardFinancialWidget({
 }) {
   const [isRevealed, setIsRevealed] = useState(false);
   const [activeMetricKey, setActiveMetricKey] = useState(null);
+  const [currency, setCurrency] = useState(() =>
+    normalizeCurrencyCode(defaultCurrency)
+  );
+
+  useEffect(() => {
+    setCurrency(normalizeCurrencyCode(defaultCurrency));
+  }, [defaultCurrency]);
+
+  const handleCycleCurrency = useCallback(() => {
+    setCurrency((prev) => {
+      const idx = CURRENCY_ORDER.indexOf(prev);
+      return CURRENCY_ORDER[(idx + 1) % CURRENCY_ORDER.length];
+    });
+  }, []);
 
   const { currentBalance, totalIncomes, totalExpenses, pendingIncomes } =
     useMemo(() => {
-      const brl = ledger?.totalsByCurrency?.BRL || {};
+      const bucket =
+        ledger?.totalsByCurrency?.[currency] ||
+        ledger?.totalsByCurrency?.BRL ||
+        {};
       return {
-        currentBalance: Number(brl.currentBalance) || 0,
-        totalIncomes: Number(brl.totalIncomes) || 0,
-        totalExpenses: Number(brl.totalExpenses) || 0,
-        pendingIncomes: Number(brl.pendingIncomes) || 0,
+        currentBalance: Number(bucket.currentBalance) || 0,
+        totalIncomes: Number(bucket.totalIncomes) || 0,
+        totalExpenses: Number(bucket.totalExpenses) || 0,
+        pendingIncomes: Number(bucket.pendingIncomes) || 0,
       };
-    }, [ledger]);
+    }, [ledger, currency]);
 
   const counterTargets = useMemo(
     () => ({
@@ -130,12 +160,22 @@ export default function DashboardFinancialWidget({
               Resumo Financeiro
             </h2>
             <p className="text-xs text-[#A1A1AA]">
-              Totais sincronizados com Contabilidade (BRL)
+              {agencyName} • Totais sincronizados com Contabilidade ({currency})
             </p>
           </div>
         </button>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleCycleCurrency}
+            title="Alternar moeda exibida"
+            data-financial-currency-toggle="true"
+            className="inline-flex items-center justify-center px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-semibold text-[#F4F4F5] tabular-nums transition-colors cursor-pointer"
+          >
+            {currency}
+          </button>
+
           {isRevealed && (
             <button
               type="button"
@@ -227,8 +267,11 @@ export default function DashboardFinancialWidget({
                     className={`text-sm sm:text-base font-semibold mt-1.5 tabular-nums truncate ${metric.kpiValueClass}`}
                   >
                     {isRevealed
-                      ? formatCurrencyByCode(animatedValues[metric.key] ?? 0, 'BRL')
-                      : 'R$ ••••'}
+                      ? formatCurrencyByCode(
+                          animatedValues[metric.key] ?? 0,
+                          currency
+                        )
+                      : getMaskedCurrencyLabel(currency)}
                   </p>
                 </button>
               );
@@ -242,7 +285,7 @@ export default function DashboardFinancialWidget({
               isRevealed={isRevealed}
               activeMetricKey={activeMetricKey}
               onActiveMetricChange={setActiveMetricKey}
-              currency="BRL"
+              currency={currency}
               compact={isCompact}
             />
           </div>

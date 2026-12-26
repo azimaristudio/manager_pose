@@ -44,8 +44,12 @@ import { useDashboardLayout } from '../hooks/useDashboardLayout';
 import { subscribeToRecentActivityLogs } from '../services/auditLogService';
 import {
   permanentlyDeleteTalent,
+  purgeExpiredDeletedTalents,
   restoreDeletedTalent,
 } from '../services/talentsService';
+import ErrorBoundary from '../components/ErrorBoundary';
+import { computeAccountingLedger } from '../utils/accountingLedger';
+import { resolveActiveAgencyContext } from '../utils/statisticsUtils';
 
 const CANONICAL_CATEGORIES = [
   'Modelo',
@@ -359,11 +363,18 @@ export default function Dashboard({
   onTalentsDeleted,
 }) {
   const navigate = useNavigate();
-  const { user, userProfile, isAdmin, updateLocalUserProfile } = useAuth();
+  const { user, userProfile, isAdmin, authLoading, updateLocalUserProfile } =
+    useAuth();
   const { pendingUpdates: contextPendingUpdates, pendingUpdatesLoading } =
     usePendingActions();
   const { trashItems } = useMediaTrash();
-  const { ledger: accountingLedger, entries: accountingEntries } = useAccounting();
+  const {
+    ledger: accountingLedger,
+    entries: accountingEntries,
+    rawAccounts: accountingRawAccounts,
+    talentStatements: accountingTalentStatements,
+    agencyCurrency,
+  } = useAccounting();
 
   const {
     layout,
@@ -445,10 +456,32 @@ export default function Dashboard({
   }, []);
 
   useEffect(() => {
-    if (Array.isArray(trashItems) && trashItems.length > 0) {
+    if (
+      !authLoading &&
+      user?.uid &&
+      auth.currentUser &&
+      isAdmin &&
+      Array.isArray(talents) &&
+      talents.length > 0
+    ) {
+      const fullTalents = talents
+        .map((t) => t?.fullTalent || t)
+        .filter(Boolean);
+      purgeExpiredDeletedTalents(fullTalents, { isAdmin });
+    }
+  }, [talents, isAdmin, user?.uid, authLoading]);
+
+  useEffect(() => {
+    if (
+      !authLoading &&
+      user?.uid &&
+      auth.currentUser &&
+      Array.isArray(trashItems) &&
+      trashItems.length > 0
+    ) {
       purgeExpiredTrashMedia(trashItems);
     }
-  }, [trashItems]);
+  }, [trashItems, user?.uid, authLoading]);
 
   const showDashboardToast = (toastObj, duration = 6000) => {
     setToastMessage(toastObj);
@@ -490,6 +523,10 @@ export default function Dashboard({
   };
 
   useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
     if (!user || !auth.currentUser) {
       setActivityLogs([]);
       setLogsLoading(false);
@@ -511,7 +548,7 @@ export default function Dashboard({
     return () => {
       unsubLogs();
     };
-  }, [user?.uid]);
+  }, [user?.uid, authLoading]);
 
   const talentsLoading = Boolean(externalTalentsLoading);
   const isLoading = Boolean(
@@ -570,7 +607,9 @@ export default function Dashboard({
     const currentMonthNumber = now.getMonth() + 1;
     const todayDay = now.getDate();
     const currentYear = now.getFullYear();
-    const activeTalentsList = talents.filter((t) => t.isDeleted !== true);
+    const activeTalentsList = talents.filter(
+      (t) => Boolean(t) && t.isDeleted !== true
+    );
     const total = activeTalentsList.length;
     const active = activeTalentsList.filter((t) => t.status === 'Ativo').length;
 
@@ -831,15 +870,31 @@ export default function Dashboard({
     };
 
     switch (widgetId) {
-      case 'financial':
+      case 'financial': {
+        const agencyContext = resolveActiveAgencyContext({
+          user,
+          userProfile,
+          workspaceName,
+        });
+        const effectiveLedger =
+          accountingLedger ||
+          computeAccountingLedger({
+            entries: accountingEntries,
+            accounts: accountingRawAccounts,
+            talentStatements: accountingTalentStatements,
+            talents: activeTalentsFull,
+          });
         return (
           <DashboardFinancialWidget
             {...commonProps}
-            ledger={accountingLedger}
+            ledger={effectiveLedger}
             entries={accountingEntries}
+            defaultCurrency={agencyCurrency}
+            agencyName={agencyContext.agencyName}
             onOpenAccounting={() => navigate('/contabilidade')}
           />
         );
+      }
       case 'pending':
         return (
           <DashboardPendingWidget
@@ -1203,12 +1258,19 @@ export default function Dashboard({
         }
       />
 
-      <TalentOverviewModal
-        talent={reviewTalent}
-        onClose={() => setReviewTalentId(null)}
-        onCancelDeletion={handleCancelDeletion}
-        onConfirmDeletion={handleConfirmDeletion}
-      />
+      <ErrorBoundary
+        variant="modal"
+        isOpen={Boolean(reviewTalent)}
+        resetKey={reviewTalentId || 'closed'}
+        onReset={() => setReviewTalentId(null)}
+      >
+        <TalentOverviewModal
+          talent={reviewTalent}
+          onClose={() => setReviewTalentId(null)}
+          onCancelDeletion={handleCancelDeletion}
+          onConfirmDeletion={handleConfirmDeletion}
+        />
+      </ErrorBoundary>
 
       <OnlineInfosheetModal
         isOpen={isInviteModalOpen}

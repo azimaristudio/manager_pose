@@ -174,7 +174,7 @@ export default function NotificationsDropdown({ onClose }) {
         </div>
       ) : (
         <div className="max-h-80 overflow-y-auto divide-y divide-[#27272A]/70">
-          {notifications.slice(0, 12).map((item) => {
+          {notifications.map((item) => {
             const Icon = item.icon;
             return (
               <button

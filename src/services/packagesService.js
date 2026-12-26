@@ -1345,6 +1345,7 @@ export async function markPackageReviewed(pkgOrToken) {
 
 export function subscribePackages(onData, onError, optionsOrMaxItems = 60) {
   if (!auth.currentUser) {
+    onData?.([], { active: [], trashed: [] });
     return () => {};
   }
 

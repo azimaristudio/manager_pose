@@ -27,6 +27,12 @@ import {
 } from '../../services/storageService';
 import { stripEmojis } from '../../utils/fichaValidation';
 import {
+  createCalendarEvent,
+  deleteCalendarEvent,
+  isoToDateKey,
+  updateCalendarEvent,
+} from '../../services/calendarEventsService';
+import {
   ACTIVE_AGENCY_DEFAULT,
   CONTRACT_CURRENCY_OPTIONS,
   CONTRACT_STATUS_OPTIONS,
@@ -34,6 +40,7 @@ import {
   evaluateContractAlert,
   formatContractCurrency,
   formatContractDateBr,
+  getContractCategoryBucket,
   parseContractAmount,
 } from '../../utils/talentContractsUtils';
 
@@ -162,6 +169,7 @@ function generateContractSummaryPdf(contract, talentName) {
 export default function TalentContractsTab({
   talent,
   contracts = [],
+  calendarEvents = [],
   onContractAdded,
   onContractUpdated,
   onContractDeleted,
@@ -267,6 +275,7 @@ export default function TalentContractsTab({
       createdAt: item.createdAt || new Date().toISOString(),
       updatedAt: item.updatedAt || new Date().toISOString(),
       createdBy: item.createdBy || resolveActorName(user),
+      linkedCalendarEventId: item.linkedCalendarEventId || null,
       agencyName: item.agencyName || ACTIVE_AGENCY_DEFAULT,
     }));
 
@@ -277,6 +286,21 @@ export default function TalentContractsTab({
       updatedAt: serverTimestamp(),
       updatedAtIso: new Date().toISOString(),
     });
+  };
+
+  const findLinkedContractEvents = (contract) => {
+    if (!contract) return [];
+    const ctrId = contract.id ? String(contract.id) : '';
+    const calId = contract.linkedCalendarEventId
+      ? String(contract.linkedCalendarEventId)
+      : '';
+    return (Array.isArray(calendarEvents) ? calendarEvents : []).filter(
+      (ev) =>
+        ev &&
+        !ev.readOnly &&
+        ((ctrId && String(ev.linkedContractId || '') === ctrId) ||
+          (calId && String(ev.id || '') === calId))
+    );
   };
 
   const handleSubmit = async (e) => {
@@ -360,10 +384,66 @@ export default function TalentContractsTab({
         createdAt: existingEntry?.createdAt || nowIso,
         updatedAt: nowIso,
         createdBy: existingEntry?.createdBy || resolveActorName(user),
+        linkedCalendarEventId: existingEntry?.linkedCalendarEventId || null,
         agencyName: `${talent.officeName || 'ÉVORA'} ${
           talent.officeSubtitle || 'MODELS'
         }`.trim(),
       };
+
+      const shouldSyncToCalendar =
+        getContractCategoryBucket(entry) === 'internacional' &&
+        Boolean(entry.startDate) &&
+        entry.status !== 'Cancelado' &&
+        entry.status !== 'Rascunho';
+
+      const existingLinkedEvents = findLinkedContractEvents(entry);
+
+      if (shouldSyncToCalendar) {
+        const calPayload = {
+          type: 'Contratos Internacionais',
+          categoryKey: 'contrato_internacional',
+          dotColor: 'bg-lime-400',
+          title: entry.title,
+          talentId: String(talent.id),
+          talentName: talentDisplayName,
+          client: entry.contractor || '',
+          dateIso: entry.startDate,
+          dateKey: isoToDateKey(entry.startDate),
+          endDateIso: entry.endDate || entry.startDate,
+          endDateKey: isoToDateKey(entry.endDate || entry.startDate),
+          budgetAmount:
+            entry.amountToReceive > 0 ? String(entry.amountToReceive) : '',
+          budgetCurrency: entry.currency || 'BRL',
+          notes: entry.notes || '',
+          closed: entry.status === 'Vigente' || entry.status === 'Encerrado',
+          source: 'contract_sync',
+          linkedContractId: entry.id,
+        };
+
+        try {
+          if (existingLinkedEvents.length > 0) {
+            const primaryEv = existingLinkedEvents[0];
+            await updateCalendarEvent(
+              primaryEv.id,
+              { ...primaryEv, ...calPayload },
+              user
+            );
+            entry.linkedCalendarEventId = String(primaryEv.id);
+          } else {
+            const createdEv = await createCalendarEvent(calPayload, user);
+            if (createdEv?.id) {
+              entry.linkedCalendarEventId = String(createdEv.id);
+            }
+          }
+        } catch {
+          // Non-blocking: calendar sync failure must not prevent contract save
+        }
+      } else if (existingLinkedEvents.length > 0) {
+        await Promise.allSettled(
+          existingLinkedEvents.map((ev) => deleteCalendarEvent(ev.id))
+        );
+        entry.linkedCalendarEventId = null;
+      }
 
       const nextList = formState.id
         ? contracts.map((c) => (c.id === formState.id ? entry : c))
@@ -413,6 +493,13 @@ export default function TalentContractsTab({
     try {
       const remaining = contracts.filter((c) => c.id !== ctr.id);
       await persistContractsList(remaining);
+
+      const linkedEvents = findLinkedContractEvents(ctr);
+      if (linkedEvents.length > 0) {
+        await Promise.allSettled(
+          linkedEvents.map((ev) => deleteCalendarEvent(ev.id))
+        );
+      }
 
       if (ctr.fileKey || ctr.fileUrl) {
         await deleteMediaFromR2([ctr.fileKey || ctr.fileUrl]);

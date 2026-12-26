@@ -56,6 +56,7 @@ import {
   deleteContactFromFirestore,
   updateContactBookerInFirestore,
 } from './services/contactsService';
+import { subscribeProjects } from './services/projectsService';
 
 function AppRoutes() {
   const navigate = useNavigate();
@@ -72,6 +73,7 @@ function AppRoutes() {
   const [isTrashOpen, setIsTrashOpen] = useState(false);
   const [contactsData, setContactsData] = useState(EMPTY_CONTACTS_DATA);
   const [contactsLoading, setContactsLoading] = useState(true);
+  const [projects, setProjects] = useState([]);
 
   useEffect(() => {
     if (authLoading) {
@@ -90,12 +92,9 @@ function AppRoutes() {
 
     const unsubscribe = subscribeToTalents(
       (items) => {
-        setTalents(items);
+        setTalents(Array.isArray(items) ? items : []);
         setTalentsLoading(false);
         setTalentsError(null);
-        if (isAdmin) {
-          purgeExpiredDeletedTalents(items, { isAdmin });
-        }
       },
       (err) => {
         console.error('Erro ao carregar talentos do Firestore:', err);
@@ -104,7 +103,20 @@ function AppRoutes() {
       }
     );
     return () => unsubscribe();
-  }, [user?.uid, isAdmin, authLoading]);
+  }, [user?.uid, authLoading]);
+
+  useEffect(() => {
+    if (
+      !authLoading &&
+      user?.uid &&
+      auth.currentUser &&
+      isAdmin &&
+      Array.isArray(talents) &&
+      talents.length > 0
+    ) {
+      purgeExpiredDeletedTalents(talents, { isAdmin });
+    }
+  }, [talents, isAdmin, user?.uid, authLoading]);
 
   useEffect(() => {
     if (authLoading) {
@@ -148,7 +160,9 @@ function AppRoutes() {
     setContactsLoading(true);
     const unsubscribe = subscribeToContacts(
       (grouped) => {
-        setContactsData(grouped);
+        setContactsData(
+          grouped && !Array.isArray(grouped) ? grouped : EMPTY_CONTACTS_DATA
+        );
         setContactsLoading(false);
       },
       (err) => {
@@ -213,16 +227,43 @@ function AppRoutes() {
     };
   }, [user?.uid, authLoading]);
 
+  useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
+      setProjects([]);
+      return undefined;
+    }
+
+    const unsubscribe = subscribeProjects(
+      (items) => {
+        setProjects(Array.isArray(items) ? items : []);
+      },
+      (err) => {
+        console.error('Erro ao carregar projetos:', err);
+      }
+    );
+
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [user?.uid, authLoading]);
+
   const activeTalents = useMemo(
-    () => talents.filter((t) => t?.isDeleted !== true),
+    () =>
+      (Array.isArray(talents) ? talents : []).filter(
+        (t) => Boolean(t) && t.isDeleted !== true
+      ),
     [talents]
   );
 
   const deletedTalentIds = useMemo(
     () =>
       new Set(
-        talents
-          .filter((t) => t?.isDeleted === true)
+        (Array.isArray(talents) ? talents : [])
+          .filter((t) => Boolean(t) && t.isDeleted === true && t.id != null)
           .map((t) => String(t.id))
       ),
     [talents]
@@ -422,7 +463,7 @@ function AppRoutes() {
   return (
     <PendingActionsContext.Provider value={pendingActionsValue}>
       <MediaTrashContext.Provider value={mediaTrashValue}>
-        <AccountingProvider talents={activeTalents}>
+        <AccountingProvider talents={activeTalents} projects={projects}>
           <div className="relative min-h-screen">
           <Routes>
         {/* Rota Inicial (/): Protegida — exibe Dashboard se autenticado ou redireciona para /login */}
@@ -739,6 +780,7 @@ function AppRoutes() {
                   talents={activeTalents}
                   contactsData={contactsData}
                   packages={activePackages}
+                  projects={projects}
                   workspaceName="Évora Models"
                 />
               </AppLayout>
@@ -811,7 +853,9 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <CompoMakeEditor talents={activeTalents} />
+                <ErrorBoundary variant="route" resetKey="compomake">
+                  <CompoMakeEditor talents={activeTalents} />
+                </ErrorBoundary>
               </AppLayout>
             </ProtectedRoute>
           }
@@ -850,11 +894,18 @@ function AppRoutes() {
         {/* Fallback para rotas desconhecidas */}
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
-      <MediaTrashModal
+      <ErrorBoundary
+        variant="modal"
         isOpen={isTrashOpen}
-        onClose={() => setIsTrashOpen(false)}
-        talents={talents}
-      />
+        resetKey={isTrashOpen ? 'trash-open' : 'trash-closed'}
+        onReset={() => setIsTrashOpen(false)}
+      >
+        <MediaTrashModal
+          isOpen={isTrashOpen}
+          onClose={() => setIsTrashOpen(false)}
+          talents={talents}
+        />
+      </ErrorBoundary>
       </div>
         </AccountingProvider>
       </MediaTrashContext.Provider>

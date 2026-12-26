@@ -15,8 +15,8 @@ import {
 import { isHeicFile } from '../../utils/heicConverter';
 
 const UPLOAD_DESTINATION_OPTIONS = [
-  { value: 'Book', label: 'Book / Portfolio' },
-  { value: 'Polaroid / Snap', label: 'Polaroid / Snap' },
+  { value: 'Book', label: 'Fotos / Portfólio' },
+  { value: 'Polaroid / Snap', label: 'Polas (Estúdio)' },
   { value: 'Composite', label: 'Composite' },
 ];
 
@@ -139,7 +139,7 @@ export default function MediaUploadForm({
 
   const activeDestLabel =
     UPLOAD_DESTINATION_OPTIONS.find((o) => o.value === defaultUploadCategory)
-      ?.label || 'Book / Portfolio';
+      ?.label || 'Fotos / Portfólio';
 
   return (
     <div className="space-y-5">
@@ -276,7 +276,7 @@ export default function MediaUploadForm({
             <div className="flex items-center gap-2">
               <ImageIcon className="w-4 h-4 text-[#A1A1AA] shrink-0" />
               <h3 className="text-sm font-semibold text-[#F4F4F5]">
-                Composites, Polaroids &amp; Book
+                Composites, Polas &amp; Portfólio
               </h3>
             </div>
             <p className="text-[11px] text-[#A1A1AA] mt-1 leading-relaxed">
@@ -528,8 +528,8 @@ export default function MediaUploadForm({
                       }
                       className="w-full px-2 py-1 text-[11px] font-medium bg-[#09090B] border border-[#27272A] rounded-lg text-[#F4F4F5] outline-none cursor-pointer"
                     >
-                      <option value="Book">Book / Portfolio</option>
-                      <option value="Polaroid / Snap">Polaroid / Snap</option>
+                      <option value="Book">Fotos / Portfólio</option>
+                      <option value="Polaroid / Snap">Polas (Estúdio)</option>
                       <option value="Composite">Composite</option>
                       <option value="Perfil">Foto de Perfil</option>
                     </select>

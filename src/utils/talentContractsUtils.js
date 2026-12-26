@@ -253,6 +253,7 @@ export function normalizeContractEntry(entry, idx = 0, talent = null) {
     createdAt: entry.createdAt || new Date().toISOString(),
     updatedAt: entry.updatedAt || entry.createdAt || new Date().toISOString(),
     createdBy: cleanStr(entry.createdBy || ''),
+    linkedCalendarEventId: cleanStr(entry.linkedCalendarEventId || '') || null,
     agencyName:
       cleanStr(entry.agencyName) ||
       cleanStr(

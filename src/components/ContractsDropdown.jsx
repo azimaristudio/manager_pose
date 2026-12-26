@@ -116,7 +116,7 @@ export default function ContractsDropdown({ onClose }) {
             </p>
           </div>
         ) : (
-          activeList.slice(0, 10).map((item) => {
+          activeList.map((item) => {
             const alertClass =
               ALERT_PILL_CLASS[item.alert?.severity] ||
               ALERT_PILL_CLASS.neutral;

@@ -510,8 +510,18 @@ export const LEGACY_FILTERS_DATA: LegacyFilterItem[] = [
         ],
       },
       {
-        title: 'Book',
+        title: 'Fotos / Portfólio',
         name: 'book',
+        type: 'select',
+        options: [
+          { value: '', text: 'Faça uma seleção', selected: false },
+          { value: '1', text: 'Com conteúdo', selected: false },
+          { value: '0', text: 'Sem conteúdo', selected: false },
+        ],
+      },
+      {
+        title: 'Polas',
+        name: 'polas',
         type: 'select',
         options: [
           { value: '', text: 'Faça uma seleção', selected: false },

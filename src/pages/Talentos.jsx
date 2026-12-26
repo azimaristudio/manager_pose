@@ -42,6 +42,7 @@ import { OnlineInfosheetModal } from '../components/talent-form/OnlineInfosheetM
 import ImportTalentsModal from '../components/ImportTalentsModal';
 import CreateOrAddPackageModal from '../components/packages/CreateOrAddPackageModal';
 import { TalentCardSkeleton } from '../components/ui/Skeleton';
+import ErrorBoundary from '../components/ErrorBoundary';
 import { INITIAL_NORMALIZED_FILTERS } from '../data/mockFilters';
 import {
   matchesFilterCategory,
@@ -57,7 +58,9 @@ import {
 } from '../services/talentsService';
 import { logActivity } from '../services/auditLogService';
 import { stripEmojis } from '../utils/fichaValidation';
+import { auth } from '../firebase';
 import { useAuth } from '../context/AuthContext';
+import { subscribePackages } from '../services/packagesService';
 import { usePendingActions } from '../context/PendingActionsContext';
 import { useMediaTrash } from '../context/MediaTrashContext';
 import { purgeExpiredTrashMedia } from '../services/mediaTrashService';
@@ -124,7 +127,7 @@ function isTalentCreatedThisMonth(talent, referenceNow = new Date()) {
 
 export default function Talentos({
   talents = [],
-  packages: propPackages = [],
+  packages: propPackages = null,
   onOpenAddTalent,
   onTalentsDeleted,
   onTalentStatusUpdated,
@@ -164,10 +167,38 @@ export default function Talentos({
   const [deleteError, setDeleteError] = useState('');
   const [isShareFichaOpen, setIsShareFichaOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [fallbackPackages, setFallbackPackages] = useState([]);
   const packagesList = useMemo(
-    () => (Array.isArray(propPackages) ? propPackages : []),
-    [propPackages]
+    () =>
+      Array.isArray(propPackages)
+        ? propPackages
+        : Array.isArray(fallbackPackages)
+        ? fallbackPackages
+        : [],
+    [propPackages, fallbackPackages]
   );
+
+  useEffect(() => {
+    if (Array.isArray(propPackages)) {
+      return undefined;
+    }
+    if (authLoading) {
+      return undefined;
+    }
+    if (!user || !auth.currentUser) {
+      setFallbackPackages([]);
+      return undefined;
+    }
+
+    const unsub = subscribePackages(
+      (items) => setFallbackPackages(Array.isArray(items) ? items : []),
+      (err) => console.error('Erro ao carregar pacotes em Talentos:', err),
+      { includeDeleted: false }
+    );
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [propPackages, user?.uid, authLoading]);
   const [packageModalState, setPackageModalState] = useState({
     isOpen: false,
     mode: 'create',
@@ -190,7 +221,7 @@ export default function Talentos({
   const activeTalents = useMemo(
     () =>
       Array.isArray(talents)
-        ? talents.filter((t) => t?.isDeleted !== true)
+        ? talents.filter((t) => Boolean(t) && t.isDeleted !== true)
         : [],
     [talents]
   );
@@ -209,16 +240,29 @@ export default function Talentos({
   );
 
   useEffect(() => {
-    if (isAdmin && Array.isArray(talents) && talents.length > 0) {
+    if (
+      !authLoading &&
+      user?.uid &&
+      auth.currentUser &&
+      isAdmin &&
+      Array.isArray(talents) &&
+      talents.length > 0
+    ) {
       purgeExpiredDeletedTalents(talents, { isAdmin });
     }
-  }, [talents, isAdmin]);
+  }, [talents, isAdmin, user?.uid, authLoading]);
 
   useEffect(() => {
-    if (Array.isArray(trashItems) && trashItems.length > 0) {
+    if (
+      !authLoading &&
+      user?.uid &&
+      auth.currentUser &&
+      Array.isArray(trashItems) &&
+      trashItems.length > 0
+    ) {
       purgeExpiredTrashMedia(trashItems);
     }
-  }, [trashItems]);
+  }, [trashItems, user?.uid, authLoading]);
 
   useEffect(() => {
     if (location.state?.toast) {
@@ -1898,38 +1942,46 @@ export default function Talentos({
       </div>
 
       {/* Painel Panorama do Talento */}
-      <TalentOverviewModal
-        talent={overviewState.talent}
-        initialTab={overviewState.tab}
-        pendingUpdatesForTalent={
-          overviewState.talent?.id
-            ? activePendingUpdates.filter(
-                (u) => String(u.talentId || '') === String(overviewState.talent.id)
-              )
-            : []
-        }
-        onReviewPendingPolas={(t) => {
-          setPendingUpdatesFocusTalentId(t?.id || null);
-          setIsPendingUpdatesOpen(true);
-        }}
-        onClose={() => setOverviewState({ talent: null, tab: 'Info' })}
-        onOpenCompoMake={(t) =>
-          navigate('/compomake', {
-            state: { talent: t || overviewState.talent },
-          })
-        }
-        onOpenPackages={(t) =>
-          setPackageModalState({
-            isOpen: true,
-            mode: 'create',
-            talents: t ? [t] : [],
-          })
-        }
-        onSharePolas={(t) => setPolasShareTalent(t || overviewState.talent)}
-        onEditTalent={handleEditTalent}
-        onActivateTalent={handleActivateTalent}
-        onRequestDelete={requestDeleteSingle}
-      />
+      <ErrorBoundary
+        variant="modal"
+        isOpen={Boolean(overviewState.talent)}
+        resetKey={overviewState.talent?.id || 'closed'}
+        onReset={() => setOverviewState({ talent: null, tab: 'Info' })}
+      >
+        <TalentOverviewModal
+          talent={overviewState.talent}
+          initialTab={overviewState.tab}
+          pendingUpdatesForTalent={
+            overviewState.talent?.id
+              ? activePendingUpdates.filter(
+                  (u) =>
+                    String(u.talentId || '') === String(overviewState.talent.id)
+                )
+              : []
+          }
+          onReviewPendingPolas={(t) => {
+            setPendingUpdatesFocusTalentId(t?.id || null);
+            setIsPendingUpdatesOpen(true);
+          }}
+          onClose={() => setOverviewState({ talent: null, tab: 'Info' })}
+          onOpenCompoMake={(t) =>
+            navigate('/compomake', {
+              state: { talent: t || overviewState.talent },
+            })
+          }
+          onOpenPackages={(t) =>
+            setPackageModalState({
+              isOpen: true,
+              mode: 'create',
+              talents: t ? [t] : [],
+            })
+          }
+          onSharePolas={(t) => setPolasShareTalent(t || overviewState.talent)}
+          onEditTalent={handleEditTalent}
+          onActivateTalent={handleActivateTalent}
+          onRequestDelete={requestDeleteSingle}
+        />
+      </ErrorBoundary>
 
       {/* Modal Compartilhar Link de Polas / Medidas */}
       <SharePolasModal

@@ -328,10 +328,22 @@ export function formatCurrencyValue(amount, currencyCode = 'BRL') {
 export function normalizeGenderFilter(raw) {
   const norm = normalizeTextForMatch(raw);
   if (!norm || norm === 'todos' || norm === 'all') return 'Todos';
-  if (norm === 'feminino' || norm === 'f' || norm === 'female' || norm === 'mulher') {
+  if (
+    norm === 'feminino' ||
+    norm === 'f' ||
+    norm === 'female' ||
+    norm === 'mulher' ||
+    norm === 'woman'
+  ) {
     return 'Feminino';
   }
-  if (norm === 'masculino' || norm === 'm' || norm === 'male' || norm === 'homem') {
+  if (
+    norm === 'masculino' ||
+    norm === 'm' ||
+    norm === 'male' ||
+    norm === 'homem' ||
+    norm === 'man'
+  ) {
     return 'Masculino';
   }
   return stripEmojis(String(raw ?? '')).trim();
@@ -619,8 +631,12 @@ export function computeRankingStats({
   const analyzeByClosing = Boolean(filters.analyzeByClosingDate);
   const includeExtraCommission = Boolean(filters.includeExtraCommission);
   const genderFilter = normalizeGenderFilter(filters.gender);
-  const bookerFilter = filters.booker || 'Todos';
-  const responsibleBookerFilter = filters.responsibleBooker || 'Qualquer';
+  const bookerFilter =
+    dimension === 'departamentos' ? 'Todos' : filters.booker || 'Todos';
+  const responsibleBookerFilter =
+    dimension === 'departamentos'
+      ? 'Qualquer'
+      : filters.responsibleBooker || 'Qualquer';
   const limitNum = Math.max(1, Number.parseInt(filters.classificationLimit || '10', 10) || 10);
 
   const buckets = new Map();
@@ -870,7 +886,7 @@ export function computeRankingStats({
 
     const projBooker = proj.responsibleBooker || proj.createdBy || '';
     if (
-      !matchesBookerFilters(projBooker, '', {
+      !matchesBookerFilters(projBooker, proj.createdByUid || '', {
         bookerFilter,
         responsibleBookerFilter,
         currentUser,
@@ -1043,8 +1059,17 @@ export function computeRankingStats({
           talentsByName.get(normalizeTextForMatch(entry.talentName))) ||
         null;
       if (t || entry.talentName) {
-        if (t && genderFilter !== 'Todos' && resolveTalentGender(t) !== genderFilter) {
-          return;
+        if (genderFilter !== 'Todos') {
+          const resolvedGender = t
+            ? resolveTalentGender(t)
+            : normalizeGenderFilter(entry.gender || entry.talentGender || '');
+          if (
+            !resolvedGender ||
+            resolvedGender === 'Todos' ||
+            resolvedGender !== genderFilter
+          ) {
+            return;
+          }
         }
         const key = t
           ? `talent_${t.id}`
@@ -1105,22 +1130,18 @@ export function computeRankingStats({
         (linkedProj?.linkedTalentIds?.[0]
           ? talentsById.get(String(linkedProj.linkedTalentIds[0]))
           : null);
-      const deptLabel = linkedProj
-        ? stripEmojis(
-            String(
-              entry.department ||
-                entry.division ||
-                linkedProj.department ||
-                linkedProj.division ||
-                ''
-            )
-          ).trim() ||
-          (matchedTalent ? resolveTalentDepartment(matchedTalent) : '') ||
-          stripEmojis(String(entry.category || '')).trim() ||
-          'Contabilidade'
-        : stripEmojis(
-            String(entry.department || entry.division || entry.category || '')
-          ).trim() || 'Contabilidade';
+      const deptLabel =
+        stripEmojis(
+          String(
+            entry.department ||
+              entry.division ||
+              linkedProj?.department ||
+              linkedProj?.division ||
+              ''
+          )
+        ).trim() ||
+        (matchedTalent ? resolveTalentDepartment(matchedTalent) : '') ||
+        'Geral';
       const key = `dept_${normalizeTextForMatch(deptLabel)}`;
       const bucket = ensureBucket(key, {
         name: toBrazilianTitleCase(deptLabel) || deptLabel,

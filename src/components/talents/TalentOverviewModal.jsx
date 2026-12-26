@@ -61,6 +61,7 @@ import {
 } from '../../services/auditLogService';
 import ActivityActionBadge from '../dashboard/ActivityActionBadge';
 import { formatRemainingDeleteTime } from '../../services/talentsService';
+import { auth } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
 import { stripEmojis } from '../../utils/fichaValidation';
 import {
@@ -266,7 +267,7 @@ export default function TalentOverviewModal({
   onConfirmDeletion,
 }) {
   const navigate = useNavigate();
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, authLoading } = useAuth();
   const [activeTab, setActiveTab] = useState(() =>
     normalizeOverviewTab(initialTab)
   );
@@ -669,7 +670,8 @@ export default function TalentOverviewModal({
   }, [talent?.isDeleted, talent?.scheduledDeleteAt]);
 
   useEffect(() => {
-    if (!talent?.id) {
+    if (authLoading) return undefined;
+    if (!talent?.id || !user || !auth.currentUser) {
       setTalentLogs([]);
       setTalentLogsLoading(false);
       return undefined;
@@ -689,10 +691,11 @@ export default function TalentOverviewModal({
     );
 
     return () => unsub();
-  }, [talent?.id]);
+  }, [talent?.id, user?.uid, authLoading]);
 
   useEffect(() => {
-    if (!talent?.id) {
+    if (authLoading) return undefined;
+    if (!talent?.id || !user || !auth.currentUser) {
       setTalentCalendarEvents([]);
       setTalentCalendarLoading(false);
       return undefined;
@@ -710,7 +713,7 @@ export default function TalentOverviewModal({
       }
     );
     return () => unsub();
-  }, [talent?.id]);
+  }, [talent?.id, user?.uid, authLoading]);
 
   const mergedAgendaEvents = useMemo(() => {
     if (!talent) return [];
@@ -1046,9 +1049,17 @@ export default function TalentOverviewModal({
     cabelo: talent.attributes?.hairLabel || '—',
     sapato: talent.attributes?.sapato || '—',
     drt: talent.attributes?.drt || '—',
-    idiomas: Array.isArray(talent.attributes?.languagesLabel)
-      ? talent.attributes.languagesLabel.join(', ')
-      : talent.attributes?.languages?.join(', ') || '—',
+    idiomas:
+      Array.isArray(talent.attributes?.languagesLabel) &&
+      talent.attributes.languagesLabel.length > 0
+        ? talent.attributes.languagesLabel.filter(Boolean).join(', ')
+        : Array.isArray(talent.attributes?.languages) &&
+          talent.attributes.languages.length > 0
+        ? talent.attributes.languages.filter(Boolean).join(', ')
+        : typeof talent.attributes?.languages === 'string' &&
+          talent.attributes.languages.trim()
+        ? talent.attributes.languages.trim()
+        : '—',
     email: talent.attributes?.email || '—',
     telefone: talent.attributes?.phone || '—',
     ...(overview.info || {}),
@@ -1914,6 +1925,7 @@ export default function TalentOverviewModal({
             <TalentContractsTab
               talent={talent}
               contracts={talentContracts}
+              calendarEvents={talentCalendarEvents}
               onContractAdded={(entry) => {
                 if (!entry) return;
                 setLocallyAddedContracts((prev) => [entry, ...prev]);

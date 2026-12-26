@@ -86,43 +86,85 @@ export default function TalentFlightsTab({
     onModalOpenChange?.(false);
   };
 
+  const findLinkedForaEvents = (flightId, flightObj = null) => {
+    const targetId = flightId ? String(flightId) : '';
+    const linkedForaId = flightObj?.linkedForaEventId
+      ? String(flightObj.linkedForaEventId)
+      : '';
+    return (Array.isArray(calendarEvents) ? calendarEvents : []).filter(
+      (ev) =>
+        ev &&
+        !ev.readOnly &&
+        ((targetId && String(ev.linkedFlightEventId || '') === targetId) ||
+          (linkedForaId && String(ev.id || '') === linkedForaId))
+    );
+  };
+
+  const buildLinkedForaPayload = (payload, flightId) => {
+    const foraStartIso =
+      payload.dateIso || dateKeyToIso(payload.departureDate);
+    const foraEndIso =
+      payload.endDateIso || dateKeyToIso(payload.returnDate) || foraStartIso;
+    return {
+      type: 'Fora',
+      categoryKey: 'fora',
+      dotColor: 'bg-[#EF4444]',
+      title: payload.talentName
+        ? `Fora (${payload.destination || 'Viagem'}) - ${payload.talentName}`
+        : 'Fora',
+      talentId: payload.talentId,
+      talentName: payload.talentName,
+      dateIso: foraStartIso,
+      dateKey: isoToDateKey(foraStartIso),
+      endDateIso: foraEndIso,
+      endDateKey: isoToDateKey(foraEndIso),
+      startTime: payload.startTime || '',
+      endTime: payload.endTime || '',
+      location: payload.destination || payload.location || '',
+      notes: `Criado automaticamente pelo vôo ${payload.departureFrom || ''} → ${payload.destination || ''}`.trim(),
+      linkedFlightEventId: String(flightId),
+      source: 'flight_sync',
+    };
+  };
+
   const handleSaveFlight = async (payload) => {
     const isEdit = Boolean(flightModalState.initialEvent?.id);
 
     if (isEdit) {
-      await updateCalendarEvent(
-        flightModalState.initialEvent.id,
-        payload,
-        user
+      const flightId = String(flightModalState.initialEvent.id);
+      await updateCalendarEvent(flightId, payload, user);
+      const linkedForaEvents = findLinkedForaEvents(
+        flightId,
+        flightModalState.initialEvent
       );
-    } else {
-      await createCalendarEvent(payload, user);
-
-      if (payload?.createFora) {
-        const foraStartIso =
-          payload.dateIso || dateKeyToIso(payload.departureDate);
-        const foraEndIso =
-          payload.endDateIso || dateKeyToIso(payload.returnDate) || foraStartIso;
-
-        await createCalendarEvent(
-          {
-            type: 'Fora',
-            categoryKey: 'fora',
-            dotColor: 'bg-[#EF4444]',
-            title: payload.talentName
-              ? `Fora (${payload.destination || 'Viagem'}) - ${payload.talentName}`
-              : 'Fora',
-            talentId: payload.talentId,
-            talentName: payload.talentName,
-            dateIso: foraStartIso,
-            dateKey: isoToDateKey(foraStartIso),
-            endDateIso: foraEndIso,
-            endDateKey: isoToDateKey(foraEndIso),
-            location: payload.destination || payload.location || '',
-            notes: `Criado automaticamente pelo vôo ${payload.departureFrom || ''} → ${payload.destination || ''}`.trim(),
-          },
-          user
+      if (linkedForaEvents.length > 0) {
+        const foraPayload = buildLinkedForaPayload(payload, flightId);
+        await Promise.allSettled(
+          linkedForaEvents.map((foraEv) =>
+            updateCalendarEvent(foraEv.id, { ...foraEv, ...foraPayload }, user)
+          )
         );
+      }
+    } else {
+      const createdFlight = await createCalendarEvent(payload, user);
+
+      if (payload?.createFora && createdFlight?.id) {
+        const foraPayload = buildLinkedForaPayload(payload, createdFlight.id);
+        const createdFora = await createCalendarEvent(foraPayload, user);
+        if (createdFora?.id) {
+          try {
+            await updateCalendarEvent(
+              createdFlight.id,
+              {
+                ...payload,
+                linkedForaEventId: String(createdFora.id),
+              },
+              user
+            );
+          } catch {
+            // Non-blocking: linkedFlightEventId on the Fora event already links both
+          }
+        }
       }
     }
 
@@ -148,7 +190,13 @@ export default function TalentFlightsTab({
     setConfirmDeleteId(null);
 
     try {
+      const linkedForaEvents = findLinkedForaEvents(flight.id, flight);
       await deleteCalendarEvent(flight.id);
+      if (linkedForaEvents.length > 0) {
+        await Promise.allSettled(
+          linkedForaEvents.map((foraEv) => deleteCalendarEvent(foraEv.id))
+        );
+      }
       if (flight.eTicketKey || flight.eTicketUrl) {
         await deleteMediaFromR2([flight.eTicketKey || flight.eTicketUrl]);
       }
