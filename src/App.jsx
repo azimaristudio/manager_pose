@@ -46,6 +46,10 @@ import {
   subscribeToMediaTrash,
 } from './services/mediaTrashService';
 import {
+  ACTIVE_AGENCY_DEFAULT,
+  collectAgencyContractsAndAlerts,
+} from './utils/talentContractsUtils';
+import {
   EMPTY_CONTACTS_DATA,
   subscribeToContacts,
   saveContactToFirestore,
@@ -265,6 +269,10 @@ function AppRoutes() {
       (p) => p?.needsBookerReview === true && p?.isDeleted !== true
     );
     const evaluatedPackagesCount = evaluatedPackages.length;
+    const contractsSummary = collectAgencyContractsAndAlerts(
+      activeTalents,
+      ACTIVE_AGENCY_DEFAULT
+    );
 
     return {
       pendingUpdates,
@@ -272,12 +280,21 @@ function AppRoutes() {
       pendingUpdatesByTalentId,
       standByTalents,
       evaluatedPackages,
+      agencyContracts: contractsSummary.allContracts,
+      permanenciaContracts: contractsSummary.permanenciaContracts,
+      internacionalContracts: contractsSummary.internacionalContracts,
+      contractAlerts: contractsSummary.alertContracts,
+      contractAlertsCount: contractsSummary.totalAlertsCount,
+      activeContractsCount: contractsSummary.activeContractsCount,
       standByCount,
       pendingPolasCount,
       evaluatedPackagesCount,
       totalPendingCount: standByCount + pendingPolasCount,
       notificationsCount:
-        standByCount + pendingPolasCount + evaluatedPackagesCount,
+        standByCount +
+        pendingPolasCount +
+        evaluatedPackagesCount +
+        contractsSummary.totalAlertsCount,
     };
   }, [pendingUpdates, deletedTalentIds, activeTalents, activePackages]);
 

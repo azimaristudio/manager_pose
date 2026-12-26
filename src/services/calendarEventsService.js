@@ -622,6 +622,12 @@ function buildNormalizedEventPayload(payload = {}) {
     'flightType',
     'departureFrom',
     'destination',
+    'airline',
+    'flightNumber',
+    'bookingCode',
+    'eTicketUrl',
+    'eTicketKey',
+    'eTicketContentType',
     'country',
     'city',
     'attachedFileName',
@@ -644,6 +650,13 @@ function buildNormalizedEventPayload(payload = {}) {
   });
 
   return basePayload;
+}
+
+export function isFlightCalendarEvent(ev) {
+  if (!ev || typeof ev !== 'object') return false;
+  if (ev.categoryKey === 'voo') return true;
+  const typeLower = String(ev.type || '').trim().toLowerCase();
+  return typeLower === 'vôo' || typeLower === 'voo' || typeLower.includes('voo');
 }
 
 export function subscribeToCalendarEvents(onData, onError) {

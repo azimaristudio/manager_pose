@@ -4,6 +4,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024; // 100 MB
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024; // 25 MB
 
 const ALLOWED_CONTENT_TYPES = new Set([
   'image/jpeg',
@@ -12,6 +13,13 @@ const ALLOWED_CONTENT_TYPES = new Set([
   'video/mp4',
   'video/quicktime',
   'video/webm',
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/plain',
+  'text/csv',
 ]);
 
 const EXTENSION_BY_TYPE = {
@@ -21,6 +29,14 @@ const EXTENSION_BY_TYPE = {
   'video/mp4': 'mp4',
   'video/quicktime': 'mov',
   'video/webm': 'webm',
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+    'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'text/plain': 'txt',
+  'text/csv': 'csv',
 };
 
 const CORS_HEADERS = {
@@ -117,7 +133,7 @@ export const handler = async (event) => {
       headers: CORS_HEADERS,
       body: JSON.stringify({
         error:
-          'Tipo de arquivo não suportado. Use JPG, PNG, WebP, MP4, MOV ou WebM.',
+          'Tipo de arquivo não suportado. Use JPG, PNG, WebP, MP4, MOV, WebM, PDF, DOC, DOCX, XLS, XLSX, TXT ou CSV.',
       }),
     };
   }
@@ -135,7 +151,12 @@ export const handler = async (event) => {
     }
 
     const isVideo = contentType.startsWith('video/');
-    const maxAllowedBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+    const isImage = contentType.startsWith('image/');
+    const maxAllowedBytes = isVideo
+      ? MAX_VIDEO_BYTES
+      : isImage
+      ? MAX_IMAGE_BYTES
+      : MAX_DOCUMENT_BYTES;
     if (fileSize > maxAllowedBytes) {
       return {
         statusCode: 400,
@@ -143,7 +164,9 @@ export const handler = async (event) => {
         body: JSON.stringify({
           error: isVideo
             ? 'O vídeo excede o limite máximo de 100 MB permitido para upload.'
-            : 'A imagem excede o limite máximo de 25 MB permitido para upload.',
+            : isImage
+            ? 'A imagem excede o limite máximo de 25 MB permitido para upload.'
+            : 'O documento excede o limite máximo de 25 MB permitido para upload.',
         }),
       };
     }

@@ -1,6 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Paperclip } from 'lucide-react';
-import { isoToDateKey } from '../../../services/calendarEventsService';
+import {
+  dateKeyToIso,
+  isoToDateKey,
+} from '../../../services/calendarEventsService';
+import {
+  DOCUMENT_ACCEPT_ATTR,
+  uploadDocumentToR2,
+} from '../../../services/storageService';
 import { stripEmojis } from '../../../utils/fichaValidation';
 import {
   CalendarModalShell,
@@ -23,6 +30,8 @@ export default function AddVooModal({
   onSave,
   defaultDate = '',
   talents = [],
+  defaultTalent = null,
+  initialEvent = null,
 }) {
   const [flightType, setFlightType] = useState('Ida e volta');
   const [talentId, setTalentId] = useState('');
@@ -35,31 +44,95 @@ export default function AddVooModal({
   const [returnTime, setReturnTime] = useState('');
   const [departureFrom, setDepartureFrom] = useState('');
   const [destination, setDestination] = useState('');
+  const [airline, setAirline] = useState('');
+  const [flightNumber, setFlightNumber] = useState('');
+  const [bookingCode, setBookingCode] = useState('');
+  const [notes, setNotes] = useState('');
   const [createFora, setCreateFora] = useState(false);
   const [eTicketFileName, setETicketFileName] = useState('');
+  const [eTicketUrl, setETicketUrl] = useState('');
+  const [eTicketKey, setETicketKey] = useState('');
+  const [eTicketContentType, setETicketContentType] = useState('');
+  const [selectedETicketFile, setSelectedETicketFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const fileInputRef = useRef(null);
   const talentOptions = useMemo(() => getActiveTalentOptions(talents), [talents]);
 
+  const isEditing = Boolean(initialEvent?.id);
+
   useEffect(() => {
     if (!isOpen) return;
+
+    if (initialEvent && initialEvent.id) {
+      const startIso =
+        initialEvent.dateIso ||
+        dateKeyToIso(initialEvent.dateKey || initialEvent.departureDate) ||
+        resolveDefaultDateIso(defaultDate);
+      const endIso =
+        initialEvent.endDateIso ||
+        dateKeyToIso(initialEvent.endDateKey || initialEvent.returnDate) ||
+        '';
+      setFlightType(initialEvent.flightType || 'Ida e volta');
+      setTalentId(
+        initialEvent.talentId
+          ? String(initialEvent.talentId)
+          : defaultTalent?.id
+          ? String(defaultTalent.id)
+          : ''
+      );
+      setTalentName(
+        initialEvent.talentName || defaultTalent?.name || ''
+      );
+      setDepartureDateIso(startIso);
+      setDepartureTime(
+        initialEvent.departureTime || initialEvent.startTime || ''
+      );
+      setReturnDateIso(endIso && endIso !== startIso ? endIso : '');
+      setReturnTime(initialEvent.returnTime || initialEvent.endTime || '');
+      setDepartureFrom(initialEvent.departureFrom || '');
+      setDestination(initialEvent.destination || '');
+      setAirline(initialEvent.airline || '');
+      setFlightNumber(initialEvent.flightNumber || '');
+      setBookingCode(initialEvent.bookingCode || '');
+      setNotes(initialEvent.notes || '');
+      setCreateFora(false);
+      setETicketFileName(initialEvent.eTicketFileName || '');
+      setETicketUrl(initialEvent.eTicketUrl || '');
+      setETicketKey(initialEvent.eTicketKey || '');
+      setETicketContentType(initialEvent.eTicketContentType || '');
+      setSelectedETicketFile(null);
+      setBusy(false);
+      setErrorMsg('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
     const initialIso = resolveDefaultDateIso(defaultDate);
     setFlightType('Ida e volta');
-    setTalentId('');
-    setTalentName('');
+    setTalentId(defaultTalent?.id ? String(defaultTalent.id) : '');
+    setTalentName(defaultTalent?.name || '');
     setDepartureDateIso(initialIso);
     setDepartureTime('');
     setReturnDateIso('');
     setReturnTime('');
     setDepartureFrom('');
     setDestination('');
+    setAirline('');
+    setFlightNumber('');
+    setBookingCode('');
+    setNotes('');
     setCreateFora(false);
     setETicketFileName('');
+    setETicketUrl('');
+    setETicketKey('');
+    setETicketContentType('');
+    setSelectedETicketFile(null);
     setBusy(false);
     setErrorMsg('');
-  }, [isOpen, defaultDate]);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }, [isOpen, defaultDate, defaultTalent, initialEvent]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -73,7 +146,11 @@ export default function AddVooModal({
       setErrorMsg('Informe a data de partida.');
       return;
     }
-    if (flightType === 'Ida e volta' && returnDateIso && returnDateIso < departureDateIso) {
+    if (
+      flightType === 'Ida e volta' &&
+      returnDateIso &&
+      returnDateIso < departureDateIso
+    ) {
       setErrorMsg('A data de retorno não pode ser anterior à data de partida.');
       return;
     }
@@ -85,6 +162,14 @@ export default function AddVooModal({
     setBusy(true);
     setErrorMsg('');
     try {
+      let uploadedTicket = null;
+      if (selectedETicketFile) {
+        uploadedTicket = await uploadDocumentToR2(
+          selectedETicketFile,
+          'calendar/flights'
+        );
+      }
+
       const cleanTalent = stripEmojis(talentName).trim();
       const cleanOrigin = stripEmojis(departureFrom).trim();
       const cleanDest = stripEmojis(destination).trim();
@@ -123,8 +208,18 @@ export default function AddVooModal({
           departureFrom: cleanOrigin,
           destination: cleanDest,
           location: `${cleanOrigin} → ${cleanDest}`,
-          createFora,
-          eTicketFileName: stripEmojis(eTicketFileName).trim(),
+          airline: stripEmojis(airline).trim(),
+          flightNumber: stripEmojis(flightNumber).trim(),
+          bookingCode: stripEmojis(bookingCode).trim(),
+          notes: stripEmojis(notes).trim(),
+          createFora: !isEditing && createFora,
+          eTicketFileName: stripEmojis(
+            uploadedTicket?.fileName || eTicketFileName
+          ).trim(),
+          eTicketUrl: uploadedTicket?.publicUrl || eTicketUrl || '',
+          eTicketKey: uploadedTicket?.key || eTicketKey || '',
+          eTicketContentType:
+            uploadedTicket?.contentType || eTicketContentType || '',
         });
       }
       onClose();
@@ -140,13 +235,13 @@ export default function AddVooModal({
       isOpen={isOpen}
       onClose={onClose}
       title="Vôo"
-      subtitle="Novo"
+      subtitle={isEditing ? 'Editar' : 'Novo'}
       dotColor="bg-cyan-400"
       maxWidth="max-w-lg"
       errorMsg={errorMsg}
       busy={busy}
       onSubmit={handleSubmit}
-      submitLabel="Salvar"
+      submitLabel={isEditing ? 'Salvar alterações' : 'Salvar'}
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1">
@@ -168,6 +263,7 @@ export default function AddVooModal({
           talentOptions={talentOptions}
           talentId={talentId}
           talentName={talentName}
+          disabled={Boolean(defaultTalent?.id)}
           onChange={({ talentId: nextId, talentName: nextName }) => {
             setTalentId(nextId);
             setTalentName(nextName);
@@ -251,15 +347,63 @@ export default function AddVooModal({
         </div>
       </div>
 
-      <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] cursor-pointer text-xs text-[#F4F4F5]">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="space-y-1">
+          <label className={MODAL_LABEL_CLASS}>Companhia aérea</label>
+          <input
+            type="text"
+            value={airline}
+            onChange={(e) => setAirline(stripEmojis(e.target.value))}
+            placeholder="Ex: LATAM, ITA"
+            className={MODAL_INPUT_CLASS}
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label className={MODAL_LABEL_CLASS}>Número do voo</label>
+          <input
+            type="text"
+            value={flightNumber}
+            onChange={(e) => setFlightNumber(stripEmojis(e.target.value))}
+            placeholder="Ex: LA8072"
+            className={MODAL_INPUT_CLASS}
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label className={MODAL_LABEL_CLASS}>Localizador</label>
+          <input
+            type="text"
+            value={bookingCode}
+            onChange={(e) => setBookingCode(stripEmojis(e.target.value))}
+            placeholder="Ex: XYZ123"
+            className={MODAL_INPUT_CLASS}
+          />
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <label className={MODAL_LABEL_CLASS}>Observações</label>
         <input
-          type="checkbox"
-          checked={createFora}
-          onChange={(e) => setCreateFora(e.target.checked)}
-          className="w-4 h-4 rounded border-[#27272A] accent-[#FAFAFA] cursor-pointer"
+          type="text"
+          value={notes}
+          onChange={(e) => setNotes(stripEmojis(e.target.value))}
+          placeholder="Franquia de bagagem, transfer, terminal..."
+          className={MODAL_INPUT_CLASS}
         />
-        <span>Criar um evento Fora automaticamente no mesmo período do vôo</span>
-      </label>
+      </div>
+
+      {!isEditing && (
+        <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[#09090B] border border-[#27272A] cursor-pointer text-xs text-[#F4F4F5]">
+          <input
+            type="checkbox"
+            checked={createFora}
+            onChange={(e) => setCreateFora(e.target.checked)}
+            className="w-4 h-4 rounded border-[#27272A] accent-[#FAFAFA] cursor-pointer"
+          />
+          <span>Criar um evento Fora automaticamente no mesmo período do vôo</span>
+        </label>
+      )}
 
       <div className="space-y-2.5 pt-1">
         <h3 className={MODAL_SECTION_TITLE_CLASS}>Documentos</h3>
@@ -267,9 +411,11 @@ export default function AddVooModal({
           <input
             ref={fileInputRef}
             type="file"
+            accept={DOCUMENT_ACCEPT_ATTR}
             className="hidden"
             onChange={(e) => {
-              const file = e.target.files?.[0];
+              const file = e.target.files?.[0] || null;
+              setSelectedETicketFile(file);
               if (file) setETicketFileName(stripEmojis(file.name));
             }}
           />
@@ -279,7 +425,9 @@ export default function AddVooModal({
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#27272A] bg-[#09090B] hover:bg-[#27272A]/60 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
           >
             <Paperclip className="w-3.5 h-3.5 text-[#A1A1AA]" />
-            <span>Anexar E-Ticket</span>
+            <span>
+              {eTicketFileName ? 'Substituir E-Ticket' : 'Anexar E-Ticket'}
+            </span>
           </button>
           {eTicketFileName && (
             <span className="text-xs text-[#A1A1AA] truncate max-w-[220px]">

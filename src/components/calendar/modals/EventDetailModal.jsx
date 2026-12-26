@@ -312,6 +312,20 @@ export default function EventDetailModal({
       const cleanTitle = stripEmojis(title).trim();
       const cleanTalent = toBrazilianTitleCase(stripEmojis(talentName).trim());
       const payload = {
+        ...(event && mode !== 'create'
+          ? {
+              flightType: event.flightType,
+              departureFrom: event.departureFrom,
+              destination: event.destination,
+              airline: event.airline,
+              flightNumber: event.flightNumber,
+              bookingCode: event.bookingCode,
+              eTicketFileName: event.eTicketFileName,
+              eTicketUrl: event.eTicketUrl,
+              eTicketKey: event.eTicketKey,
+              eTicketContentType: event.eTicketContentType,
+            }
+          : {}),
         categoryKey: categoryMeta.key,
         type: categoryMeta.label,
         dotColor: categoryMeta.dotColor,
@@ -866,6 +880,37 @@ export default function EventDetailModal({
                       <p className="text-xs font-medium text-[#F4F4F5]">
                         {event.location}
                       </p>
+                    </div>
+                  </div>
+                )}
+
+                {(event?.airline || event?.flightNumber || event?.bookingCode) && (
+                  <div className="flex items-start gap-2.5 sm:col-span-2">
+                    <Briefcase className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-[#71717A]">
+                        Detalhes do Vôo
+                      </p>
+                      <p className="text-xs font-medium text-[#F4F4F5]">
+                        {[
+                          event.flightType,
+                          event.airline,
+                          event.flightNumber ? `Voo ${event.flightNumber}` : '',
+                          event.bookingCode ? `Loc. ${event.bookingCode}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </p>
+                      {event?.eTicketUrl && (
+                        <a
+                          href={event.eTicketUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block mt-1 text-[11px] font-medium text-cyan-400 hover:underline"
+                        >
+                          Abrir E-Ticket ({event.eTicketFileName || 'documento'})
+                        </a>
+                      )}
                     </div>
                   </div>
                 )}

@@ -9,7 +9,6 @@ import {
   FileSignature,
   Plane,
   LayoutGrid,
-  BookOpen,
   Camera,
   Video,
   FileText,
@@ -49,6 +48,10 @@ import TalentCuratedPolasTab, {
 import TalentCompositesTab from './TalentCompositesTab';
 import TalentPolasTab from './TalentPolasTab';
 import TalentVideosTab, { extractTalentVideos } from './TalentVideosTab';
+import TalentContractsTab from './TalentContractsTab';
+import TalentFlightsTab from './TalentFlightsTab';
+import TalentDocsTab, { extractTalentDocuments } from './TalentDocsTab';
+import { extractTalentContracts } from '../../utils/talentContractsUtils';
 import { POLA_SLOT_DEFS } from '../../services/talentUpdatesService';
 import SmartImage from '../ui/SmartImage';
 import SlidingIndicator, { useSlidingIndicator } from '../ui/SlidingIndicator';
@@ -74,6 +77,7 @@ import {
   createCalendarEvent,
   deleteCalendarEvent,
   extractLegacyTalentAgendaEvents,
+  isFlightCalendarEvent,
   subscribeToTalentCalendarEvents,
   updateCalendarEvent,
 } from '../../services/calendarEventsService';
@@ -94,10 +98,17 @@ export const OVERVIEW_SECTIONS = [
   { id: 'Atividades', key: 'atividades', label: 'Atividades', icon: Activity },
   { id: 'Contratos', key: 'contratos', label: 'Contratos', icon: FileSignature },
   { id: 'Vôos', key: 'voos', label: 'Vôos', icon: Plane },
-  { id: 'Book', key: 'book', label: 'Book', icon: BookOpen },
-  { id: 'Snaps', key: 'snaps', label: 'Snaps', icon: Camera },
   { id: 'Docs', key: 'docs', label: 'Docs', icon: FileText },
 ];
+
+const VALID_OVERVIEW_TAB_IDS = new Set(OVERVIEW_SECTIONS.map((s) => s.id));
+
+function normalizeOverviewTab(tab) {
+  if (!tab) return 'Info';
+  if (tab === 'Book') return 'Fotos';
+  if (tab === 'Snaps') return 'Polas';
+  return VALID_OVERVIEW_TAB_IDS.has(tab) ? tab : 'Info';
+}
 
 const EMPTY_DESCRIPTIONS = {
   agenda: 'Nenhum compromisso, casting ou job agendado no momento.',
@@ -105,8 +116,6 @@ const EMPTY_DESCRIPTIONS = {
   contratos: 'Nenhum contrato ou termo vinculado até o momento.',
   voos: 'Nenhuma reserva aérea cadastrada para este talento.',
   compo: 'Nenhum composite salvo ainda. Crie um layout personalizado no CompoMake.',
-  book: 'Nenhuma fotografia adicionada ao Book ainda.',
-  snaps: 'Nenhum polaroid ou snap recente cadastrado.',
   video: 'Nenhum showreel ou vídeo cadastrado ainda.',
   docs: 'Nenhum documento anexado ao prontuário do talento.',
 };
@@ -258,7 +267,9 @@ export default function TalentOverviewModal({
 }) {
   const navigate = useNavigate();
   const { user, isAdmin } = useAuth();
-  const [activeTab, setActiveTab] = useState(initialTab || 'Info');
+  const [activeTab, setActiveTab] = useState(() =>
+    normalizeOverviewTab(initialTab)
+  );
   const [lightboxState, setLightboxState] = useState(null);
   const [compoLightboxView, setCompoLightboxView] = useState('spread');
   const [compoExportBusy, setCompoExportBusy] = useState('');
@@ -286,6 +297,15 @@ export default function TalentOverviewModal({
   const [locallyDeletedVideoIds, setLocallyDeletedVideoIds] = useState(
     () => new Set()
   );
+  const [locallyAddedContracts, setLocallyAddedContracts] = useState([]);
+  const [locallyDeletedContractIds, setLocallyDeletedContractIds] = useState(
+    () => new Set()
+  );
+  const [locallyAddedDocs, setLocallyAddedDocs] = useState([]);
+  const [locallyDeletedDocIds, setLocallyDeletedDocIds] = useState(
+    () => new Set()
+  );
+  const [isInnerModalOpen, setIsInnerModalOpen] = useState(false);
   const [talentLogs, setTalentLogs] = useState([]);
   const [talentLogsLoading, setTalentLogsLoading] = useState(false);
   const [talentCalendarEvents, setTalentCalendarEvents] = useState([]);
@@ -306,7 +326,10 @@ export default function TalentOverviewModal({
     data: talentProp,
     onClose,
     suppressEscape: Boolean(
-      lightboxState || isPermanentDeleteModalOpen || agendaModalState.isOpen
+      lightboxState ||
+        isPermanentDeleteModalOpen ||
+        agendaModalState.isOpen ||
+        isInnerModalOpen
     ),
   });
   const tabsScrollRef = useRef(null);
@@ -600,7 +623,7 @@ export default function TalentOverviewModal({
   };
 
   useEffect(() => {
-    setActiveTab(initialTab || 'Info');
+    setActiveTab(normalizeOverviewTab(initialTab));
     setLightboxState(null);
     setIsActivating(false);
     setDeletionActionLoading(null);
@@ -613,6 +636,11 @@ export default function TalentOverviewModal({
     setLocallyRenamedCompos({});
     setLocallyAddedVideos([]);
     setLocallyDeletedVideoIds(new Set());
+    setLocallyAddedContracts([]);
+    setLocallyDeletedContractIds(new Set());
+    setLocallyAddedDocs([]);
+    setLocallyDeletedDocIds(new Set());
+    setIsInnerModalOpen(false);
   }, [talent?.id, initialTab]);
 
   useEffect(() => {
@@ -622,6 +650,10 @@ export default function TalentOverviewModal({
     setLocallyRenamedCompos({});
     setLocallyAddedVideos([]);
     setLocallyDeletedVideoIds(new Set());
+    setLocallyAddedContracts([]);
+    setLocallyDeletedContractIds(new Set());
+    setLocallyAddedDocs([]);
+    setLocallyDeletedDocIds(new Set());
   }, [talent?.updatedAtIso]);
 
   useEffect(() => {
@@ -748,6 +780,32 @@ export default function TalentOverviewModal({
     [talent, locallyAddedVideos, locallyDeletedVideoIds]
   );
 
+  const talentContracts = useMemo(
+    () =>
+      extractTalentContracts(talent, {
+        addedItems: locallyAddedContracts,
+        deletedIds: locallyDeletedContractIds,
+      }),
+    [talent, locallyAddedContracts, locallyDeletedContractIds]
+  );
+
+  const talentDocuments = useMemo(
+    () =>
+      extractTalentDocuments(talent, {
+        addedItems: locallyAddedDocs,
+        deletedIds: locallyDeletedDocIds,
+      }),
+    [talent, locallyAddedDocs, locallyDeletedDocIds]
+  );
+
+  const talentFlightsCount = useMemo(() => {
+    const syncedCount = talentCalendarEvents.filter(isFlightCalendarEvent).length;
+    const legacyCount = Array.isArray(talent?.overview?.voos)
+      ? talent.overview.voos.length
+      : 0;
+    return syncedCount + legacyCount;
+  }, [talentCalendarEvents, talent?.overview?.voos]);
+
   const compoItems = useMemo(() => {
     if (!talent || typeof talent !== 'object') return [];
     const seen = new Set();
@@ -834,6 +892,9 @@ export default function TalentOverviewModal({
     mergedAgendaEvents.length,
     talentLogs.length,
     talentVideos.length,
+    talentContracts.length,
+    talentFlightsCount,
+    talentDocuments.length,
   ]);
 
   const openLightbox = (items, index = 0) => {
@@ -997,28 +1058,11 @@ export default function TalentOverviewModal({
   const sectionItems =
     currentSection.key === 'compo'
       ? compoItems
-      : currentSection.key === 'book' &&
-        (!Array.isArray(overview.book) || overview.book.length === 0) &&
-        Array.isArray(talent.galleryMedia) &&
-        talent.galleryMedia.length > 0
-      ? talent.galleryMedia
-          .filter(
-            (m) => !String(m?.category || '').toLowerCase().includes('composite')
-          )
-          .map((m) => ({
-            id: m.id,
-            title: m.name,
-            subtitle: m.category || 'Book',
-            url: m.url,
-            status: m.sizeKB ? `${m.sizeKB} KB` : undefined,
-          }))
       : Array.isArray(overview[currentSection.key])
       ? overview[currentSection.key]
       : [];
 
-  const isMediaSection = ['compo', 'book', 'snaps'].includes(
-    currentSection.key
-  );
+  const isMediaSection = currentSection.key === 'compo';
 
   const handleCompositeLightboxExport = async (kind) => {
     if (!activeLightboxItem || compoExportBusy) return;
@@ -1373,6 +1417,12 @@ export default function TalentOverviewModal({
                       ? talentLogs.length
                       : sec.id === 'Video'
                       ? talentVideos.length
+                      : sec.id === 'Contratos'
+                      ? talentContracts.length
+                      : sec.id === 'Vôos'
+                      ? talentFlightsCount
+                      : sec.id === 'Docs'
+                      ? talentDocuments.length
                       : 0;
 
                   return (
@@ -1856,6 +1906,90 @@ export default function TalentOverviewModal({
                 setLocallyDeletedVideoIds((prev) => {
                   const next = new Set(prev);
                   next.delete(videoId);
+                  return next;
+                });
+              }}
+            />
+          ) : activeTab === 'Contratos' ? (
+            <TalentContractsTab
+              talent={talent}
+              contracts={talentContracts}
+              onContractAdded={(entry) => {
+                if (!entry) return;
+                setLocallyAddedContracts((prev) => [entry, ...prev]);
+              }}
+              onContractUpdated={(entry) => {
+                if (!entry?.id) return;
+                setLocallyAddedContracts((prev) => [
+                  entry,
+                  ...prev.filter((c) => c.id !== entry.id),
+                ]);
+              }}
+              onContractDeleted={(contractId) => {
+                if (!contractId) return;
+                setLocallyDeletedContractIds((prev) => {
+                  const next = new Set(prev);
+                  next.add(contractId);
+                  return next;
+                });
+              }}
+              onContractDeleteRevert={(contractId) => {
+                if (!contractId) return;
+                setLocallyDeletedContractIds((prev) => {
+                  const next = new Set(prev);
+                  next.delete(contractId);
+                  return next;
+                });
+              }}
+            />
+          ) : activeTab === 'Vôos' ? (
+            <TalentFlightsTab
+              talent={talent}
+              displayName={displayName}
+              calendarEvents={talentCalendarEvents}
+              loading={talentCalendarLoading}
+              onModalOpenChange={setIsInnerModalOpen}
+              onOpenCalendar={(flight) => {
+                requestClose();
+                if (flight?.id) {
+                  navigate(
+                    `/calendario?event=${encodeURIComponent(flight.id)}`,
+                    {
+                      state: {
+                        openEventId: flight.id,
+                        focusEventId: flight.id,
+                        focusDateIso: flight.dateIso || '',
+                      },
+                    }
+                  );
+                } else {
+                  navigate('/calendario');
+                }
+              }}
+            />
+          ) : activeTab === 'Docs' ? (
+            <TalentDocsTab
+              talent={talent}
+              documents={talentDocuments}
+              contracts={talentContracts}
+              onPreviewOpenChange={setIsInnerModalOpen}
+              onDocAdded={(entry) => {
+                if (!entry) return;
+                setLocallyAddedDocs((prev) => [entry, ...prev]);
+              }}
+              onDocDeleted={(docId) => {
+                if (!docId) return;
+                setLocallyDeletedDocIds((prev) => {
+                  const next = new Set(prev);
+                  next.add(docId);
+                  return next;
+                });
+              }}
+              onDocDeleteRevert={(docId) => {
+                if (!docId) return;
+                setLocallyDeletedDocIds((prev) => {
+                  const next = new Set(prev);
+                  next.delete(docId);
                   return next;
                 });
               }}

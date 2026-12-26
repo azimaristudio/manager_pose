@@ -2,6 +2,7 @@ import imageCompression from 'browser-image-compression';
 import { auth } from '../firebase';
 
 export const MAX_VIDEO_BYTES = 100 * 1024 * 1024; // 100 MB
+export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024; // 25 MB
 export const ALLOWED_VIDEO_TYPES = new Set([
   'video/mp4',
   'video/quicktime',
@@ -18,6 +19,36 @@ const ALLOWED_IMAGE_TYPES = new Set([
   'image/png',
   'image/webp',
 ]);
+
+export const ALLOWED_DOCUMENT_TYPES = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/plain',
+  'text/csv',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
+export const DOCUMENT_ACCEPT_ATTR =
+  '.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.jpg,.jpeg,.png,.webp';
+
+const DOCUMENT_TYPE_BY_EXTENSION = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  txt: 'text/plain',
+  csv: 'text/csv',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+};
 
 function replaceExtension(filename, newExt) {
   const base = String(filename || 'media').replace(/\.[^.]+$/, '');
@@ -235,6 +266,154 @@ export async function uploadMediaToR2(file, folder = 'talents', options = {}) {
   }
 
   return presignData.publicUrl;
+}
+
+/**
+ * Uploads an agency document (PDF, DOC/DOCX, XLS/XLSX, TXT, CSV, or image)
+ * to Cloudflare R2 via the presigned Netlify Function, returning metadata.
+ */
+export async function uploadDocumentToR2(
+  file,
+  folder = 'documents',
+  options = {}
+) {
+  if (!file) {
+    throw new Error('Nenhum arquivo foi selecionado para upload.');
+  }
+
+  let rawType = String(file.type || '').trim().toLowerCase();
+  if (!rawType || !ALLOWED_DOCUMENT_TYPES.has(rawType)) {
+    const ext = String(file.name || '').split('.').pop()?.toLowerCase();
+    if (ext && DOCUMENT_TYPE_BY_EXTENSION[ext]) {
+      rawType = DOCUMENT_TYPE_BY_EXTENSION[ext];
+    }
+  }
+
+  if (!ALLOWED_DOCUMENT_TYPES.has(rawType)) {
+    throw new Error(
+      'Formato de documento não suportado. Use PDF, DOC, DOCX, XLS, XLSX, TXT, CSV, JPG, PNG ou WebP.'
+    );
+  }
+
+  if (file.size > MAX_DOCUMENT_BYTES) {
+    throw new Error(
+      'O documento excede o limite máximo de 25 MB permitido para upload.'
+    );
+  }
+
+  let finalFile = file;
+  if (rawType.startsWith('image/')) {
+    finalFile = await compressEditorialImage(file, options.preset || 'photo');
+  }
+
+  const finalContentType = String(finalFile.type || rawType)
+    .trim()
+    .toLowerCase();
+
+  let presignRes;
+  try {
+    presignRes = await fetch('/.netlify/functions/r2-upload-url', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        fileName: finalFile.name || file.name,
+        contentType: finalContentType,
+        fileSize: finalFile.size,
+        folder,
+      }),
+    });
+  } catch {
+    throw createUnavailableError(
+      'Serviço /.netlify/functions/r2-upload-url inacessível.'
+    );
+  }
+
+  const resContentType =
+    presignRes.headers.get('content-type')?.toLowerCase() || '';
+
+  if (presignRes.status === 404 || !resContentType.includes('application/json')) {
+    throw createUnavailableError(
+      'Netlify Function de upload R2 indisponível neste ambiente. Use "netlify dev" para testar uploads localmente.'
+    );
+  }
+
+  let presignData = null;
+  try {
+    presignData = await presignRes.json();
+  } catch {
+    throw createUnavailableError(
+      'Resposta inválida ao solicitar URL assinada do R2.'
+    );
+  }
+
+  if (!presignRes.ok || !presignData?.uploadUrl || !presignData?.publicUrl) {
+    throw new Error(
+      presignData?.error ||
+        `Falha ao gerar URL de upload para o Cloudflare R2 (status ${presignRes.status}).`
+    );
+  }
+
+  if (typeof options.onProgress === 'function') {
+    await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', presignData.uploadUrl);
+      xhr.setRequestHeader('Content-Type', finalContentType);
+      xhr.upload.onprogress = (progressEvent) => {
+        if (progressEvent.lengthComputable && progressEvent.total > 0) {
+          const pct = Math.min(
+            100,
+            Math.max(
+              0,
+              Math.round((progressEvent.loaded / progressEvent.total) * 100)
+            )
+          );
+          options.onProgress(pct);
+        }
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          options.onProgress(100);
+          resolve();
+        } else {
+          reject(
+            new Error(
+              `Falha ao enviar documento para o Cloudflare R2 (status ${xhr.status}).`
+            )
+          );
+        }
+      };
+      xhr.onerror = () => {
+        reject(
+          new Error('Erro de rede ao enviar documento para o Cloudflare R2.')
+        );
+      };
+      xhr.send(finalFile);
+    });
+  } else {
+    const putRes = await fetch(presignData.uploadUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': finalContentType,
+      },
+      body: finalFile,
+    });
+
+    if (!putRes.ok) {
+      throw new Error(
+        `Falha ao enviar documento para o Cloudflare R2 (status ${putRes.status}).`
+      );
+    }
+  }
+
+  return {
+    publicUrl: presignData.publicUrl,
+    key: presignData.key || null,
+    contentType: finalContentType,
+    size: finalFile.size,
+    fileName: file.name || finalFile.name || 'documento',
+  };
 }
 
 const R2_DELETE_CHUNK_SIZE = 200;

@@ -57,7 +57,12 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { totalPendingCount, notificationsCount } = usePendingActions();
+  const {
+    totalPendingCount,
+    notificationsCount,
+    contractAlertsCount,
+    activeContractsCount,
+  } = usePendingActions();
   const { trashCount, openTrash } = useMediaTrash();
 
   const [isContractsOpen, setIsContractsOpen] = useState(false);
@@ -314,7 +319,8 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               <button
                 type="button"
                 onClick={handleToggleContracts}
-                title="Contratos"
+                title="Contratos — Évora Models"
+                aria-label="Contratos"
                 className={`relative flex items-center gap-0.5 lg:gap-1 p-1 lg:p-1.5 rounded-lg transition-colors cursor-pointer ${
                   isContractsOpen
                     ? 'bg-[#27272A] text-[#F4F4F5]'
@@ -322,12 +328,23 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                 }`}
               >
                 <Folder className="w-4 h-4" />
-                <span className="px-1 py-0.5 bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold rounded leading-none tabular-nums">
-                  1
-                </span>
+                {contractAlertsCount > 0 ? (
+                  <span
+                    data-contracts-alert-badge="true"
+                    className="theme-dark-preserve px-1 py-0.5 bg-amber-500 text-[#09090B] text-[10px] font-bold rounded leading-none tabular-nums"
+                  >
+                    {contractAlertsCount}
+                  </span>
+                ) : (
+                  <span className="px-1 py-0.5 bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold rounded leading-none tabular-nums">
+                    {activeContractsCount}
+                  </span>
+                )}
               </button>
 
-              {isContractsOpen && <ContractsDropdown />}
+              {isContractsOpen && (
+                <ContractsDropdown onClose={() => setIsContractsOpen(false)} />
+              )}
             </div>
 
             {/* 3º Ícone: Bandeira (Tarefas) */}

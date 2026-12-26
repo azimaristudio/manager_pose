@@ -30,13 +30,14 @@ import {
 
 export const DEFAULT_PHOTO_FOLDERS = [
   { id: 'portfolio', name: 'Portfolio', isDefault: true },
+  { id: 'book', name: 'Book', isDefault: true },
   { id: 'unselected', name: 'Não selecionadas', isDefault: true },
 ];
 
 const DEFAULT_FOLDER_IDS = new Set(DEFAULT_PHOTO_FOLDERS.map((f) => f.id));
 
 /**
- * Ensures the two default folders ('portfolio' and 'unselected') always exist
+ * Ensures the default folders ('portfolio', 'book', and 'unselected') always exist
  * alongside any custom folders saved on the Firestore talent document.
  */
 export function resolvePhotoFolders(rawFolders) {
@@ -55,6 +56,9 @@ export function resolvePhotoFolders(rawFolders) {
   const portfolioOverride = Array.isArray(rawFolders)
     ? rawFolders.find((f) => f?.id === 'portfolio')
     : null;
+  const bookOverride = Array.isArray(rawFolders)
+    ? rawFolders.find((f) => f?.id === 'book')
+    : null;
   const unselectedOverride = Array.isArray(rawFolders)
     ? rawFolders.find((f) => f?.id === 'unselected')
     : null;
@@ -63,6 +67,11 @@ export function resolvePhotoFolders(rawFolders) {
     {
       id: 'portfolio',
       name: portfolioOverride?.name || 'Portfolio',
+      isDefault: true,
+    },
+    {
+      id: 'book',
+      name: bookOverride?.name || 'Book',
       isDefault: true,
     },
     {
@@ -268,7 +277,7 @@ export function collectTalentPhotos(talent) {
       const url = extractSafeUrl(b);
       if (!url) return;
       if (rawRegistroUrls.has(url) && !explicitFotosUrls.has(url)) return;
-      addPhoto(url, 'Galeria', (typeof b === 'object' && b?.title) || 'Book');
+      addPhoto(url, 'Book', (typeof b === 'object' && b?.title) || 'Book');
     });
   }
 
@@ -362,7 +371,11 @@ export default function TalentPhotosManager({
   const [activeFolderId, setActiveFolderId] = useState(() => {
     const map = talent?.photoFolderMap || {};
     const hasPortfolio = photos.some((p) => map[p.url] === 'portfolio');
-    return hasPortfolio ? 'portfolio' : 'unselected';
+    if (hasPortfolio) return 'portfolio';
+    const hasBook = photos.some(
+      (p) => map[p.url] === 'book' || (!map[p.url] && p.tag === 'Book')
+    );
+    return hasBook ? 'book' : 'unselected';
   });
   const [selectedUrls, setSelectedUrls] = useState([]);
   const [toast, setToast] = useState(null);
@@ -419,7 +432,12 @@ export default function TalentPhotosManager({
       setErrorMsg(null);
       const map = talent?.photoFolderMap || {};
       const hasPortfolio = photos.some((p) => map[p.url] === 'portfolio');
-      setActiveFolderId(hasPortfolio ? 'portfolio' : 'unselected');
+      const hasBook = photos.some(
+        (p) => map[p.url] === 'book' || (!map[p.url] && p.tag === 'Book')
+      );
+      setActiveFolderId(
+        hasPortfolio ? 'portfolio' : hasBook ? 'book' : 'unselected'
+      );
     }
   }, [talent?.id, talent?.photoFolders, talent?.photoFolderMap, photos]);
 
@@ -516,7 +534,21 @@ export default function TalentPhotosManager({
     return merged.filter((p) => !locallyDeletedUrls.has(p.url));
   }, [photos, locallyUploadedPhotos, locallyDeletedUrls]);
 
-  // Map every photo to a valid folder ('unselected' fallback for unmapped URLs)
+  const legacyBookUrlSet = useMemo(() => {
+    const set = new Set();
+    if (Array.isArray(talent?.overview?.book)) {
+      talent.overview.book.forEach((entry) => {
+        const clean = extractSafeUrl(entry);
+        if (clean) set.add(clean);
+      });
+    }
+    visiblePhotos.forEach((p) => {
+      if (p?.tag === 'Book' && p?.url) set.add(p.url);
+    });
+    return set;
+  }, [talent?.overview?.book, visiblePhotos]);
+
+  // Map every photo to a valid folder ('book' for legacy Book items, 'unselected' fallback)
   const photosByFolder = useMemo(() => {
     const grouped = {};
     folders.forEach((f) => {
@@ -524,12 +556,13 @@ export default function TalentPhotosManager({
     });
     visiblePhotos.forEach((photo) => {
       const assigned = folderMap[photo.url];
+      const fallbackId = legacyBookUrlSet.has(photo.url) ? 'book' : 'unselected';
       const targetId =
-        assigned && validFolderIds.has(assigned) ? assigned : 'unselected';
+        assigned && validFolderIds.has(assigned) ? assigned : fallbackId;
       grouped[targetId].push(photo);
     });
     return grouped;
-  }, [folders, visiblePhotos, folderMap, validFolderIds]);
+  }, [folders, visiblePhotos, folderMap, validFolderIds, legacyBookUrlSet]);
 
   const resolvedActiveFolder = useMemo(
     () => folders.find((f) => f.id === activeFolderId) || folders[0],
@@ -1059,8 +1092,8 @@ export default function TalentPhotosManager({
           </div>
         )}
 
-        {/* 2-Column Folder Grid */}
-        <div className="grid grid-cols-2 gap-2.5">
+        {/* 3-Column Folder Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {folders.map((folder) => {
             const count = (photosByFolder[folder.id] || []).length;
             const isActive = resolvedActiveFolder?.id === folder.id;

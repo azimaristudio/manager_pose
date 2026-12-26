@@ -4,6 +4,7 @@ import {
   Bell,
   Camera,
   CheckCircle2,
+  FileSignature,
   Package,
   Send,
   UserPlus,
@@ -21,6 +22,7 @@ export default function NotificationsDropdown({ onClose }) {
     standByTalents = [],
     activePendingUpdates = [],
     evaluatedPackages = [],
+    contractAlerts = [],
     notificationsCount = 0,
   } = usePendingActions();
 
@@ -102,8 +104,41 @@ export default function NotificationsDropdown({ onClose }) {
       });
     }
 
+    if (Array.isArray(contractAlerts)) {
+      contractAlerts.forEach((ctr) => {
+        if (!ctr?.talentId || !ctr?.id) return;
+        const name = toBrazilianTitleCase(ctr.talentName || 'Talento');
+        const severity = ctr.alert?.severity;
+        const badgeClass =
+          severity === 'danger'
+            ? 'bg-red-500/15 text-red-400 border border-red-500/35'
+            : severity === 'warning'
+            ? 'bg-amber-500/10 text-amber-400 border border-amber-500/35'
+            : 'bg-sky-500/15 text-sky-300 border border-sky-500/35';
+
+        items.push({
+          id: `ctr_${ctr.talentId}_${ctr.id}`,
+          type: 'contract',
+          badge: ctr.alert?.badgeLabel || 'Alerta de Contrato',
+          badgeClass,
+          title: `${name} — ${ctr.contractor || ctr.type}`,
+          subtitle: ctr.alert?.detailLabel || ctr.title,
+          timestampMs: toMillisSafe(ctr.updatedAt || ctr.createdAt),
+          targetUrl: `/talentos?talent=${encodeURIComponent(
+            String(ctr.talentId)
+          )}&tab=Contratos`,
+          icon: FileSignature,
+        });
+      });
+    }
+
     return items.sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
-  }, [standByTalents, activePendingUpdates, evaluatedPackages]);
+  }, [
+    standByTalents,
+    activePendingUpdates,
+    evaluatedPackages,
+    contractAlerts,
+  ]);
 
   const handleNavigate = (url) => {
     if (onClose) onClose();

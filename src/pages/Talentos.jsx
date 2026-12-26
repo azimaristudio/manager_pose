@@ -345,13 +345,20 @@ export default function Talentos({
       (t) => String(t.id) === String(talentParam)
     );
     if (matched) {
+      const requestedTab = searchParams.get('tab');
       const hasPendingPolas = (pendingUpdatesByTalentId[matched.id] || 0) > 0;
+      const resolvedTab = requestedTab
+        ? requestedTab
+        : hasPendingPolas
+        ? 'Registro'
+        : 'Info';
       setOverviewState({
         talent: matched,
-        tab: hasPendingPolas ? 'Registro' : 'Info',
+        tab: resolvedTab,
       });
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete('talent');
+      nextParams.delete('tab');
       setSearchParams(nextParams, { replace: true });
     }
   }, [searchParams, setSearchParams, activeTalents, pendingUpdatesByTalentId]);
