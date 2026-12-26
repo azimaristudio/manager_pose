@@ -2,11 +2,10 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Wallet } from 'lucide-react';
 import { formatCurrencyByCode } from '../../utils/accountingLedger';
 import { useRollingCurrencyCounters } from '../../hooks/useFinancialAnimations';
-import FinancialTimeSeriesChart from '../accounting/FinancialTimeSeriesChart';
+import DashboardFinancialChart from './DashboardFinancialChart';
 
 export default function DashboardFinancialWidget({
   ledger,
-  entries = null,
   onOpenAccounting,
 }) {
   const [isRevealed, setIsRevealed] = useState(false);
@@ -22,12 +21,6 @@ export default function DashboardFinancialWidget({
         pendingIncomes: Number(brl.pendingIncomes) || 0,
       };
     }, [ledger]);
-
-  const resolvedEntries = useMemo(() => {
-    if (Array.isArray(entries)) return entries;
-    if (Array.isArray(ledger?.entries)) return ledger.entries;
-    return [];
-  }, [entries, ledger?.entries]);
 
   const counterTargets = useMemo(
     () => ({
@@ -55,33 +48,49 @@ export default function DashboardFinancialWidget({
       {
         key: 'balance',
         label: 'Saldo atual',
+        detailLabel: 'Saldo consolidado',
         value: currentBalance,
-        kpiValueClass: 'text-[#F4F4F5]',
-        dotClass: 'bg-sky-400',
+        animatedValue: isRevealed ? animatedValues.balance ?? 0 : 0,
+        kpiValueClass:
+          currentBalance < 0 ? 'text-rose-400' : 'text-[#F4F4F5]',
+        dotClass: currentBalance < 0 ? 'bg-rose-400' : 'bg-slate-300',
       },
       {
         key: 'incomes',
         label: 'Entradas',
+        detailLabel: 'Receitas confirmadas',
         value: totalIncomes,
+        animatedValue: isRevealed ? animatedValues.incomes ?? 0 : 0,
         kpiValueClass: 'text-emerald-400',
         dotClass: 'bg-emerald-400',
       },
       {
         key: 'expenses',
         label: 'Saídas',
+        detailLabel: 'Despesas registradas',
         value: totalExpenses,
-        kpiValueClass: 'text-red-400',
-        dotClass: 'bg-red-400',
+        animatedValue: isRevealed ? animatedValues.expenses ?? 0 : 0,
+        kpiValueClass: 'text-rose-400',
+        dotClass: 'bg-rose-400',
       },
       {
         key: 'pending',
         label: 'A receber',
+        detailLabel: 'Previsto em aberto',
         value: pendingIncomes,
+        animatedValue: isRevealed ? animatedValues.pending ?? 0 : 0,
         kpiValueClass: 'text-amber-400',
         dotClass: 'bg-amber-400',
       },
     ],
-    [currentBalance, totalIncomes, totalExpenses, pendingIncomes]
+    [
+      currentBalance,
+      totalIncomes,
+      totalExpenses,
+      pendingIncomes,
+      isRevealed,
+      animatedValues,
+    ]
   );
 
   return (
@@ -178,16 +187,14 @@ export default function DashboardFinancialWidget({
             })}
           </div>
 
-          {/* Right Shared Time-Series Chart (Current Month Snapshot) */}
+          {/* Right Executive 4-Column Monthly Chart */}
           <div className="lg:col-span-7 min-w-0">
-            <FinancialTimeSeriesChart
-              entries={resolvedEntries}
-              period="1m"
-              showPeriodSelector={false}
+            <DashboardFinancialChart
+              metrics={metrics}
+              isRevealed={isRevealed}
+              activeMetricKey={activeMetricKey}
+              onActiveMetricChange={setActiveMetricKey}
               currency="BRL"
-              seriesMode="fluxo"
-              active={isRevealed}
-              compact
             />
           </div>
         </div>

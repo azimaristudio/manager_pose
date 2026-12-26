@@ -1478,3 +1478,52 @@ html[data-theme='light'] #root [data-period-pill='idle'] {
 html[data-theme='light'] #root [data-period-pill='idle']:hover {
   color: #09090b !important;
 }
+
+html[data-theme='light'] #root [data-dashboard-fin-bar='balance'] {
+  background-color: rgba(51, 65, 85, 0.14) !important;
+  border-color: rgba(51, 65, 85, 0.32) !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-fin-bar-cap='balance'] {
+  background-color: #334155 !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-fin-bar='balance-negative'],
+html[data-theme='light'] #root [data-dashboard-fin-bar='expenses'] {
+  background-color: rgba(190, 18, 60, 0.13) !important;
+  border-color: rgba(190, 18, 60, 0.32) !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-fin-bar-cap='balance-negative'],
+html[data-theme='light'] #root [data-dashboard-fin-bar-cap='expenses'] {
+  background-color: #be123c !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-fin-bar='incomes'] {
+  background-color: rgba(5, 150, 105, 0.13) !important;
+  border-color: rgba(5, 150, 105, 0.32) !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-fin-bar-cap='incomes'] {
+  background-color: #047857 !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-fin-bar='pending'] {
+  background-color: rgba(180, 83, 9, 0.13) !important;
+  border-color: rgba(180, 83, 9, 0.32) !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-fin-bar-cap='pending'] {
+  background-color: #b45309 !important;
+}
+
+html[data-theme='light'] #root [data-financial-tooltip='true'] {
+  background-color: #ffffff !important;
+  border-color: #e4e4e7 !important;
+  color: #09090b !important;
+  box-shadow: 0 10px 24px -6px rgba(9, 9, 11, 0.14) !important;
+}
+
+html[data-theme='light'] #root [data-financial-gridline='true'] {
+  border-color: #e4e4e7 !important;
+}
