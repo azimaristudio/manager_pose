@@ -15,12 +15,27 @@ import { stripEmojis } from '../../utils/fichaValidation';
 const PREVIEW_HEIGHTS_INCOMES = [42, 68, 54, 82, 64, 90, 58, 76, 48, 84, 62, 72];
 const PREVIEW_HEIGHTS_EXPENSES = [28, 44, 36, 52, 40, 58, 34, 48, 32, 54, 38, 46];
 const BAR_STAGGER_MS = 45;
+const PT_BR_MONTHS_SHORT = [
+  'Jan',
+  'Fev',
+  'Mar',
+  'Abr',
+  'Mai',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Set',
+  'Out',
+  'Nov',
+  'Dez',
+];
 
 export default function FinancialTimeSeriesChart({
   entries = [],
   allEntries = null,
   period: controlledPeriod,
   onPeriodChange,
+  showPeriodSelector = true,
   currency = 'BRL',
   flowType = 'all',
   referenceDate = null,
@@ -53,6 +68,16 @@ export default function FinancialTimeSeriesChart({
     () => referenceDate || new Date(),
     [referenceDate]
   );
+
+  const currentMonthBadge = useMemo(() => {
+    const d =
+      resolvedRefDate instanceof Date && !Number.isNaN(resolvedRefDate.getTime())
+        ? resolvedRefDate
+        : new Date();
+    const monthShort = PT_BR_MONTHS_SHORT[d.getMonth()] || 'Dez';
+    const yearShort = String(d.getFullYear()).slice(-2);
+    return `Mês atual • ${monthShort}/${yearShort}`;
+  }, [resolvedRefDate]);
 
   const series = useMemo(
     () =>
@@ -195,35 +220,40 @@ export default function FinancialTimeSeriesChart({
           </span>
         </div>
 
-        {compact && (
-          <div
-            role="group"
-            aria-label="Período do gráfico"
-            className="inline-flex items-center gap-0.5 bg-[#141417] border border-[#27272A] rounded-lg p-0.5 shrink-0"
-          >
-            {FINANCIAL_PERIOD_OPTIONS.map((opt) => {
-              const isSelected = activePeriod === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  tabIndex={active ? 0 : -1}
-                  aria-label={opt.label}
-                  aria-pressed={isSelected}
-                  data-period-pill={isSelected ? 'active' : 'idle'}
-                  onClick={() => handleSelectPeriod(opt.id)}
-                  className={`px-2 py-1 rounded-md text-[10px] font-medium transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-[#FAFAFA] text-[#09090B]'
-                      : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-                  }`}
-                >
-                  {opt.shortLabel}
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {compact &&
+          (showPeriodSelector ? (
+            <div
+              role="group"
+              aria-label="Período do gráfico"
+              className="inline-flex items-center gap-0.5 bg-[#141417] border border-[#27272A] rounded-lg p-0.5 shrink-0"
+            >
+              {FINANCIAL_PERIOD_OPTIONS.map((opt) => {
+                const isSelected = activePeriod === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    tabIndex={active ? 0 : -1}
+                    aria-label={opt.label}
+                    aria-pressed={isSelected}
+                    data-period-pill={isSelected ? 'active' : 'idle'}
+                    onClick={() => handleSelectPeriod(opt.id)}
+                    className={`px-2 py-1 rounded-md text-[10px] font-medium transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#FAFAFA] text-[#09090B]'
+                        : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                    }`}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-[#141417] border border-[#27272A] text-[10px] font-medium text-[#A1A1AA] tabular-nums shrink-0">
+              {currentMonthBadge}
+            </span>
+          ))}
       </div>
 
       {/* Bars Canvas */}

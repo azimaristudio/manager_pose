@@ -11,7 +11,6 @@ export default function DashboardFinancialWidget({
 }) {
   const [isRevealed, setIsRevealed] = useState(false);
   const [activeMetricKey, setActiveMetricKey] = useState(null);
-  const [period, setPeriod] = useState('6m');
 
   const { currentBalance, totalIncomes, totalExpenses, pendingIncomes } =
     useMemo(() => {
@@ -179,12 +178,12 @@ export default function DashboardFinancialWidget({
             })}
           </div>
 
-          {/* Right Shared Time-Series Chart */}
+          {/* Right Shared Time-Series Chart (Current Month Snapshot) */}
           <div className="lg:col-span-7 min-w-0">
             <FinancialTimeSeriesChart
               entries={resolvedEntries}
-              period={period}
-              onPeriodChange={setPeriod}
+              period="1m"
+              showPeriodSelector={false}
               currency="BRL"
               seriesMode="fluxo"
               active={isRevealed}
