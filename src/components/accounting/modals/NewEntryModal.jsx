@@ -18,6 +18,8 @@ import {
   parseAccountingAmount,
 } from '../../../utils/accountingLedger';
 import { stripEmojis } from '../../../utils/fichaValidation';
+import { formatTitleCase } from '../../../utils/textFormatters';
+import { formatFirestoreAccountingError } from '../../../services/accountingService';
 
 export default function NewEntryModal({
   isOpen,
@@ -29,6 +31,7 @@ export default function NewEntryModal({
   talents = [],
   onOpenDirectPayment,
   onSuccess,
+  onError,
 }) {
   const { accounts, addEntry, editEntry } = useAccounting();
   const fileInputRef = useRef(null);
@@ -102,7 +105,7 @@ export default function NewEntryModal({
       setAttachedFile('');
       setNotes('');
     }
-  }, [isOpen, initialEntry, initialTalentId, initialAccountId, accounts, effectiveMode]);
+  }, [isOpen, initialEntry?.id, initialTalentId, initialAccountId, effectiveMode]);
 
   const modalTitle = isEdit
     ? effectiveMode === 'saida'
@@ -128,12 +131,16 @@ export default function NewEntryModal({
     const selectedTalent = (Array.isArray(talents) ? talents : []).find(
       (t) => String(t.id) === String(talentId)
     );
-    const resolvedTalentName =
-      selectedTalent?.stageName ||
-      selectedTalent?.personal?.stageName ||
-      selectedTalent?.fullName ||
-      initialEntry?.talentName ||
-      '';
+    const resolvedTalentName = talentId
+      ? formatTitleCase(
+          selectedTalent?.stageName ||
+            selectedTalent?.personal?.stageName ||
+            selectedTalent?.fullName ||
+            (String(talentId) === String(initialEntry?.talentId || '')
+              ? initialEntry?.talentName || ''
+              : '')
+        )
+      : '';
 
     const isPaid = paymentStatus === 'Pago';
 
@@ -145,9 +152,9 @@ export default function NewEntryModal({
       dueDate: dueDate || referenceDate,
       paymentDate: isPaid ? referenceDate : initialEntry?.paymentDate || '',
       repeat,
-      clientName: stripEmojis(clientName).trim(),
+      clientName: formatTitleCase(clientName),
       talentId: talentId || '',
-      talentName: stripEmojis(resolvedTalentName).trim(),
+      talentName: resolvedTalentName,
       description: stripEmojis(description).trim() || category,
       amountBilled: parsedAmount,
       amountSettled: isPaid ? parsedAmount : initialEntry?.amountSettled || 0,
@@ -177,9 +184,9 @@ export default function NewEntryModal({
       onClose?.();
     } catch (err) {
       console.error('[NewEntryModal] Erro ao salvar:', err);
-      setErrorMsg(
-        err?.message || 'Não foi possível salvar o lançamento. Tente novamente.'
-      );
+      const friendlyMsg = formatFirestoreAccountingError(err);
+      setErrorMsg(friendlyMsg);
+      onError?.(friendlyMsg);
     } finally {
       setBusy(false);
     }
@@ -305,11 +312,12 @@ export default function NewEntryModal({
             >
               <option value="">Nenhum talento</option>
               {(Array.isArray(talents) ? talents : []).map((t) => {
-                const label =
+                const label = formatTitleCase(
                   t?.stageName ||
-                  t?.personal?.stageName ||
-                  t?.fullName ||
-                  'Talento';
+                    t?.personal?.stageName ||
+                    t?.fullName ||
+                    'Talento'
+                );
                 return (
                   <option key={t.id} value={t.id}>
                     {label}

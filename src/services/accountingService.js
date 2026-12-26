@@ -29,6 +29,42 @@ export const ACCOUNTING_ENTRIES_COLLECTION = 'accounting_entries';
 export const ACCOUNTING_ACCOUNTS_COLLECTION = 'accounting_accounts';
 export const ACCOUNTING_TALENT_STATEMENTS_COLLECTION = 'accounting_talent_statements';
 
+export function formatFirestoreAccountingError(err) {
+  const code = String(err?.code || '').toLowerCase();
+  const message = String(err?.message || '').toLowerCase();
+  const combined = `${code} ${message}`;
+
+  if (
+    combined.includes('ns_binding_aborted') ||
+    combined.includes('err_blocked_by_client') ||
+    combined.includes('failed to fetch') ||
+    combined.includes('network') ||
+    combined.includes('unavailable') ||
+    combined.includes('aborted') ||
+    combined.includes('cancelled') ||
+    combined.includes('deadline-exceeded')
+  ) {
+    return 'A requisição foi bloqueada ou interrompida (possivelmente por um bloqueador de anúncios ou extensão do navegador). Desative o bloqueador para este site e tente novamente.';
+  }
+
+  if (code === 'permission-denied' || combined.includes('permission-denied')) {
+    return 'Sem permissão para alterar este lançamento contábil.';
+  }
+
+  if (code === 'not-found' || combined.includes('not-found')) {
+    return 'Lançamento não encontrado no banco de dados. Atualize a página e tente novamente.';
+  }
+
+  return err?.message || 'Não foi possível concluir a operação. Tente novamente.';
+}
+
+function toNormalizedAccountingError(err) {
+  const normalized = new Error(formatFirestoreAccountingError(err));
+  if (err?.code) normalized.code = err.code;
+  if (err !== undefined) normalized.cause = err;
+  return normalized;
+}
+
 function sanitizeEntryPayload(raw = {}, actor = null) {
   const type =
     raw.type === 'saida' || raw.type === 'transferencia' ? raw.type : 'entrada';
@@ -184,12 +220,17 @@ export async function fetchAccountingEntriesSnapshot() {
 export async function createAccountingEntry(payload, actor = null) {
   const sanitized = sanitizeEntryPayload(payload, actor);
   const nowIso = new Date().toISOString();
-  const docRef = await addDoc(collection(db, ACCOUNTING_ENTRIES_COLLECTION), {
-    ...sanitized,
-    createdAt: serverTimestamp(),
-    createdAtIso: nowIso,
-    updatedAt: serverTimestamp(),
-  });
+  let docRef;
+  try {
+    docRef = await addDoc(collection(db, ACCOUNTING_ENTRIES_COLLECTION), {
+      ...sanitized,
+      createdAt: serverTimestamp(),
+      createdAtIso: nowIso,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    throw toNormalizedAccountingError(err);
+  }
 
   await safeAuditLog({
     action: 'accounting_created',
@@ -213,14 +254,19 @@ export async function updateAccountingEntry(entryId, patch, actor = null) {
   const cleanPatch = {};
   Object.entries(patch || {}).forEach(([k, v]) => {
     if (v === undefined) return;
+    if (typeof v === 'number' && Number.isNaN(v)) return;
     if (typeof v === 'string') cleanPatch[k] = stripEmojis(v).trim();
     else cleanPatch[k] = v;
   });
 
-  await updateDoc(doc(db, ACCOUNTING_ENTRIES_COLLECTION, String(entryId)), {
-    ...cleanPatch,
-    updatedAt: serverTimestamp(),
-  });
+  try {
+    await updateDoc(doc(db, ACCOUNTING_ENTRIES_COLLECTION, String(entryId)), {
+      ...cleanPatch,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    throw toNormalizedAccountingError(err);
+  }
 
   await safeAuditLog({
     action: 'accounting_updated',
@@ -236,7 +282,11 @@ export async function updateAccountingEntry(entryId, patch, actor = null) {
 export async function deleteAccountingEntry(entry, actor = null) {
   const entryId = typeof entry === 'string' ? entry : entry?.id;
   if (!entryId) throw new Error('ID do lançamento é obrigatório.');
-  await deleteDoc(doc(db, ACCOUNTING_ENTRIES_COLLECTION, String(entryId)));
+  try {
+    await deleteDoc(doc(db, ACCOUNTING_ENTRIES_COLLECTION, String(entryId)));
+  } catch (err) {
+    throw toNormalizedAccountingError(err);
+  }
 
   await safeAuditLog({
     action: 'accounting_deleted',

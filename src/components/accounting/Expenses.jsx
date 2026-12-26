@@ -30,6 +30,8 @@ import {
 } from '../../utils/accountingLedger';
 import { exportFilteredAccountingToXlsx } from '../../utils/accountingExcel';
 import { stripEmojis } from '../../utils/fichaValidation';
+import { formatTitleCase } from '../../utils/textFormatters';
+import { formatFirestoreAccountingError } from '../../services/accountingService';
 
 export default function Expenses({
   isLoading: externalLoading,
@@ -100,8 +102,8 @@ export default function Expenses({
       category: e.category,
       subCategory: e.subCategory,
       description: e.description,
-      clientName: e.clientName,
-      talentName: e.talentName,
+      clientName: formatTitleCase(e.clientName),
+      talentName: formatTitleCase(e.talentName),
       invoiceNumber: e.invoiceNumber,
       currency: e.currency,
       amountBilled: e.amountBilled,
@@ -127,7 +129,10 @@ export default function Expenses({
       await removeEntry(entry);
       onNotify?.('Saída removida com sucesso.');
     } catch (err) {
-      onNotify?.(err?.message || 'Erro ao remover saída.', 'error');
+      onNotify?.(
+        formatFirestoreAccountingError(err) || 'Erro ao remover saída.',
+        'error'
+      );
     } finally {
       setDeletingId('');
     }
@@ -345,7 +350,9 @@ export default function Expenses({
                       )}
                       {visibleColumns.cliente && (
                         <td className="py-3 px-3 text-[#A1A1AA]">
-                          {entry.clientName || '—'}
+                          {entry.clientName
+                            ? formatTitleCase(entry.clientName)
+                            : '—'}
                         </td>
                       )}
                       {visibleColumns.usuario && (
@@ -355,7 +362,9 @@ export default function Expenses({
                       )}
                       {visibleColumns.talento && (
                         <td className="py-3 px-3 text-[#F4F4F5]">
-                          {entry.talentName || '—'}
+                          {entry.talentName
+                            ? formatTitleCase(entry.talentName)
+                            : '—'}
                         </td>
                       )}
                       {visibleColumns.brutoExtra && (
@@ -427,9 +436,19 @@ export default function Expenses({
                           )}
                           <button
                             type="button"
-                            onClick={() =>
-                              toggleReconcile([entry.id], !entry.reconciled)
-                            }
+                            onClick={async () => {
+                              try {
+                                await toggleReconcile(
+                                  [entry.id],
+                                  !entry.reconciled
+                                );
+                              } catch (err) {
+                                onNotify?.(
+                                  formatFirestoreAccountingError(err),
+                                  'error'
+                                );
+                              }
+                            }}
                             title={
                               entry.reconciled
                                 ? 'Conciliado'
@@ -525,6 +544,7 @@ export default function Expenses({
         talents={talents}
         onOpenDirectPayment={() => setActiveModal('direct')}
         onSuccess={(msg) => onNotify?.(msg)}
+        onError={(msg) => onNotify?.(msg, 'error')}
       />
 
       <TransferModal

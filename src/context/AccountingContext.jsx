@@ -112,8 +112,11 @@ export function AccountingProvider({
         ...payload,
         createdAtIso: new Date().toISOString(),
       });
-      const prevEntries = entries;
-      setEntries((curr) => [optimistic, ...curr]);
+      let prevEntries = null;
+      setEntries((curr) => {
+        prevEntries = curr;
+        return [optimistic, ...curr];
+      });
       try {
         const saved = await createAccountingEntry(payload, user);
         setEntries((curr) =>
@@ -121,46 +124,50 @@ export function AccountingProvider({
         );
         return saved;
       } catch (err) {
-        setEntries(prevEntries);
+        if (prevEntries) setEntries(prevEntries);
         throw err;
       }
     },
-    [entries, user]
+    [user]
   );
 
   const editEntry = useCallback(
     async (entryId, patch) => {
-      const prevEntries = entries;
-      setEntries((curr) =>
-        curr.map((item) =>
+      let prevEntries = null;
+      setEntries((curr) => {
+        prevEntries = curr;
+        return curr.map((item) =>
           item.id === entryId
             ? normalizeAccountingEntry({ ...item, ...patch, id: entryId })
             : item
-        )
-      );
+        );
+      });
       try {
         await updateAccountingEntry(entryId, patch, user);
       } catch (err) {
-        setEntries(prevEntries);
+        if (prevEntries) setEntries(prevEntries);
         throw err;
       }
     },
-    [entries, user]
+    [user]
   );
 
   const removeEntry = useCallback(
     async (entry) => {
       const entryId = typeof entry === 'string' ? entry : entry?.id;
-      const prevEntries = entries;
-      setEntries((curr) => curr.filter((item) => item.id !== entryId));
+      let prevEntries = null;
+      setEntries((curr) => {
+        prevEntries = curr;
+        return curr.filter((item) => item.id !== entryId);
+      });
       try {
         await deleteAccountingEntry(entry, user);
       } catch (err) {
-        setEntries(prevEntries);
+        if (prevEntries) setEntries(prevEntries);
         throw err;
       }
     },
-    [entries, user]
+    [user]
   );
 
   const addTransfer = useCallback(
@@ -174,22 +181,23 @@ export function AccountingProvider({
   const toggleReconcile = useCallback(
     async (entryIds, reconciled) => {
       const idSet = new Set((Array.isArray(entryIds) ? entryIds : []).map(String));
-      const prevEntries = entries;
-      setEntries((curr) =>
-        curr.map((item) =>
+      let prevEntries = null;
+      setEntries((curr) => {
+        prevEntries = curr;
+        return curr.map((item) =>
           idSet.has(String(item.id))
             ? { ...item, reconciled: Boolean(reconciled) }
             : item
-        )
-      );
+        );
+      });
       try {
         await reconcileAccountingEntries(entryIds, reconciled, user);
       } catch (err) {
-        setEntries(prevEntries);
+        if (prevEntries) setEntries(prevEntries);
         throw err;
       }
     },
-    [entries, user]
+    [user]
   );
 
   const saveAccount = useCallback(

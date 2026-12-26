@@ -51,6 +51,71 @@ function capitalizeSegment(segment) {
   );
 }
 
+const PRESERVED_ACRONYMS = new Set([
+  'MEI',
+  'LTDA',
+  'S/A',
+  'SA',
+  'TV',
+  'CNPJ',
+  'CPF',
+  'PIX',
+  'NF',
+  'DRT',
+  'VIP',
+  'SP',
+  'RJ',
+  'MG',
+  'PR',
+  'RS',
+  'SC',
+  'BA',
+  'DF',
+  'NYC',
+]);
+
+/**
+ * Formats talent, client, and supplier names using PT-BR Title Case conventions:
+ * strips emojis, collapses whitespace, keeps short Portuguese connectors lowercase
+ * after the first word, capitalizes hyphenated segments, and preserves known acronyms
+ * (or 2-3 letter uppercase acronyms in mixed-case inputs).
+ */
+export function formatTitleCase(value) {
+  if (value === null || value === undefined) return '';
+
+  const cleaned = stripEmojis(String(value)).replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+
+  const hasLowercase = cleaned !== cleaned.toLocaleUpperCase('pt-BR');
+
+  return cleaned
+    .split(' ')
+    .map((word, index) => {
+      const upper = word.toLocaleUpperCase('pt-BR');
+      if (PRESERVED_ACRONYMS.has(upper)) {
+        return upper;
+      }
+      if (
+        hasLowercase &&
+        word.length >= 2 &&
+        word.length <= 3 &&
+        /^[A-ZÀ-ÖØ-Þ]+$/.test(word)
+      ) {
+        return word;
+      }
+
+      const lower = word.toLocaleLowerCase('pt-BR');
+      if (index > 0 && LOWERCASE_PARTICLES.has(lower)) {
+        return lower;
+      }
+      return lower
+        .split('-')
+        .map(capitalizeSegment)
+        .join('-');
+    })
+    .join(' ');
+}
+
 /**
  * Formats a proper noun or city name using PT-BR Title Case conventions,
  * stripping emojis, collapsing extra whitespace, preserving lowercase
