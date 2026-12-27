@@ -1,23 +1,26 @@
 import React from 'react';
 import SettingsListConfig from './SettingsListConfig';
+import { useTalentSettings } from '../../context/TalentSettingsContext';
+import { countSettingItemUsage } from '../../utils/settingsUsageUtils';
 
-const INITIAL_CITIES = [
-  { id: 'city-sp', name: 'São Paulo', isDefault: true },
-  { id: 'city-rj', name: 'Rio de Janeiro', isDefault: false },
-  { id: 'city-rec', name: 'Recife', isDefault: true },
-];
+export default function CitiesConfig({ talents = [] }) {
+  const { settings, savingSection, updateSection, resetSection } =
+    useTalentSettings();
 
-export default function CitiesConfig() {
   return (
     <SettingsListConfig
-      initialItems={INITIAL_CITIES}
+      title="Cidades"
+      description="Sugestões de cidades disponíveis nos cadastros internos e na Ficha Online."
+      items={Array.isArray(settings.cidades) ? settings.cidades : []}
+      saving={savingSection === 'cidades'}
+      onChange={(next) => updateSection('cidades', next)}
+      onResetDefaults={() => resetSection('cidades')}
+      getUsageInfo={(item) => countSettingItemUsage('cidades', item, talents)}
       inputType="checkbox"
       defaultTagText="Padrão"
-      showInfoBanner={false}
-      selectionLabel="Seleção"
       showDefaultAction={true}
-      placeholder="Declare uma nova cidade"
-      saveButtonLabel="SALVAR"
+      placeholder="Inserir uma nova cidade"
+      saveButtonLabel="Salvar cidade"
     />
   );
 }

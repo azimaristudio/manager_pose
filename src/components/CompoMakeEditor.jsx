@@ -76,6 +76,7 @@ import {
   normalizeCompositeName,
   resolveCompositeName,
 } from '../utils/compositeNaming';
+import { useTalentSettings } from '../context/TalentSettingsContext';
 
 function getTalentDisplayName(talent) {
   const raw =
@@ -321,10 +322,23 @@ export default function CompoMakeEditor({ talents = [] }) {
   const [isDragging, setIsDragging] = useState(false);
   const dragStateRef = useRef(null);
 
+  const { compoConfig } = useTalentSettings();
+  const configuredDefaultSpecIds = useMemo(() => {
+    const sets = Array.isArray(compoConfig?.sets) ? compoConfig.sets : [];
+    const defaultSet =
+      sets.find((s) => s.isDefault) ||
+      sets.find((s) => s.id === compoConfig?.activeSetId) ||
+      sets[0];
+    return Array.isArray(defaultSet?.selectedSpecIds) &&
+      defaultSet.selectedSpecIds.length > 0
+      ? defaultSet.selectedSpecIds
+      : DEFAULT_SELECTED_SPEC_IDS;
+  }, [compoConfig]);
+
   const [cardLanguage, setCardLanguage] = useState(DEFAULT_CARD_LANGUAGE);
   const [unitConfig, setUnitConfig] = useState(DEFAULT_UNIT_CONFIG);
   const [selectedSpecIds, setSelectedSpecIds] = useState(
-    DEFAULT_SELECTED_SPEC_IDS
+    configuredDefaultSpecIds
   );
   const [showAgencyContact, setShowAgencyContact] = useState(true);
   const [showDigitalCaptions, setShowDigitalCaptions] = useState(true);
@@ -465,7 +479,13 @@ export default function CompoMakeEditor({ talents = [] }) {
           : baseDefaults.filter((id) => validIds.has(id))
       );
     } else {
-      const defaults = baseDefaults.filter((id) => validIds.has(id));
+      const configuredDefaults = configuredDefaultSpecIds.filter((id) =>
+        validIds.has(id)
+      );
+      const defaults =
+        configuredDefaults.length > 0
+          ? configuredDefaults
+          : baseDefaults.filter((id) => validIds.has(id));
       setSelectedSpecIds(
         defaults.length > 0
           ? defaults

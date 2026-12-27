@@ -605,8 +605,17 @@ export function matchesFilterCategory(talent, category) {
         break;
       }
       case 'category': {
-        const allowed = selectedValues.map((v) =>
-          normalizeText(CATEGORY_MAP_BY_OPTION[v] || v)
+        const optionLabelByValue = new Map(
+          (comp.options || []).map((o) => [String(o.value), o.label])
+        );
+        const allowed = selectedValues.flatMap((v) =>
+          [
+            CATEGORY_MAP_BY_OPTION[v],
+            optionLabelByValue.get(String(v)),
+            v,
+          ]
+            .filter(Boolean)
+            .map(normalizeText)
         );
         const talentCats =
           Array.isArray(talent.categories) && talent.categories.length > 0
@@ -645,6 +654,9 @@ export function matchesFilterCategory(talent, category) {
       case 'tags': {
         const talentTags = Array.isArray(attrs.tags) ? attrs.tags : [];
         const personalTag = String(talent?.personal?.tag || '');
+        const optionLabelByValue = new Map(
+          (comp.options || []).map((o) => [String(o.value), o.label])
+        );
         const hasMatch = selectedValues.some((val) => {
           if (val === '0') {
             return talentTags.length === 0 && (!personalTag || personalTag === '0');
@@ -652,7 +664,13 @@ export function matchesFilterCategory(talent, category) {
           const tagDef = TAG_OPTIONS.find(
             (o) => normalizeText(o.value) === normalizeText(val)
           );
-          const candidateLabels = [val, tagDef?.label].filter(Boolean).map(normalizeText);
+          const candidateLabels = [
+            val,
+            tagDef?.label,
+            optionLabelByValue.get(String(val)),
+          ]
+            .filter(Boolean)
+            .map(normalizeText);
           return (
             talentTags.some((t) => candidateLabels.includes(normalizeText(t))) ||
             candidateLabels.includes(normalizeText(personalTag))

@@ -18,13 +18,9 @@ export default function CalendarSettings() {
   const ActiveComponent = CALENDAR_SECTION_COMPONENTS[activeSection];
 
   return (
-    <div className="flex flex-col md:flex-row gap-4 lg:gap-6 pt-1 items-start">
-      {/* Barra Lateral Esquerda (Duas opções: Notificações e Visualização - Imagens 103 e 104) */}
-      <aside className="w-full md:w-52 shrink-0 bg-[#141417]">
-        {/* Espaçamento superior cinzento */}
-        <div className="h-8 bg-[#141417]" />
-
-        <nav className="flex flex-col">
+    <div className="flex flex-col md:flex-row gap-6 items-start">
+      <aside className="w-full md:w-56 shrink-0 bg-[#141417] border border-[#27272A] rounded-xl p-2">
+        <nav className="flex md:flex-col gap-1 overflow-x-auto md:overflow-visible">
           {CALENDAR_SIDEBAR_SECTIONS.map((section) => {
             const isActive = activeSection === section.key;
 
@@ -33,10 +29,10 @@ export default function CalendarSettings() {
                 key={section.key}
                 type="button"
                 onClick={() => setActiveSection(section.key)}
-                className={`w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer ${
+                className={`shrink-0 md:w-full text-left px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-[#141417] text-[#F4F4F5] font-normal'
-                    : 'bg-[#141417] hover:bg-[#141417] text-[#F4F4F5] font-normal'
+                    ? 'bg-[#FAFAFA] text-[#09090B] font-semibold'
+                    : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#09090B]/60 font-medium'
                 }`}
               >
                 {section.label}
@@ -44,16 +40,11 @@ export default function CalendarSettings() {
             );
           })}
         </nav>
-
-        {/* Espaçamento inferior cinzento fiel às Imagens 103 e 104 */}
-        <div className="h-24 bg-[#141417]" />
       </aside>
 
-      {/* Área de Conteúdo Principal (Direita) */}
-      <div className="flex-1 min-w-0 w-full">
+      <div className="flex-1 min-w-0 w-full bg-[#141417] border border-[#27272A] rounded-xl p-5 sm:p-6">
         {ActiveComponent ? <ActiveComponent key={activeSection} /> : null}
       </div>
     </div>
   );
 }
-

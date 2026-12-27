@@ -636,3 +636,145 @@ export const LEGACY_FILTERS_DATA: LegacyFilterItem[] = [
 
 export const INITIAL_NORMALIZED_FILTERS: NormalizedFilterCategory[] =
   normalizeLegacyFilters(LEGACY_FILTERS_DATA);
+
+function toOptionList(items = []) {
+  return (Array.isArray(items) ? items : []).map((item) => ({
+    value: String(item?.value ?? item?.id ?? item?.label ?? ''),
+    label: String(item?.label ?? item?.name ?? item?.value ?? ''),
+    selected: false,
+  }));
+}
+
+export function buildNormalizedFiltersFromSettings(
+  settings: Record<string, any> | null | undefined
+): NormalizedFilterCategory[] {
+  const base = normalizeLegacyFilters(LEGACY_FILTERS_DATA);
+  if (!settings || typeof settings !== 'object') return base;
+
+  const rawSkills = settings.habilidades || {};
+  const dynamicSkillsOptions: Array<{
+    value: string;
+    label: string;
+    selected: boolean;
+    group: string;
+  }> = [];
+
+  SKILL_GROUP_LABELS.forEach(({ key, label }) => {
+    const list = Array.isArray(rawSkills[key])
+      ? rawSkills[key]
+      : SKILLS_BY_GROUP[key] || [];
+    list.forEach((entry: any) => {
+      const skillLabel =
+        typeof entry === 'string' ? entry : String(entry?.label ?? entry?.value ?? '');
+      if (skillLabel) {
+        dynamicSkillsOptions.push({
+          value: skillLabel,
+          label: skillLabel,
+          selected: false,
+          group: label,
+        });
+      }
+    });
+  });
+
+  return base.map((cat) => {
+    switch (cat.id) {
+      case 'ethnicity':
+        if (Array.isArray(settings.etnias)) {
+          return {
+            ...cat,
+            components: cat.components.map((comp) => ({
+              ...comp,
+              options: toOptionList(settings.etnias),
+            })),
+          };
+        }
+        return cat;
+      case 'skin_tone':
+        if (Array.isArray(settings['tom-da-pele'])) {
+          return {
+            ...cat,
+            components: cat.components.map((comp) => ({
+              ...comp,
+              options: toOptionList(settings['tom-da-pele']),
+            })),
+          };
+        }
+        return cat;
+      case 'eyes':
+        if (Array.isArray(settings.olhos)) {
+          return {
+            ...cat,
+            components: cat.components.map((comp) => ({
+              ...comp,
+              options: toOptionList(settings.olhos),
+            })),
+          };
+        }
+        return cat;
+      case 'hair':
+        if (Array.isArray(settings.cabelo)) {
+          return {
+            ...cat,
+            components: cat.components.map((comp) => ({
+              ...comp,
+              options: toOptionList(settings.cabelo),
+            })),
+          };
+        }
+        return cat;
+      case 'hair_kind':
+        if (Array.isArray(settings['tipo-de-cabelo'])) {
+          return {
+            ...cat,
+            components: cat.components.map((comp) => ({
+              ...comp,
+              options: [
+                ...toOptionList(settings['tipo-de-cabelo']),
+                { value: 'bald', label: 'Careca / Raspado', selected: false },
+              ],
+            })),
+          };
+        }
+        return cat;
+      case 'category':
+        if (Array.isArray(settings.categorias)) {
+          return {
+            ...cat,
+            components: cat.components.map((comp) => ({
+              ...comp,
+              options: toOptionList(settings.categorias),
+            })),
+          };
+        }
+        return cat;
+      case 'skills':
+        if (dynamicSkillsOptions.length > 0) {
+          return {
+            ...cat,
+            components: cat.components.map((comp) => ({
+              ...comp,
+              options: dynamicSkillsOptions,
+            })),
+          };
+        }
+        return cat;
+      case 'tags':
+        if (Array.isArray(settings.etiquetas)) {
+          return {
+            ...cat,
+            components: cat.components.map((comp) => ({
+              ...comp,
+              options: [
+                { value: '0', label: 'Sem etiqueta', selected: false },
+                ...toOptionList(settings.etiquetas),
+              ],
+            })),
+          };
+        }
+        return cat;
+      default:
+        return cat;
+    }
+  });
+}

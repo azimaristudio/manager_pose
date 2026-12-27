@@ -56,9 +56,21 @@ function normalizeCategoryToken(value) {
     .trim();
 }
 
-export function normalizeCategoryIds(rawInput) {
+export function normalizeCategoryIds(rawInput, customOptions = []) {
   if (rawInput === null || rawInput === undefined || rawInput === '') {
     return [];
+  }
+
+  const customAliasMap = new Map();
+  if (Array.isArray(customOptions)) {
+    customOptions.forEach((opt) => {
+      if (!opt) return;
+      const val = String(opt.value ?? opt.id ?? '').trim();
+      const lbl = String(opt.label ?? opt.name ?? '').trim();
+      if (!val) return;
+      customAliasMap.set(normalizeCategoryToken(val), val);
+      if (lbl) customAliasMap.set(normalizeCategoryToken(lbl), val);
+    });
   }
 
   const rawItems = Array.isArray(rawInput)
@@ -78,7 +90,10 @@ export function normalizeCategoryIds(rawInput) {
         : item;
     const token = normalizeCategoryToken(rawStr);
     if (!token) continue;
-    const mappedId = CATEGORY_ALIAS_TO_ID[token];
+    const mappedId =
+      CATEGORY_ALIAS_TO_ID[token] ||
+      customAliasMap.get(token) ||
+      String(rawStr).trim();
     if (mappedId && !seen.has(mappedId)) {
       seen.add(mappedId);
       result.push(mappedId);
@@ -88,9 +103,20 @@ export function normalizeCategoryIds(rawInput) {
   return result;
 }
 
-export function categoryIdsToLabels(rawInput) {
-  const ids = normalizeCategoryIds(rawInput);
-  return ids.map((id) => CATEGORY_LABEL_BY_ID[id]).filter(Boolean);
+export function categoryIdsToLabels(rawInput, customOptions = []) {
+  const ids = normalizeCategoryIds(rawInput, customOptions);
+  const customLabelMap = new Map();
+  if (Array.isArray(customOptions)) {
+    customOptions.forEach((opt) => {
+      if (!opt) return;
+      const val = String(opt.value ?? opt.id ?? '').trim();
+      const lbl = String(opt.label ?? opt.name ?? val).trim();
+      if (val) customLabelMap.set(val, lbl);
+    });
+  }
+  return ids
+    .map((id) => customLabelMap.get(id) || CATEGORY_LABEL_BY_ID[id] || id)
+    .filter(Boolean);
 }
 
 export function extractTalentCategoryIds(talent, { fallback = ['1'] } = {}) {

@@ -50,6 +50,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { PendingActionsContext } from './context/PendingActionsContext';
 import { MediaTrashContext } from './context/MediaTrashContext';
 import { AccountingProvider } from './context/AccountingContext';
+import { TalentSettingsProvider } from './context/TalentSettingsContext';
 import MediaTrashModal from './components/MediaTrashModal';
 import ErrorBoundary from './components/ErrorBoundary';
 import { auth } from './firebase';
@@ -864,7 +865,7 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <SettingsLayout />
+                <SettingsLayout talents={activeTalents} />
               </AppLayout>
             </ProtectedRoute>
           }
@@ -969,10 +970,12 @@ export default function App() {
     <ThemeProvider>
       <BrowserRouter>
         <AuthProvider>
+        <TalentSettingsProvider>
           <ErrorBoundary>
             <AppRoutes />
           </ErrorBoundary>
-        </AuthProvider>
+        </TalentSettingsProvider>
+      </AuthProvider>
       </BrowserRouter>
     </ThemeProvider>
   );

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { SKILLS_BY_GROUP } from '../../data/talentFormOptions';
 import { stripEmojis } from '../../utils/fichaValidation';
+import { useTalentSettings } from '../../context/TalentSettingsContext';
 
 const SKILL_GROUPS_META = [
   {
@@ -49,6 +50,8 @@ export default function SkillsAndCareerForm({
   onNestedChange,
 }) {
   const { skills, career } = formData;
+  const { skillsByGroup } = useTalentSettings();
+  const activeSkillsByGroup = skillsByGroup || SKILLS_BY_GROUP;
   const [groupQueries, setGroupQueries] = useState({
     sport: '',
     drive_pilot: '',
@@ -91,7 +94,7 @@ export default function SkillsAndCareerForm({
   };
 
   const toggleAllInGroup = (groupKey) => {
-    const allOptions = SKILLS_BY_GROUP[groupKey] || [];
+    const allOptions = activeSkillsByGroup[groupKey] || [];
     const currentGroup = skills[groupKey] || [];
     if (currentGroup.length === allOptions.length) {
       onNestedChange('skills', groupKey, []);
@@ -105,10 +108,10 @@ export default function SkillsAndCareerForm({
     let total = 0;
     SKILL_GROUPS_META.forEach((g) => {
       selected += (skills[g.key] || []).length;
-      total += (SKILLS_BY_GROUP[g.key] || []).length;
+      total += (activeSkillsByGroup[g.key] || []).length;
     });
     return { totalSelected: selected, totalSkills: total };
-  }, [skills]);
+  }, [skills, activeSkillsByGroup]);
 
   if (mode === 'career') {
     return (
@@ -223,8 +226,12 @@ export default function SkillsAndCareerForm({
       >
         {SKILL_GROUPS_META.map((group) => {
           const GroupIcon = group.icon;
-          const allOptions = SKILLS_BY_GROUP[group.key] || [];
+          const baseOptions = activeSkillsByGroup[group.key] || [];
           const selectedList = skills[group.key] || [];
+          const extraLegacy = selectedList.filter(
+            (s) => !baseOptions.includes(s)
+          );
+          const allOptions = [...baseOptions, ...extraLegacy];
           const allSelected =
             allOptions.length > 0 && selectedList.length === allOptions.length;
           const q = (groupQueries[group.key] || '').trim().toLowerCase();

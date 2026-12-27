@@ -34,6 +34,7 @@ import {
 } from '../../constants/locations';
 import { useAccounting } from '../../context/AccountingContext';
 import { formatCurrencyByCode } from '../../utils/accountingLedger';
+import { useTalentSettings } from '../../context/TalentSettingsContext';
 
 const FALLBACK = 'Não informado';
 
@@ -234,6 +235,17 @@ export default function TalentInfoTab({
     }
   };
 
+  const {
+    categoryOptions,
+    tagOptions,
+    eyesOptions,
+    hairColorOptions,
+    hairLengthOptions,
+    hairTypeOptions,
+    skinToneOptions,
+    genderIdentityOptions,
+  } = useTalentSettings();
+
   if (!talent) return null;
 
   const p = talent.personal || {};
@@ -245,9 +257,11 @@ export default function TalentInfoTab({
   // 1. Dados Pessoais & Agência
   const tagsDisplay =
     Array.isArray(attrs.tags) && attrs.tags.length > 0
-      ? attrs.tags.join(', ')
+      ? attrs.tags
+          .map((t) => lookupOptionLabel(tagOptions, t, t))
+          .join(', ')
       : p.tag && p.tag !== '0'
-      ? p.tag
+      ? lookupOptionLabel(tagOptions, p.tag, p.tag)
       : FALLBACK;
 
   const personalAgencyFields = [
@@ -260,7 +274,9 @@ export default function TalentInfoTab({
       label: 'Categorias',
       value:
         Array.isArray(categories) && categories.length > 0
-          ? categories.join(', ')
+          ? categories
+              .map((c) => lookupOptionLabel(categoryOptions, c, c))
+              .join(', ')
           : cleanDisplay(mergedInfo.categorias),
     },
     { label: 'Etiquetas', value: tagsDisplay },
@@ -271,7 +287,7 @@ export default function TalentInfoTab({
     {
       label: 'Identidade de Gênero',
       value: lookupOptionLabel(
-        GENDER_IDENTITY_OPTIONS,
+        genderIdentityOptions,
         attrs.genderIdentity || p.genderIdentity
       ),
     },
@@ -311,20 +327,20 @@ export default function TalentInfoTab({
   const eyesDisplay =
     attrs.eyesLabel && attrs.eyesLabel !== '—'
       ? attrs.eyesLabel
-      : lookupOptionLabel(EYES_OPTIONS, m.eyes || attrs.eyes || info.olhos);
+      : lookupOptionLabel(eyesOptions, m.eyes || attrs.eyes || info.olhos);
   const hairColorDisplay =
     attrs.hairLabel && attrs.hairLabel !== '—'
       ? attrs.hairLabel
       : lookupOptionLabel(
-          HAIR_COLOR_OPTIONS,
+          hairColorOptions,
           m.hairColor || attrs.hair || info.cabelo
         );
   const hairLengthDisplay =
     attrs.hairLength ||
-    lookupOptionLabel(HAIR_LENGTH_OPTIONS, m.hairLength);
+    lookupOptionLabel(hairLengthOptions, m.hairLength);
   const hairTypeDisplay =
     attrs.hairTypeLabel ||
-    lookupOptionLabel(HAIR_TYPE_OPTIONS, m.hairType || attrs.hairKind);
+    lookupOptionLabel(hairTypeOptions, m.hairType || attrs.hairKind);
 
   const measurementsFields = [
     {
@@ -376,7 +392,7 @@ export default function TalentInfoTab({
 
   // 3. Detalhes do Corpo & Restrições
   const skinToneDisplay = lookupOptionLabel(
-    SKIN_TONE_OPTIONS,
+    skinToneOptions,
     m.skinTone || attrs.skinTone
   );
 

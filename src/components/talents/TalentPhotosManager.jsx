@@ -27,6 +27,7 @@ import {
   useHoverSubmenu,
   useMediaGridSize,
 } from './MediaGridControls';
+import { useTalentSettings } from '../../context/TalentSettingsContext';
 
 export const DEFAULT_PHOTO_FOLDERS = [
   { id: 'portfolio', name: 'Portfolio', isDefault: true },
@@ -41,7 +42,28 @@ const DEFAULT_FOLDER_IDS = new Set(DEFAULT_PHOTO_FOLDERS.map((f) => f.id));
  * Legacy auto-saved default `{ id: 'book', isDefault: true }` entries are
  * consolidated into 'portfolio'.
  */
-export function resolvePhotoFolders(rawFolders) {
+export function resolvePhotoFolders(rawFolders, globalAlbums = []) {
+  const seenIds = new Set(DEFAULT_FOLDER_IDS);
+  const globalCustom = Array.isArray(globalAlbums)
+    ? globalAlbums
+        .filter(
+          (f) =>
+            f &&
+            typeof (f.id || f.value) === 'string' &&
+            String(f.id || f.value).trim() &&
+            !DEFAULT_FOLDER_IDS.has(String(f.id || f.value))
+        )
+        .map((f) => {
+          const id = String(f.id || f.value).trim();
+          seenIds.add(id);
+          return {
+            id,
+            name: String(f.label || f.name || id).trim(),
+            isDefault: Boolean(f.isDefault),
+          };
+        })
+    : [];
+
   const custom = Array.isArray(rawFolders)
     ? rawFolders.filter(
         (f) =>
@@ -50,7 +72,7 @@ export function resolvePhotoFolders(rawFolders) {
           f.id.trim() &&
           typeof f.name === 'string' &&
           f.name.trim() &&
-          !DEFAULT_FOLDER_IDS.has(f.id) &&
+          !seenIds.has(f.id) &&
           !(f.id === 'book' && f.isDefault !== false)
       )
     : [];
@@ -73,6 +95,7 @@ export function resolvePhotoFolders(rawFolders) {
       name: unselectedOverride?.name || 'Não selecionadas',
       isDefault: true,
     },
+    ...globalCustom,
     ...custom.map((f) => ({
       id: f.id,
       name: f.name.trim(),
@@ -378,9 +401,10 @@ export default function TalentPhotosManager({
 }) {
   const { gridSize, setGridSize, gridClass, isCompact } = useMediaGridSize();
   const moveSubmenu = useHoverSubmenu(200);
+  const { albumOptions } = useTalentSettings();
 
   const [folders, setFolders] = useState(() =>
-    resolvePhotoFolders(talent?.photoFolders)
+    resolvePhotoFolders(talent?.photoFolders, albumOptions)
   );
   const [folderMap, setFolderMap] = useState(() =>
     talent?.photoFolderMap && typeof talent.photoFolderMap === 'object'
@@ -392,7 +416,7 @@ export default function TalentPhotosManager({
   const [uploadProgress, setUploadProgress] = useState(null);
   const [uploadError, setUploadError] = useState(null);
   const [activeFolderId, setActiveFolderId] = useState(() => {
-    const initialFolders = resolvePhotoFolders(talent?.photoFolders);
+    const initialFolders = resolvePhotoFolders(talent?.photoFolders, albumOptions);
     const initialValidIds = new Set(initialFolders.map((f) => f.id));
     const map = talent?.photoFolderMap || {};
     const hasPortfolio = photos.some(
@@ -432,7 +456,7 @@ export default function TalentPhotosManager({
 
   // Sync from Firestore talent document updates
   useEffect(() => {
-    setFolders(resolvePhotoFolders(talent?.photoFolders));
+    setFolders(resolvePhotoFolders(talent?.photoFolders, albumOptions));
     setFolderMap(
       talent?.photoFolderMap && typeof talent.photoFolderMap === 'object'
         ? { ...talent.photoFolderMap }
@@ -454,7 +478,7 @@ export default function TalentPhotosManager({
       moveSubmenu.reset();
       setConfirmModal(null);
       setErrorMsg(null);
-      const nextFolders = resolvePhotoFolders(talent?.photoFolders);
+      const nextFolders = resolvePhotoFolders(talent?.photoFolders, albumOptions);
       const nextValidIds = new Set(nextFolders.map((f) => f.id));
       const map = talent?.photoFolderMap || {};
       const hasPortfolio = photos.some(
@@ -463,7 +487,7 @@ export default function TalentPhotosManager({
       );
       setActiveFolderId(hasPortfolio ? 'portfolio' : 'unselected');
     }
-  }, [talent?.id, talent?.photoFolders, talent?.photoFolderMap, photos]);
+  }, [talent?.id, talent?.photoFolders, talent?.photoFolderMap, photos, albumOptions]);
 
   useEffect(() => {
     const deletedInDoc = new Set(

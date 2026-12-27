@@ -43,7 +43,11 @@ import ImportTalentsModal from '../components/ImportTalentsModal';
 import CreateOrAddPackageModal from '../components/packages/CreateOrAddPackageModal';
 import { TalentCardSkeleton } from '../components/ui/Skeleton';
 import ErrorBoundary from '../components/ErrorBoundary';
-import { INITIAL_NORMALIZED_FILTERS } from '../data/mockFilters';
+import {
+  INITIAL_NORMALIZED_FILTERS,
+  buildNormalizedFiltersFromSettings,
+} from '../data/mockFilters';
+import { useTalentSettings } from '../context/TalentSettingsContext';
 import {
   matchesFilterCategory,
   normalizeText,
@@ -145,7 +149,50 @@ export default function Talentos({
     pendingPolasCount,
   } = usePendingActions();
   const { trashItems, trashCount, openTrash } = useMediaTrash();
-  const [filters, setFilters] = useState(createDefaultTalentosFilters);
+  const { settings } = useTalentSettings();
+  const [filters, setFilters] = useState(() =>
+    cloneFilters(buildNormalizedFiltersFromSettings(settings), true)
+  );
+
+  useEffect(() => {
+    const freshTemplate = buildNormalizedFiltersFromSettings(settings);
+    setFilters((prev) => {
+      const prevMap = new Map((prev || []).map((c) => [c.id, c]));
+      return cloneFilters(freshTemplate, true).map((cat) => {
+        const prevCat = prevMap.get(cat.id);
+        if (!prevCat) return cat;
+        const prevCompMap = new Map(
+          (prevCat.components || []).map((c) => [c.name, c])
+        );
+        return {
+          ...cat,
+          defaultExpanded: prevCat.defaultExpanded,
+          components: cat.components.map((comp) => {
+            const prevComp = prevCompMap.get(comp.name);
+            if (!prevComp) return comp;
+            const prevSelectedSet = new Set(
+              (prevComp.options || [])
+                .filter((o) => o.selected)
+                .map((o) => String(o.value))
+            );
+            return {
+              ...comp,
+              ...(comp.type === 'range'
+                ? {
+                    minValue: prevComp.minValue ?? comp.minValue,
+                    maxValue: prevComp.maxValue ?? comp.maxValue,
+                  }
+                : {}),
+              options: (comp.options || []).map((opt) => ({
+                ...opt,
+                selected: prevSelectedSet.has(String(opt.value)),
+              })),
+            };
+          }),
+        };
+      });
+    });
+  }, [settings]);
   const [onlyNewThisMonth, setOnlyNewThisMonth] = useState(
     () => searchParams.get('filter') === 'novos-mes'
   );
@@ -597,7 +644,7 @@ export default function Talentos({
   };
 
   const handleResetAllFilters = () => {
-    setFilters(cloneFilters(INITIAL_NORMALIZED_FILTERS, true));
+    setFilters(cloneFilters(buildNormalizedFiltersFromSettings(settings), true));
     setSearchQuery('');
     setActiveLetter('ALL');
     setOnlyNewThisMonth(false);
