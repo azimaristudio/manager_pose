@@ -1537,7 +1537,7 @@ export default function Talentos({
                   >
                     <span className="inline-flex items-center justify-center w-[22px] h-[17px] overflow-hidden shrink-0">
                       <img
-                        src="/composite_maker.webp"
+                        src="/composite_maker.svg"
                         alt=""
                         aria-hidden="true"
                         data-header-icon-invert="true"

@@ -50,8 +50,8 @@ const NAV_ITEMS = [
 const ASSET_BASE_URL = import.meta.env.BASE_URL || '/';
 const BRAND_LOGO_SRC = `${ASSET_BASE_URL}Management.svg`;
 const MINI_LOGO_SRC = `${ASSET_BASE_URL}mini_posemanager.png`;
-const COMPOSITE_MAKER_ICON_SRC = '/composite_maker.webp';
-const SUPPORT_ICON_SRC = '/bate-papo-online.png';
+const COMPOSITE_MAKER_ICON_SRC = '/composite_maker.svg';
+const SUPPORT_ICON_SRC = '/bate-papo-online.svg';
 
 export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const location = useLocation();
@@ -306,15 +306,15 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               }}
               title="Abrir CompositeMaker (Criar Composite)"
               aria-label="CompositeMaker"
-              className="min-w-[44px] h-8 px-1.5 hover:bg-[#141417] hover:text-[#F4F4F5] rounded-lg transition-colors cursor-pointer flex items-center justify-center overflow-visible"
+              className="p-1 lg:p-1.5 hover:bg-[#141417] hover:text-[#F4F4F5] rounded-lg transition-colors cursor-pointer flex items-center justify-center"
             >
               <img
                 src={COMPOSITE_MAKER_ICON_SRC}
                 alt="CompositeMaker"
                 loading="eager"
                 decoding="async"
-                data-header-icon-invert="true"
-                className="w-11 h-7 object-contain shrink-0 scale-[1.35]"
+                data-header-icon-composite="true"
+                className="h-4 w-7 max-w-[30px] max-h-[18px] object-contain shrink-0 transition-[filter,opacity] duration-150"
               />
             </button>
 
@@ -438,7 +438,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                 loading="eager"
                 decoding="async"
                 data-header-icon-support="true"
-                className="w-5 h-5 object-contain shrink-0 transition-[filter] duration-150"
+                className="w-4 h-4 object-contain shrink-0 transition-[filter,opacity] duration-150"
               />
             </button>
           </div>
@@ -608,8 +608,8 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                   alt="CompositeMaker"
                   loading="eager"
                   decoding="async"
-                  data-header-icon-invert="true"
-                  className="w-11 h-7 object-contain shrink-0"
+                  data-header-icon-composite="true"
+                  className="h-4 w-7 max-w-[30px] max-h-[18px] object-contain shrink-0 transition-[filter,opacity] duration-150"
                 />
                 <span>CompositeMaker</span>
               </span>
@@ -635,7 +635,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                 loading="eager"
                 decoding="async"
                 data-header-icon-support="true"
-                className="w-5 h-5 object-contain shrink-0 transition-[filter] duration-150"
+                className="w-4 h-4 object-contain shrink-0 transition-[filter,opacity] duration-150"
               />
               <span>Suporte</span>
             </span>
