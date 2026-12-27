@@ -1,4 +1,10 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { Loader2 } from 'lucide-react';
 import {
   BrowserRouter,
@@ -88,6 +94,16 @@ import {
   updateContactBookerInFirestore,
 } from './services/contactsService';
 import { subscribeProjects } from './services/projectsService';
+import { subscribeToCalendarEvents } from './services/calendarEventsService';
+import {
+  buildAgencyNotifications,
+  countUnreadNotifications,
+  getLocalTodayIso,
+  getReadNotificationsStorageKey,
+  parseLocalDateSafe,
+  readStoredReadNotificationIds,
+  writeStoredReadNotificationIds,
+} from './utils/agencyNotificationsUtils';
 
 function AppRoutes() {
   const navigate = useNavigate();
@@ -105,6 +121,11 @@ function AppRoutes() {
   const [contactsData, setContactsData] = useState(EMPTY_CONTACTS_DATA);
   const [contactsLoading, setContactsLoading] = useState(true);
   const [projects, setProjects] = useState([]);
+  const [calendarEvents, setCalendarEvents] = useState([]);
+  const [todayIso, setTodayIso] = useState(() => getLocalTodayIso());
+  const [readNotificationIds, setReadNotificationIds] = useState(() =>
+    readStoredReadNotificationIds(user?.uid)
+  );
 
   useEffect(() => {
     if (authLoading) {
@@ -282,6 +303,82 @@ function AppRoutes() {
     };
   }, [user?.uid, authLoading]);
 
+  useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
+      setCalendarEvents([]);
+      return undefined;
+    }
+
+    const unsubscribe = subscribeToCalendarEvents(
+      (items) => {
+        setCalendarEvents(Array.isArray(items) ? items : []);
+      },
+      (err) => {
+        console.error('Erro ao carregar eventos do calendário:', err);
+      }
+    );
+
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [user?.uid, authLoading]);
+
+  useEffect(() => {
+    const syncLocalDay = () => {
+      const nextIso = getLocalTodayIso();
+      setTodayIso((prev) => (prev === nextIso ? prev : nextIso));
+    };
+
+    const intervalId = window.setInterval(syncLocalDay, 60 * 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncLocalDay();
+      }
+    };
+
+    window.addEventListener('focus', syncLocalDay);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', syncLocalDay);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    setReadNotificationIds(readStoredReadNotificationIds(user?.uid));
+  }, [user?.uid]);
+
+  useEffect(() => {
+    const storageKey = getReadNotificationsStorageKey(user?.uid);
+    const handleStorage = (event) => {
+      if (event.key === storageKey) {
+        setReadNotificationIds(readStoredReadNotificationIds(user?.uid));
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [user?.uid]);
+
+  const markNotificationRead = useCallback(
+    (notificationId) => {
+      const normalizedId = String(notificationId || '').trim();
+      if (!normalizedId) return;
+      setReadNotificationIds((prev) => {
+        if (prev.has(normalizedId)) return prev;
+        const next = new Set(prev);
+        next.add(normalizedId);
+        return writeStoredReadNotificationIds(user?.uid, next);
+      });
+    },
+    [user?.uid]
+  );
+
   const activeTalents = useMemo(
     () =>
       (Array.isArray(talents) ? talents : []).filter(
@@ -328,6 +425,40 @@ function AppRoutes() {
       ACTIVE_AGENCY_DEFAULT
     );
 
+    const localReferenceDate = parseLocalDateSafe(todayIso) || new Date();
+    const notificationsBundle = buildAgencyNotifications({
+      standByTalents,
+      activePendingUpdates,
+      evaluatedPackages,
+      contractAlerts: contractsSummary.alertContracts,
+      activeTalents,
+      deletedTalentIds,
+      calendarEvents,
+      now: localReferenceDate,
+    });
+
+    const agencyNotifications = notificationsBundle.notifications;
+    const notificationsCount = countUnreadNotifications(
+      agencyNotifications,
+      readNotificationIds
+    );
+
+    const markAllNotificationsRead = () => {
+      if (agencyNotifications.length === 0) return;
+      setReadNotificationIds((prev) => {
+        const next = new Set(prev);
+        let changed = false;
+        agencyNotifications.forEach((item) => {
+          if (item?.id && !next.has(item.id)) {
+            next.add(item.id);
+            changed = true;
+          }
+        });
+        if (!changed) return prev;
+        return writeStoredReadNotificationIds(user?.uid, next);
+      });
+    };
+
     return {
       pendingUpdates,
       activePendingUpdates,
@@ -345,13 +476,27 @@ function AppRoutes() {
       pendingPolasCount,
       evaluatedPackagesCount,
       totalPendingCount: standByCount + pendingPolasCount,
-      notificationsCount:
-        standByCount +
-        pendingPolasCount +
-        evaluatedPackagesCount +
-        contractsSummary.totalAlertsCount,
+      todayBirthdayEvents: notificationsBundle.todayBirthdayEvents,
+      todayFlightEvents: notificationsBundle.todayFlightEvents,
+      agencyNotifications,
+      readNotificationIds,
+      markNotificationRead,
+      markAllNotificationsRead,
+      notificationsTotalCount: agencyNotifications.length,
+      notificationsCount,
     };
-  }, [pendingUpdates, pendingUpdatesLoading, deletedTalentIds, activeTalents, activePackages]);
+  }, [
+    pendingUpdates,
+    pendingUpdatesLoading,
+    deletedTalentIds,
+    activeTalents,
+    activePackages,
+    calendarEvents,
+    todayIso,
+    readNotificationIds,
+    markNotificationRead,
+    user?.uid,
+  ]);
 
   const mediaTrashValue = useMemo(
     () => ({

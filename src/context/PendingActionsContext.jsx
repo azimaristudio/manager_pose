@@ -17,6 +17,13 @@ const DEFAULT_PENDING_ACTIONS = {
   pendingPolasCount: 0,
   evaluatedPackagesCount: 0,
   totalPendingCount: 0,
+  todayBirthdayEvents: [],
+  todayFlightEvents: [],
+  agencyNotifications: [],
+  readNotificationIds: new Set(),
+  markNotificationRead: () => {},
+  markAllNotificationsRead: () => {},
+  notificationsTotalCount: 0,
   notificationsCount: 0,
 };
 
