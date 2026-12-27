@@ -929,36 +929,6 @@ html[data-theme='light'] #root [data-header-icon-invert='inverted'] {
   mix-blend-mode: screen !important;
 }
 
-/* CompositeMaker & Suporte SVG header icons: muted gray in Dark Mode, crisp dark in Light Mode, full opacity on hover/active */
-[data-header-icon-composite='true'],
-[data-header-icon-support='true'] {
-  filter: brightness(0) invert(1);
-  opacity: 0.7;
-  image-rendering: auto;
-  transform: translateZ(0);
-  backface-visibility: hidden;
-}
-
-button:hover [data-header-icon-composite='true'],
-button:active [data-header-icon-composite='true'],
-button:hover [data-header-icon-support='true'],
-button:active [data-header-icon-support='true'] {
-  opacity: 1;
-}
-
-html[data-theme='light'] #root [data-header-icon-composite='true'],
-html[data-theme='light'] #root [data-header-icon-support='true'] {
-  filter: brightness(0) !important;
-  opacity: 0.75 !important;
-}
-
-html[data-theme='light'] #root button:hover [data-header-icon-composite='true'],
-html[data-theme='light'] #root button:active [data-header-icon-composite='true'],
-html[data-theme='light'] #root button:hover [data-header-icon-support='true'],
-html[data-theme='light'] #root button:active [data-header-icon-support='true'] {
-  opacity: 1 !important;
-}
-
 /* Pending Actions: High-Contrast Badges, Banners & Highlights (Dark & Light Modes) */
 .pending-photo-badge {
   background-color: #f59e0b !important;

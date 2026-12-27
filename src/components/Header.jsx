@@ -12,6 +12,7 @@ import {
   X,
   SlidersHorizontal,
   Trash2,
+  Headphones,
 } from 'lucide-react';
 import ContractsDropdown from './ContractsDropdown';
 import TasksDropdown from './TasksDropdown';
@@ -50,8 +51,25 @@ const NAV_ITEMS = [
 const ASSET_BASE_URL = import.meta.env.BASE_URL || '/';
 const BRAND_LOGO_SRC = `${ASSET_BASE_URL}Management.svg`;
 const MINI_LOGO_SRC = `${ASSET_BASE_URL}mini_posemanager.png`;
-const COMPOSITE_MAKER_ICON_SRC = '/composite_maker.svg';
-const SUPPORT_ICON_SRC = '/bate-papo-online.svg';
+function CompositeCardIcon({ className = 'w-[18px] h-[18px]' }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <rect x="2.5" y="4" width="19" height="16" rx="2" />
+      <rect x="5" y="6.5" width="7" height="11" rx="0.75" />
+      <rect x="14.5" y="6.5" width="4.5" height="4.5" rx="0.75" />
+      <rect x="14.5" y="13" width="4.5" height="4.5" rx="0.75" />
+    </svg>
+  );
+}
 
 export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const location = useLocation();
@@ -308,14 +326,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               aria-label="CompositeMaker"
               className="p-1 lg:p-1.5 hover:bg-[#141417] hover:text-[#F4F4F5] rounded-lg transition-colors cursor-pointer flex items-center justify-center"
             >
-              <img
-                src={COMPOSITE_MAKER_ICON_SRC}
-                alt="CompositeMaker"
-                loading="eager"
-                decoding="async"
-                data-header-icon-composite="true"
-                className="h-4 w-7 max-w-[30px] max-h-[18px] object-contain shrink-0 transition-[filter,opacity] duration-150"
-              />
+              <CompositeCardIcon className="w-[18px] h-[18px] shrink-0" />
             </button>
 
             {/* 2º Ícone: Pasta (Contratos) */}
@@ -432,14 +443,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
                   : 'hover:bg-[#141417] hover:text-[#F4F4F5]'
               }`}
             >
-              <img
-                src={SUPPORT_ICON_SRC}
-                alt="Suporte"
-                loading="eager"
-                decoding="async"
-                data-header-icon-support="true"
-                className="w-4 h-4 object-contain shrink-0 transition-[filter,opacity] duration-150"
-              />
+              <Headphones className="w-4 h-4 shrink-0" />
             </button>
           </div>
 
@@ -603,14 +607,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               className="w-full px-3.5 py-2.5 rounded-lg text-left text-sm text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5] transition-colors cursor-pointer flex items-center justify-between gap-2"
             >
               <span className="inline-flex items-center gap-2">
-                <img
-                  src={COMPOSITE_MAKER_ICON_SRC}
-                  alt="CompositeMaker"
-                  loading="eager"
-                  decoding="async"
-                  data-header-icon-composite="true"
-                  className="h-4 w-7 max-w-[30px] max-h-[18px] object-contain shrink-0 transition-[filter,opacity] duration-150"
-                />
+                <CompositeCardIcon className="w-[18px] h-[18px] shrink-0" />
                 <span>CompositeMaker</span>
               </span>
             </button>
@@ -629,14 +626,7 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
             }`}
           >
             <span className="inline-flex items-center gap-2">
-              <img
-                src={SUPPORT_ICON_SRC}
-                alt="Suporte"
-                loading="eager"
-                decoding="async"
-                data-header-icon-support="true"
-                className="w-4 h-4 object-contain shrink-0 transition-[filter,opacity] duration-150"
-              />
+              <Headphones className="w-4 h-4 shrink-0" />
               <span>Suporte</span>
             </span>
           </button>
