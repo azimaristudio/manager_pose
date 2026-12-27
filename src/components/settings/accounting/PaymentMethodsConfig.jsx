@@ -6,18 +6,18 @@ import SettingsListConfig from '../SettingsListConfig';
 const ACCOUNTING_SETTINGS_COLLECTION = 'app_settings';
 const ACCOUNTING_SETTINGS_DOC_ID = 'accounting_settings';
 
-const LEGACY_SEED_DEFAULT_KEYS = new Set([
+const DEFAULT_PRESET_KEYS = new Set([
   'cartao de credito',
-  'cheque bancario',
   'dinheiro',
   'transferencia bancaria',
+  'pix',
 ]);
 
 export const DEFAULT_PAYMENT_METHODS = [
-  { id: 'pm-1', name: 'Cartão de Crédito', label: 'Cartão de Crédito', isDefault: false },
+  { id: 'pm-1', name: 'Cartão de Crédito', label: 'Cartão de Crédito', isDefault: true },
   { id: 'pm-2', name: 'Cheque Bancário', label: 'Cheque Bancário', isDefault: false },
-  { id: 'pm-3', name: 'Dinheiro', label: 'Dinheiro', isDefault: false },
-  { id: 'pm-4', name: 'Transferência Bancária', label: 'Transferência Bancária', isDefault: false },
+  { id: 'pm-3', name: 'Dinheiro', label: 'Dinheiro', isDefault: true },
+  { id: 'pm-4', name: 'Transferência Bancária', label: 'Transferência Bancária', isDefault: true },
   { id: 'pm-5', name: 'Pix', label: 'Pix', isDefault: true },
 ];
 
@@ -28,10 +28,6 @@ function normalizeKey(value) {
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-function isPixItem(item) {
-  return item?.id === 'pm-5' || normalizeKey(item?.label ?? item?.name) === 'pix';
 }
 
 function isChequeBancarioItem(item) {
@@ -61,39 +57,19 @@ export function migratePaymentMethods(rawItems, migrations = {}) {
     };
   });
 
-  if (migrations?.v1_pix_only_default) {
+  if (migrations?.v2_cheque_non_default_others_default) {
     return { items, needsPersist: labelChanged };
   }
-
-  const pixItem = items.find(isPixItem);
-  const hasLegacySeedDefaults =
-    Boolean(pixItem && !pixItem.isDefault) &&
-    items.some(
-      (item) =>
-        item.isDefault &&
-        LEGACY_SEED_DEFAULT_KEYS.has(normalizeKey(item.label ?? item.name))
-    );
 
   items = items.map((item) => {
     if (isChequeBancarioItem(item)) {
       return { ...item, isDefault: false };
     }
-    if (hasLegacySeedDefaults) {
-      if (isPixItem(item)) {
-        return { ...item, isDefault: true };
-      }
-      if (LEGACY_SEED_DEFAULT_KEYS.has(normalizeKey(item.label ?? item.name))) {
-        return { ...item, isDefault: false };
-      }
+    if (DEFAULT_PRESET_KEYS.has(normalizeKey(item.label ?? item.name))) {
+      return { ...item, isDefault: true };
     }
     return item;
   });
-
-  if (!items.some((item) => item.isDefault)) {
-    items = items.map((item) =>
-      isPixItem(item) ? { ...item, isDefault: true } : item
-    );
-  }
 
   return { items, needsPersist: true };
 }
@@ -135,7 +111,7 @@ export default function PaymentMethodsConfig() {
               paymentMethods: migratedItems,
               migrations: {
                 ...migrations,
-                v1_pix_only_default: true,
+                v2_cheque_non_default_others_default: true,
               },
               updatedAt: serverTimestamp(),
             },
@@ -167,7 +143,7 @@ export default function PaymentMethodsConfig() {
         {
           paymentMethods: nextItems,
           migrations: {
-            v1_pix_only_default: true,
+            v2_cheque_non_default_others_default: true,
           },
           updatedAt: serverTimestamp(),
         },
@@ -190,7 +166,7 @@ export default function PaymentMethodsConfig() {
       onResetDefaults={handleResetDefaults}
       saving={saving}
       inputType="checkbox"
-      defaultTagText="default"
+      defaultTagText="padrão"
       showInfoBanner={false}
       selectionLabel="Selection"
       showDefaultAction={true}

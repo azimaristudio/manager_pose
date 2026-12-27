@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import {
   User,
   Briefcase,
-  Mail,
+  Send,
   DollarSign,
   Calendar,
   ChevronRight,
@@ -11,14 +11,14 @@ import {
 } from 'lucide-react';
 import TalentsSettings from './TalentsSettings';
 import ClientsSettings from './ClientsSettings';
-import WebmailSettings from './WebmailSettings';
+import EnviosSettings from './EnviosSettings';
 import AccountingSettings from './AccountingSettings';
 import CalendarSettings from './CalendarSettings';
 
 export const SETTINGS_MAIN_TABS = [
   { key: 'talentos', label: 'Talentos', Icon: User },
   { key: 'clientes', label: 'Clientes', Icon: Briefcase },
-  { key: 'webmail', label: 'Webmail', Icon: Mail },
+  { key: 'envios', label: 'Envios', Icon: Send },
   { key: 'contabilidade', label: 'Contabilidade', Icon: DollarSign },
   { key: 'calendario', label: 'Calendário', Icon: Calendar },
 ];
@@ -26,13 +26,32 @@ export const SETTINGS_MAIN_TABS = [
 const MAIN_TAB_COMPONENTS = {
   talentos: TalentsSettings,
   clientes: ClientsSettings,
-  webmail: WebmailSettings,
+  envios: EnviosSettings,
+  webmail: EnviosSettings,
   contabilidade: AccountingSettings,
   calendario: CalendarSettings,
 };
 
+function resolveTabFromSearch(search) {
+  const params = new URLSearchParams(search || '');
+  const raw = String(params.get('tab') || '').trim().toLowerCase();
+  if (!raw) return null;
+  if (raw === 'webmail') return 'envios';
+  return SETTINGS_MAIN_TABS.some((t) => t.key === raw) ? raw : null;
+}
+
 export default function SettingsLayout({ talents = [] }) {
-  const [activeMainTab, setActiveMainTab] = useState('talentos');
+  const location = useLocation();
+  const [activeMainTab, setActiveMainTab] = useState(
+    () => resolveTabFromSearch(location.search) || 'talentos'
+  );
+
+  useEffect(() => {
+    const nextTab = resolveTabFromSearch(location.search);
+    if (nextTab) {
+      setActiveMainTab(nextTab);
+    }
+  }, [location.search]);
 
   const ActiveTabContent = MAIN_TAB_COMPONENTS[activeMainTab];
   const currentTabObj = SETTINGS_MAIN_TABS.find(
