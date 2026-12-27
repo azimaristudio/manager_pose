@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import {
   BrowserRouter,
@@ -16,17 +16,29 @@ import Contacts from './components/Contacts';
 import AddContact from './components/AddContact';
 import ProjectsList from './components/projects/ProjectsList';
 import MyAccount from './components/MyAccount';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
-const CompoMakeEditor = lazy(() => import('./components/CompoMakeEditor'));
-const AccountingLayout = lazy(() =>
-  import('./components/accounting/AccountingLayout')
+const CompoMakeEditor = lazyWithRetry(
+  () => import('./components/CompoMakeEditor'),
+  'compomake'
 );
-const WebmailLayout = lazy(() => import('./components/webmail/WebmailLayout'));
-const CalendarView = lazy(() => import('./components/calendar/CalendarView'));
-const StatisticsLayout = lazy(() =>
-  import('./components/statistics/StatisticsLayout')
+const AccountingLayout = lazyWithRetry(
+  () => import('./components/accounting/AccountingLayout'),
+  'accounting'
 );
-const Suporte = lazy(() => import('./pages/Suporte'));
+const WebmailLayout = lazyWithRetry(
+  () => import('./components/webmail/WebmailLayout'),
+  'webmail'
+);
+const CalendarView = lazyWithRetry(
+  () => import('./components/calendar/CalendarView'),
+  'calendar'
+);
+const StatisticsLayout = lazyWithRetry(
+  () => import('./components/statistics/StatisticsLayout'),
+  'statistics'
+);
+const Suporte = lazyWithRetry(() => import('./pages/Suporte'), 'suporte');
 
 function LazyModuleFallback() {
   return (
