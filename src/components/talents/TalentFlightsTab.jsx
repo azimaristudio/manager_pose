@@ -56,7 +56,7 @@ export default function TalentFlightsTab({
       .filter((item) => item && typeof item === 'object')
       .map((item, idx) => ({
         id: item.id || `legacy-voo-${idx}`,
-        title: item.title || item.name || `Vôo #${idx + 1}`,
+        title: item.title || item.name || `Voo #${idx + 1}`,
         dateKey: item.date || item.dateKey || '—',
         dateIso: dateKeyToIso(item.date || item.dateKey || ''),
         endDateKey: item.endDate || '',
@@ -86,43 +86,85 @@ export default function TalentFlightsTab({
     onModalOpenChange?.(false);
   };
 
+  const findLinkedForaEvents = (flightId, flightObj = null) => {
+    const targetId = flightId ? String(flightId) : '';
+    const linkedForaId = flightObj?.linkedForaEventId
+      ? String(flightObj.linkedForaEventId)
+      : '';
+    return (Array.isArray(calendarEvents) ? calendarEvents : []).filter(
+      (ev) =>
+        ev &&
+        !ev.readOnly &&
+        ((targetId && String(ev.linkedFlightEventId || '') === targetId) ||
+          (linkedForaId && String(ev.id || '') === linkedForaId))
+    );
+  };
+
+  const buildLinkedForaPayload = (payload, flightId) => {
+    const foraStartIso =
+      payload.dateIso || dateKeyToIso(payload.departureDate);
+    const foraEndIso =
+      payload.endDateIso || dateKeyToIso(payload.returnDate) || foraStartIso;
+    return {
+      type: 'Fora',
+      categoryKey: 'fora',
+      dotColor: 'bg-[#EF4444]',
+      title: payload.talentName
+        ? `Fora (${payload.destination || 'Viagem'}) - ${payload.talentName}`
+        : 'Fora',
+      talentId: payload.talentId,
+      talentName: payload.talentName,
+      dateIso: foraStartIso,
+      dateKey: isoToDateKey(foraStartIso),
+      endDateIso: foraEndIso,
+      endDateKey: isoToDateKey(foraEndIso),
+      startTime: payload.startTime || '',
+      endTime: payload.endTime || '',
+      location: payload.destination || payload.location || '',
+      notes: `Criado automaticamente pelo voo ${payload.departureFrom || ''} → ${payload.destination || ''}`.trim(),
+      linkedFlightEventId: String(flightId),
+      source: 'flight_sync',
+    };
+  };
+
   const handleSaveFlight = async (payload) => {
     const isEdit = Boolean(flightModalState.initialEvent?.id);
 
     if (isEdit) {
-      await updateCalendarEvent(
-        flightModalState.initialEvent.id,
-        payload,
-        user
+      const flightId = String(flightModalState.initialEvent.id);
+      await updateCalendarEvent(flightId, payload, user);
+      const linkedForaEvents = findLinkedForaEvents(
+        flightId,
+        flightModalState.initialEvent
       );
-    } else {
-      await createCalendarEvent(payload, user);
-
-      if (payload?.createFora) {
-        const foraStartIso =
-          payload.dateIso || dateKeyToIso(payload.departureDate);
-        const foraEndIso =
-          payload.endDateIso || dateKeyToIso(payload.returnDate) || foraStartIso;
-
-        await createCalendarEvent(
-          {
-            type: 'Fora',
-            categoryKey: 'fora',
-            dotColor: 'bg-[#EF4444]',
-            title: payload.talentName
-              ? `Fora (${payload.destination || 'Viagem'}) - ${payload.talentName}`
-              : 'Fora',
-            talentId: payload.talentId,
-            talentName: payload.talentName,
-            dateIso: foraStartIso,
-            dateKey: isoToDateKey(foraStartIso),
-            endDateIso: foraEndIso,
-            endDateKey: isoToDateKey(foraEndIso),
-            location: payload.destination || payload.location || '',
-            notes: `Criado automaticamente pelo vôo ${payload.departureFrom || ''} → ${payload.destination || ''}`.trim(),
-          },
-          user
+      if (linkedForaEvents.length > 0) {
+        const foraPayload = buildLinkedForaPayload(payload, flightId);
+        await Promise.allSettled(
+          linkedForaEvents.map((foraEv) =>
+            updateCalendarEvent(foraEv.id, { ...foraEv, ...foraPayload }, user)
+          )
         );
+      }
+    } else {
+      const createdFlight = await createCalendarEvent(payload, user);
+
+      if (payload?.createFora && createdFlight?.id) {
+        const foraPayload = buildLinkedForaPayload(payload, createdFlight.id);
+        const createdFora = await createCalendarEvent(foraPayload, user);
+        if (createdFora?.id) {
+          try {
+            await updateCalendarEvent(
+              createdFlight.id,
+              {
+                ...payload,
+                linkedForaEventId: String(createdFora.id),
+              },
+              user
+            );
+          } catch {
+            // Non-blocking: linkedFlightEventId on the Fora event already links both
+          }
+        }
       }
     }
 
@@ -132,8 +174,8 @@ export default function TalentFlightsTab({
         talentId: talent.id,
         talentName: displayName,
         actorName: resolveActorName(user),
-        details: `${isEdit ? 'Atualizou' : 'Agendou'} o vôo "${
-          payload.title || 'Vôo'
+        details: `${isEdit ? 'Atualizou' : 'Agendou'} o voo "${
+          payload.title || 'Voo'
         }" para ${displayName}.`,
       });
     } catch {
@@ -148,7 +190,13 @@ export default function TalentFlightsTab({
     setConfirmDeleteId(null);
 
     try {
+      const linkedForaEvents = findLinkedForaEvents(flight.id, flight);
       await deleteCalendarEvent(flight.id);
+      if (linkedForaEvents.length > 0) {
+        await Promise.allSettled(
+          linkedForaEvents.map((foraEv) => deleteCalendarEvent(foraEv.id))
+        );
+      }
       if (flight.eTicketKey || flight.eTicketUrl) {
         await deleteMediaFromR2([flight.eTicketKey || flight.eTicketUrl]);
       }
@@ -159,14 +207,14 @@ export default function TalentFlightsTab({
           talentId: talent.id,
           talentName: displayName,
           actorName: resolveActorName(user),
-          details: `Removeu o vôo "${flight.title || 'Vôo'}" de ${displayName}.`,
+          details: `Removeu o voo "${flight.title || 'Voo'}" de ${displayName}.`,
         });
       } catch {
         // ignore logging error
       }
     } catch (err) {
       setErrorMsg(
-        err?.message || 'Não foi possível excluir o vôo. Tente novamente.'
+        err?.message || 'Não foi possível excluir o voo. Tente novamente.'
       );
     } finally {
       setDeletingId(null);
@@ -178,7 +226,7 @@ export default function TalentFlightsTab({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-[#F4F4F5]">
-            Vôos do Talento
+            Voos do Talento
           </h3>
           <p className="text-xs text-[#A1A1AA]">
             Sincronizados em tempo real com o módulo Calendário.
@@ -202,7 +250,7 @@ export default function TalentFlightsTab({
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Novo vôo</span>
+            <span>Novo voo</span>
           </button>
         </div>
       </div>
@@ -256,7 +304,7 @@ export default function TalentFlightsTab({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-cyan-400 shrink-0" />
                       <h4 className="text-sm font-semibold text-[#F4F4F5] truncate">
-                        {flight.title || 'Vôo'}
+                        {flight.title || 'Voo'}
                       </h4>
                       {flight.flightType && (
                         <span className="px-2 py-0.5 rounded-full bg-[#09090B] border border-[#27272A] text-[10px] text-[#A1A1AA]">
@@ -324,7 +372,7 @@ export default function TalentFlightsTab({
                       <button
                         type="button"
                         onClick={() => openFlightModal(flight)}
-                        title="Editar vôo"
+                        title="Editar voo"
                         className="p-1.5 rounded-lg bg-[#09090B] border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] hover:border-zinc-500 transition-colors cursor-pointer"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -337,7 +385,7 @@ export default function TalentFlightsTab({
                             prev === flight.id ? null : flight.id
                           )
                         }
-                        title="Excluir vôo"
+                        title="Excluir voo"
                         className="p-1.5 rounded-lg bg-[#09090B] border border-[#27272A] text-[#A1A1AA] hover:text-red-400 hover:border-red-500/40 transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -368,7 +416,7 @@ export default function TalentFlightsTab({
                 {isConfirmingDelete && (
                   <div className="pt-2 border-t border-[#27272A] flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs text-red-400">
-                      Excluir este vôo também do Calendário?
+                      Excluir este voo também do Calendário?
                     </span>
                     <div className="flex items-center gap-2">
                       <button
@@ -405,10 +453,10 @@ export default function TalentFlightsTab({
           </div>
           <div className="space-y-1 max-w-sm mx-auto">
             <h3 className="text-sm font-semibold text-[#F4F4F5]">
-              Vôos — Sem registros
+              Voos — Sem registros
             </h3>
             <p className="text-xs text-[#A1A1AA] leading-relaxed">
-              Nenhuma reserva aérea cadastrada. Novos vôos criados aqui aparecem automaticamente no Calendário.
+              Nenhuma reserva aérea cadastrada. Novos voos criados aqui aparecem automaticamente no Calendário.
             </p>
           </div>
           <button
@@ -417,7 +465,7 @@ export default function TalentFlightsTab({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-semibold transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Agendar vôo</span>
+            <span>Agendar voo</span>
           </button>
         </div>
       )}

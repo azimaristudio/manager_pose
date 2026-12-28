@@ -76,6 +76,7 @@ import {
   normalizeCompositeName,
   resolveCompositeName,
 } from '../utils/compositeNaming';
+import { useTalentSettings } from '../context/TalentSettingsContext';
 
 function getTalentDisplayName(talent) {
   const raw =
@@ -321,10 +322,23 @@ export default function CompoMakeEditor({ talents = [] }) {
   const [isDragging, setIsDragging] = useState(false);
   const dragStateRef = useRef(null);
 
+  const { compoConfig } = useTalentSettings();
+  const configuredDefaultSpecIds = useMemo(() => {
+    const sets = Array.isArray(compoConfig?.sets) ? compoConfig.sets : [];
+    const defaultSet =
+      sets.find((s) => s.isDefault) ||
+      sets.find((s) => s.id === compoConfig?.activeSetId) ||
+      sets[0];
+    return Array.isArray(defaultSet?.selectedSpecIds) &&
+      defaultSet.selectedSpecIds.length > 0
+      ? defaultSet.selectedSpecIds
+      : DEFAULT_SELECTED_SPEC_IDS;
+  }, [compoConfig]);
+
   const [cardLanguage, setCardLanguage] = useState(DEFAULT_CARD_LANGUAGE);
   const [unitConfig, setUnitConfig] = useState(DEFAULT_UNIT_CONFIG);
   const [selectedSpecIds, setSelectedSpecIds] = useState(
-    DEFAULT_SELECTED_SPEC_IDS
+    configuredDefaultSpecIds
   );
   const [showAgencyContact, setShowAgencyContact] = useState(true);
   const [showDigitalCaptions, setShowDigitalCaptions] = useState(true);
@@ -465,7 +479,13 @@ export default function CompoMakeEditor({ talents = [] }) {
           : baseDefaults.filter((id) => validIds.has(id))
       );
     } else {
-      const defaults = baseDefaults.filter((id) => validIds.has(id));
+      const configuredDefaults = configuredDefaultSpecIds.filter((id) =>
+        validIds.has(id)
+      );
+      const defaults =
+        configuredDefaults.length > 0
+          ? configuredDefaults
+          : baseDefaults.filter((id) => validIds.has(id));
       setSelectedSpecIds(
         defaults.length > 0
           ? defaults
@@ -715,7 +735,7 @@ export default function CompoMakeEditor({ talents = [] }) {
     hydratedTalentKeyRef.current = null;
     setSwitchedContext(payload);
     showToast(
-      'Talento carregado no CompoMake',
+      'Talento carregado no CompositeMaker',
       `${getTalentDisplayName(payload.talent)} selecionado para edição.`
     );
   };
@@ -1463,7 +1483,7 @@ export default function CompoMakeEditor({ talents = [] }) {
           <div className="border-l-2 border-[#FAFAFA] pl-4 min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[#F4F4F5] tracking-tight leading-none">
-                CompoMake
+                CompositeMaker
               </h1>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-xs font-medium text-[#F4F4F5]">
                 {activeTalent ? talentDisplayName : 'Nenhum talento selecionado'}

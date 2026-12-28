@@ -75,27 +75,45 @@ const PRESERVED_ACRONYMS = new Set([
 ]);
 
 /**
- * Formats talent, client, and supplier names using PT-BR Title Case conventions:
- * strips emojis, collapses whitespace, keeps short Portuguese connectors lowercase
- * after the first word, capitalizes hyphenated segments, and preserves known acronyms
- * (or 2-3 letter uppercase acronyms in mixed-case inputs).
+ * Core PT-BR Title Case formatter shared by formatTitleCase and toBrazilianTitleCase.
  */
-export function formatTitleCase(value) {
+function formatTitleCaseCore(
+  value,
+  { preserveAcronyms = true, restoreCityAccents = false } = {}
+) {
   if (value === null || value === undefined) return '';
 
   const cleaned = stripEmojis(String(value)).replace(/\s+/g, ' ').trim();
   if (!cleaned) return '';
 
-  const hasLowercase = cleaned !== cleaned.toLocaleUpperCase('pt-BR');
+  if (restoreCityAccents) {
+    const accentLookupKey = cleaned
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+
+    if (BRAZILIAN_CITY_ACCENT_MAP[accentLookupKey]) {
+      return BRAZILIAN_CITY_ACCENT_MAP[accentLookupKey];
+    }
+  }
+
+  const hasLowercase =
+    preserveAcronyms && cleaned !== cleaned.toLocaleUpperCase('pt-BR');
 
   return cleaned
     .split(' ')
     .map((word, index) => {
       const upper = word.toLocaleUpperCase('pt-BR');
-      if (PRESERVED_ACRONYMS.has(upper)) {
+      const lower = word.toLocaleLowerCase('pt-BR');
+
+      if (preserveAcronyms && PRESERVED_ACRONYMS.has(upper)) {
         return upper;
       }
+      if (index > 0 && LOWERCASE_PARTICLES.has(lower)) {
+        return lower;
+      }
       if (
+        preserveAcronyms &&
         hasLowercase &&
         word.length >= 2 &&
         word.length <= 3 &&
@@ -104,10 +122,6 @@ export function formatTitleCase(value) {
         return word;
       }
 
-      const lower = word.toLocaleLowerCase('pt-BR');
-      if (index > 0 && LOWERCASE_PARTICLES.has(lower)) {
-        return lower;
-      }
       return lower
         .split('-')
         .map(capitalizeSegment)
@@ -117,39 +131,31 @@ export function formatTitleCase(value) {
 }
 
 /**
+ * Formats talent, client, and supplier names using PT-BR Title Case conventions:
+ * strips emojis, collapses whitespace, keeps short Portuguese connectors lowercase
+ * after the first word, capitalizes hyphenated segments, and preserves known acronyms
+ * (or 2-3 letter uppercase acronyms in mixed-case inputs).
+ */
+export function formatTitleCase(value, options) {
+  return formatTitleCaseCore(value, {
+    preserveAcronyms: true,
+    restoreCityAccents: false,
+    ...options,
+  });
+}
+
+/**
  * Formats a proper noun or city name using PT-BR Title Case conventions,
  * stripping emojis, collapsing extra whitespace, preserving lowercase
  * Portuguese particles after the first word, handling hyphenated names,
  * and restoring accents on common Brazilian city names.
  */
-export function toBrazilianTitleCase(value) {
-  if (value === null || value === undefined) return '';
-
-  const cleaned = stripEmojis(value).replace(/\s+/g, ' ').trim();
-  if (!cleaned) return '';
-
-  const accentLookupKey = cleaned
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-
-  if (BRAZILIAN_CITY_ACCENT_MAP[accentLookupKey]) {
-    return BRAZILIAN_CITY_ACCENT_MAP[accentLookupKey];
-  }
-
-  return cleaned
-    .split(' ')
-    .map((word, index) => {
-      const lower = word.toLocaleLowerCase('pt-BR');
-      if (index > 0 && LOWERCASE_PARTICLES.has(lower)) {
-        return lower;
-      }
-      return lower
-        .split('-')
-        .map(capitalizeSegment)
-        .join('-');
-    })
-    .join(' ');
+export function toBrazilianTitleCase(value, options) {
+  return formatTitleCaseCore(value, {
+    preserveAcronyms: false,
+    restoreCityAccents: true,
+    ...options,
+  });
 }
 
 /**

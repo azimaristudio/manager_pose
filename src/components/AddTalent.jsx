@@ -316,6 +316,18 @@ function mapMediaCategoryToSection(category) {
   return 'portfolio';
 }
 
+function normalizeAddTalentMediaCategory(rawCategory) {
+  const cat = String(rawCategory || '').trim();
+  const lower = cat.toLowerCase();
+  if (lower === 'fotos' || lower === 'portfolio' || lower === 'portfólio') {
+    return 'Book';
+  }
+  if (lower === 'polas' || lower === 'snaps' || lower === 'polaroid') {
+    return 'Polaroid / Snap';
+  }
+  return cat || 'Book';
+}
+
 function hydrateMediaFromTalent(talent) {
   if (!talent || typeof talent !== 'object') return [];
 
@@ -331,7 +343,7 @@ function hydrateMediaFromTalent(talent) {
       name: meta.name || `Foto ${hydrated.length + 1}`,
       sizeKB: meta.sizeKB || 0,
       mimeType: meta.mimeType || 'image/jpeg',
-      category: category || 'Book',
+      category: normalizeAddTalentMediaCategory(category),
       url: cleanUrl,
       previewUrl: cleanUrl,
     });
@@ -407,6 +419,17 @@ function hydrateMediaFromTalent(talent) {
       pushItem(url, 'Book', {
         id: `existing-url-${idx}`,
         name: `Foto ${idx + 1}`,
+      });
+    });
+  }
+
+  if (Array.isArray(talent.overview?.book)) {
+    talent.overview.book.forEach((item, idx) => {
+      pushItem(item, 'Book', {
+        id: (typeof item === 'object' && item?.id) || `existing-book-${idx}`,
+        name:
+          (typeof item === 'object' && (item?.title || item?.name)) ||
+          `Portfolio ${idx + 1}`,
       });
     });
   }

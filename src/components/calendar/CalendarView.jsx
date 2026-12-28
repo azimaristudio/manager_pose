@@ -31,9 +31,9 @@ import EventDetailModal from './modals/EventDetailModal';
 import DeviceSyncModal from './modals/DeviceSyncModal';
 import PageHeader from '../ui/PageHeader';
 import SlidingIndicator, { useSlidingIndicator } from '../ui/SlidingIndicator';
+import { auth } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
 import {
-  CALENDAR_EVENT_CATEGORIES,
   createCalendarEvent,
   dateKeyToIso,
   deleteCalendarEvent,
@@ -46,6 +46,13 @@ import {
   subscribeToCalendarEvents,
   updateCalendarEvent,
 } from '../../services/calendarEventsService';
+import {
+  DEFAULT_CALENDAR_SETTINGS,
+  normalizeEventTypesList,
+  resolveEventTypeVisual,
+  seedCalendarSettingsIfNeeded,
+  subscribeToCalendarSettings,
+} from '../../services/calendarSettingsService';
 import { stripEmojis } from '../../utils/fichaValidation';
 import { toBrazilianTitleCase } from '../../utils/textFormatters';
 import {
@@ -61,41 +68,30 @@ function normalizeCalendarText(val) {
     .toLowerCase();
 }
 
-const EVENT_LEGEND_ROW_1 = CALENDAR_EVENT_CATEGORIES;
-
-const EVENT_LEGEND_ROW_2 = [
-  { key: 'aniversario', label: 'Aniversário', dotColor: 'bg-[#EC4899]', modalKey: null },
+const WEEKDAY_HEADERS_MONDAY = [
+  { label: 'Seg', dayOfWeek: 1 },
+  { label: 'Ter', dayOfWeek: 2 },
+  { label: 'Qua', dayOfWeek: 3 },
+  { label: 'Qui', dayOfWeek: 4 },
+  { label: 'Sex', dayOfWeek: 5 },
+  { label: 'Sáb', dayOfWeek: 6 },
+  { label: 'Dom', dayOfWeek: 0 },
 ];
-
-const EVENT_MODAL_OPTIONS = [
-  { key: 'fora', label: 'Fora', dotColor: 'bg-[#EF4444]' },
-  { key: 'ferias', label: 'Férias', dotColor: 'bg-sky-400' },
-  { key: 'voo', label: 'Vôo', dotColor: 'bg-cyan-400' },
-  { key: 'opcao', label: 'Opção', dotColor: 'bg-orange-400' },
-  { key: 'proupa', label: 'P. Roupa', dotColor: 'bg-emerald-400' },
-  { key: 'trabalho', label: 'Trabalho', dotColor: 'bg-blue-400' },
-  { key: 'visita', label: 'Visita', dotColor: 'bg-teal-400' },
+const WEEKDAY_HEADERS_SUNDAY = [
+  { label: 'Dom', dayOfWeek: 0 },
+  { label: 'Seg', dayOfWeek: 1 },
+  { label: 'Ter', dayOfWeek: 2 },
+  { label: 'Qua', dayOfWeek: 3 },
+  { label: 'Qui', dayOfWeek: 4 },
+  { label: 'Sex', dayOfWeek: 5 },
+  { label: 'Sáb', dayOfWeek: 6 },
 ];
-
-const ACTIVITY_ACCENT_HEX = {
-  casting: '#fbbf24',
-  callback: '#A855F7',
-  opcao: '#fb923c',
-  proupa: '#34d399',
-  trabalho: '#60a5fa',
-  ensaio: '#D97706',
-  fora: '#EF4444',
-  ferias: '#38bdf8',
-  compromisso: 'var(--calendar-compromisso-accent)',
-  visita: '#2dd4bf',
-  evento: '#FB7185',
-  voo: '#22d3ee',
-  contrato_internacional: '#a3e635',
-  aniversario: '#EC4899',
-  default: '#a1a1aa',
+const WEEKDAY_SHORT_BY_DAY = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const VIEW_KEY_TO_MODE = {
+  mes: 'MÊS',
+  semana: 'SEMANA',
+  dia: 'DIA',
 };
-
-const WEEKDAY_HEADERS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 const WEEKDAY_FULL_PT = [
   'Domingo',
   'Segunda-feira',
@@ -121,12 +117,15 @@ const MONTH_NAMES_PT = [
   'Dezembro',
 ];
 
-function buildMonthGrid(currentDate, todayKey) {
+function buildMonthGrid(currentDate, todayKey, weekStartsOn = 'monday') {
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
   const firstDayOfMonth = new Date(year, month, 1);
-  const startOffset = (firstDayOfMonth.getDay() + 6) % 7;
+  const startOffset =
+    weekStartsOn === 'sunday'
+      ? firstDayOfMonth.getDay()
+      : (firstDayOfMonth.getDay() + 6) % 7;
 
   const daysInCurrentMonth = new Date(year, month + 1, 0).getDate();
   const daysInPrevMonth = new Date(year, month, 0).getDate();
@@ -147,6 +146,7 @@ function buildMonthGrid(currentDate, todayKey) {
       day: dayNum,
       month: m,
       year: y,
+      dayOfWeek: d.getDay(),
       dateKey,
       isoDate,
       isCurrentMonth: false,
@@ -162,6 +162,7 @@ function buildMonthGrid(currentDate, todayKey) {
       day: dayNum,
       month,
       year,
+      dayOfWeek: d.getDay(),
       dateKey,
       isoDate,
       isCurrentMonth: true,
@@ -180,6 +181,7 @@ function buildMonthGrid(currentDate, todayKey) {
       day: dayNum,
       month: m,
       year: y,
+      dayOfWeek: d.getDay(),
       dateKey,
       isoDate,
       isCurrentMonth: false,
@@ -195,20 +197,21 @@ function buildMonthGrid(currentDate, todayKey) {
   return weeks;
 }
 
-function buildWeekDays(currentDate, todayKey) {
+function buildWeekDays(currentDate, todayKey, weekStartsOn = 'monday') {
   const base = new Date(
     currentDate.getFullYear(),
     currentDate.getMonth(),
     currentDate.getDate()
   );
-  const dayOfWeek = (base.getDay() + 6) % 7; // Monday = 0
-  const monday = new Date(base);
-  monday.setDate(base.getDate() - dayOfWeek);
+  const dayOfWeekOffset =
+    weekStartsOn === 'sunday' ? base.getDay() : (base.getDay() + 6) % 7;
+  const weekStart = new Date(base);
+  weekStart.setDate(base.getDate() - dayOfWeekOffset);
 
   const days = [];
   for (let i = 0; i < 7; i += 1) {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + i);
+    const d = new Date(weekStart);
+    d.setDate(weekStart.getDate() + i);
     const dateKey = formatDateKeyFromDate(d);
     const isoDate = formatDateIsoFromDate(d);
     days.push({
@@ -216,7 +219,8 @@ function buildWeekDays(currentDate, todayKey) {
       day: d.getDate(),
       month: d.getMonth(),
       year: d.getFullYear(),
-      weekdayShort: WEEKDAY_HEADERS[i],
+      dayOfWeek: d.getDay(),
+      weekdayShort: WEEKDAY_SHORT_BY_DAY[d.getDay()],
       weekdayFull: WEEKDAY_FULL_PT[d.getDay()],
       dateKey,
       isoDate,
@@ -260,7 +264,7 @@ function getEventChipMeta(ev) {
 }
 
 export default function CalendarView({ talents = [] }) {
-  const { user } = useAuth();
+  const { user, authLoading } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -274,6 +278,10 @@ export default function CalendarView({ talents = [] }) {
 
   const [activeViewMode, setActiveViewMode] = useState('MÊS');
   const viewModeIndicator = useSlidingIndicator(activeViewMode);
+  const [calendarSettings, setCalendarSettings] = useState(
+    DEFAULT_CALENDAR_SETTINGS
+  );
+  const hasUserChangedViewRef = useRef(false);
   const [searchDateInput, setSearchDateInput] = useState('');
 
   const [isAddDropdownOpen, setIsAddDropdownOpen] = useState(false);
@@ -386,6 +394,16 @@ export default function CalendarView({ talents = [] }) {
   };
 
   useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
+      setFirestoreEvents([]);
+      setEventsLoading(false);
+      return undefined;
+    }
+
     setEventsLoading(true);
     setEventsError('');
     const unsubscribe = subscribeToCalendarEvents(
@@ -399,8 +417,30 @@ export default function CalendarView({ talents = [] }) {
         setEventsLoading(false);
       }
     );
-    return () => unsubscribe();
-  }, []);
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [user?.uid, authLoading]);
+
+  useEffect(() => {
+    if (authLoading || !user || !auth.currentUser) {
+      return undefined;
+    }
+
+    seedCalendarSettingsIfNeeded(user);
+    const unsubscribe = subscribeToCalendarSettings((nextSettings) => {
+      setCalendarSettings(nextSettings);
+      if (!hasUserChangedViewRef.current) {
+        const mappedMode =
+          VIEW_KEY_TO_MODE[nextSettings?.view?.defaultView] || 'MÊS';
+        setActiveViewMode(mappedMode);
+      }
+    });
+
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [user?.uid, authLoading]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -538,9 +578,53 @@ export default function CalendarView({ talents = [] }) {
     [user]
   );
 
+  const configuredEventTypes = useMemo(
+    () => normalizeEventTypesList(calendarSettings?.eventTypes),
+    [calendarSettings?.eventTypes]
+  );
+
+  const activeEventTypes = useMemo(
+    () => configuredEventTypes.filter((item) => item.active !== false),
+    [configuredEventTypes]
+  );
+
+  const creatableEventTypes = useMemo(
+    () => activeEventTypes.filter((item) => !item.isSystem),
+    [activeEventTypes]
+  );
+
+  const weekStartsOn =
+    calendarSettings?.view?.weekStartsOn === 'sunday' ? 'sunday' : 'monday';
+  const showWeekends = calendarSettings?.view?.showWeekends !== false;
+  const showBirthdaysByDefault =
+    calendarSettings?.view?.showBirthdaysByDefault !== false;
+  const showFlightsByDefault =
+    calendarSettings?.view?.showFlightsByDefault !== false;
+
+  const visibleWeekdayHeaders = useMemo(() => {
+    const base =
+      weekStartsOn === 'sunday'
+        ? WEEKDAY_HEADERS_SUNDAY
+        : WEEKDAY_HEADERS_MONDAY;
+    return showWeekends
+      ? base
+      : base.filter((d) => d.dayOfWeek !== 0 && d.dayOfWeek !== 6);
+  }, [weekStartsOn, showWeekends]);
+
   const filteredEvents = useMemo(() => {
     const q = normalizeCalendarText(talentSearch);
     return allEvents.filter((ev) => {
+      if (activityFilter === 'Todas as atividades') {
+        const isBirthday =
+          ev?.source === 'birthday' ||
+          normalizeCalendarText(ev?.type) === 'aniversario';
+        const isFlight =
+          normalizeCalendarText(ev?.categoryKey) === 'voo' ||
+          normalizeCalendarText(ev?.type) === 'voo';
+        if (isBirthday && !showBirthdaysByDefault) return false;
+        if (isFlight && !showFlightsByDefault) return false;
+      }
+
       if (selectedTalentOption) {
         const evTalentId = String(ev.talentId || '').trim();
         if (evTalentId) {
@@ -591,7 +675,8 @@ export default function CalendarView({ talents = [] }) {
 
       if (activityFilter !== 'Todas as atividades') {
         if (
-          String(ev?.type || '').toLowerCase() !== activityFilter.toLowerCase()
+          normalizeCalendarText(ev?.type) !==
+          normalizeCalendarText(activityFilter)
         ) {
           return false;
         }
@@ -615,6 +700,8 @@ export default function CalendarView({ talents = [] }) {
     user?.uid,
     activityFilter,
     divisionFilter,
+    showBirthdaysByDefault,
+    showFlightsByDefault,
   ]);
 
   const hasActiveSidebarFilters =
@@ -668,6 +755,8 @@ export default function CalendarView({ talents = [] }) {
     userFilter,
     activityFilter,
     divisionFilter,
+    showBirthdaysByDefault,
+    showFlightsByDefault,
   ]);
 
   const hasAnyActiveFilter = activeFilterChips.length > 0;
@@ -741,15 +830,19 @@ export default function CalendarView({ talents = [] }) {
     }
   };
 
-  const dynamicWeeksGrid = useMemo(
-    () => buildMonthGrid(currentDate, todayKey),
-    [currentDate, todayKey]
-  );
+  const dynamicWeeksGrid = useMemo(() => {
+    const weeks = buildMonthGrid(currentDate, todayKey, weekStartsOn);
+    if (showWeekends) return weeks;
+    return weeks.map((week) =>
+      week.filter((cell) => cell.dayOfWeek !== 0 && cell.dayOfWeek !== 6)
+    );
+  }, [currentDate, todayKey, weekStartsOn, showWeekends]);
 
-  const currentWeekDays = useMemo(
-    () => buildWeekDays(currentDate, todayKey),
-    [currentDate, todayKey]
-  );
+  const currentWeekDays = useMemo(() => {
+    const days = buildWeekDays(currentDate, todayKey, weekStartsOn);
+    if (showWeekends) return days;
+    return days.filter((d) => d.dayOfWeek !== 0 && d.dayOfWeek !== 6);
+  }, [currentDate, todayKey, weekStartsOn, showWeekends]);
 
   const currentDayKey = useMemo(
     () => formatDateKeyFromDate(currentDate),
@@ -817,40 +910,78 @@ export default function CalendarView({ talents = [] }) {
     setActiveModalKey(modalKey);
   }, []);
 
+  const findLinkedForaEvents = (flightId, flightObj = null) => {
+    const targetId = flightId ? String(flightId) : '';
+    const linkedForaId = flightObj?.linkedForaEventId
+      ? String(flightObj.linkedForaEventId)
+      : '';
+    return firestoreEvents.filter(
+      (ev) =>
+        ev &&
+        !ev.readOnly &&
+        ((targetId && String(ev.linkedFlightEventId || '') === targetId) ||
+          (linkedForaId && String(ev.id || '') === linkedForaId))
+    );
+  };
+
+  const buildLinkedForaFromFlight = (eventPayload, flightId) => {
+    const foraStartIso =
+      eventPayload.dateIso || dateKeyToIso(eventPayload.departureDate);
+    const foraEndIso =
+      eventPayload.endDateIso ||
+      dateKeyToIso(eventPayload.returnDate) ||
+      foraStartIso;
+    return {
+      type: 'Fora',
+      categoryKey: 'fora',
+      dotColor: 'bg-[#EF4444]',
+      title: eventPayload.talentName
+        ? `Fora (${eventPayload.destination || 'Viagem'}) - ${eventPayload.talentName}`
+        : 'Fora',
+      dateIso: foraStartIso,
+      dateKey: eventPayload.dateKey || eventPayload.departureDate,
+      endDateIso: foraEndIso,
+      endDateKey:
+        eventPayload.endDateKey ||
+        eventPayload.returnDate ||
+        eventPayload.departureDate,
+      startTime: eventPayload.departureTime || eventPayload.startTime || '',
+      endTime: eventPayload.returnTime || eventPayload.endTime || '',
+      talentId: eventPayload.talentId || '',
+      talentName: eventPayload.talentName || '',
+      location: eventPayload.destination || eventPayload.location || '',
+      notes: `Criado automaticamente a partir do voo (${eventPayload.departureFrom || ''} → ${eventPayload.destination || ''})`,
+      linkedFlightEventId: String(flightId),
+      source: 'flight_sync',
+    };
+  };
+
   const handleSaveNewEvent = async (eventPayload) => {
     try {
-      await createCalendarEvent(eventPayload, user);
-      if (eventPayload?.type === 'Vôo' && eventPayload?.createFora) {
-        const foraStartIso =
-          eventPayload.dateIso || dateKeyToIso(eventPayload.departureDate);
-        const foraEndIso =
-          eventPayload.endDateIso ||
-          dateKeyToIso(eventPayload.returnDate) ||
-          foraStartIso;
-        await createCalendarEvent(
-          {
-            type: 'Fora',
-            categoryKey: 'fora',
-            dotColor: 'bg-[#EF4444]',
-            title: eventPayload.talentName
-              ? `Fora - ${eventPayload.talentName}`
-              : 'Fora',
-            dateIso: foraStartIso,
-            dateKey: eventPayload.dateKey || eventPayload.departureDate,
-            endDateIso: foraEndIso,
-            endDateKey:
-              eventPayload.endDateKey ||
-              eventPayload.returnDate ||
-              eventPayload.departureDate,
-            startTime: eventPayload.departureTime || '',
-            endTime: eventPayload.returnTime || '',
-            talentId: eventPayload.talentId || '',
-            talentName: eventPayload.talentName || '',
-            location: eventPayload.destination || '',
-            notes: `Criado automaticamente a partir do vôo (${eventPayload.departureFrom || ''} → ${eventPayload.destination || ''})`,
-          },
-          user
-        );
+      const created = await createCalendarEvent(eventPayload, user);
+      if (
+        (eventPayload?.categoryKey === 'voo' ||
+          eventPayload?.type === 'Voo' ||
+          eventPayload?.type === 'Vôo') &&
+        eventPayload?.createFora &&
+        created?.id
+      ) {
+        const foraPayload = buildLinkedForaFromFlight(eventPayload, created.id);
+        const createdFora = await createCalendarEvent(foraPayload, user);
+        if (createdFora?.id) {
+          try {
+            await updateCalendarEvent(
+              created.id,
+              {
+                ...eventPayload,
+                linkedForaEventId: String(createdFora.id),
+              },
+              user
+            );
+          } catch {
+            // Non-blocking
+          }
+        }
       }
       showToast('Evento salvo no calendário.');
     } catch (err) {
@@ -861,12 +992,46 @@ export default function CalendarView({ talents = [] }) {
   };
 
   const handleUpdateEvent = async (eventId, updates) => {
+    const existing = firestoreEvents.find(
+      (ev) => String(ev?.id || '') === String(eventId)
+    );
     await updateCalendarEvent(eventId, updates, user);
+    if (
+      (updates?.categoryKey === 'voo' ||
+        updates?.type === 'Voo' ||
+        updates?.type === 'Vôo' ||
+        existing?.categoryKey === 'voo' ||
+        existing?.type === 'Voo' ||
+        existing?.type === 'Vôo') &&
+      eventId
+    ) {
+      const linkedForaEvents = findLinkedForaEvents(eventId, existing);
+      if (linkedForaEvents.length > 0) {
+        const foraPayload = buildLinkedForaFromFlight(
+          { ...(existing || {}), ...(updates || {}) },
+          eventId
+        );
+        await Promise.allSettled(
+          linkedForaEvents.map((foraEv) =>
+            updateCalendarEvent(foraEv.id, { ...foraEv, ...foraPayload }, user)
+          )
+        );
+      }
+    }
     showToast('Evento atualizado.');
   };
 
   const handleDeleteEvent = async (eventId) => {
+    const existing = firestoreEvents.find(
+      (ev) => String(ev?.id || '') === String(eventId)
+    );
+    const linkedForaEvents = findLinkedForaEvents(eventId, existing);
     await deleteCalendarEvent(eventId);
+    if (linkedForaEvents.length > 0) {
+      await Promise.allSettled(
+        linkedForaEvents.map((foraEv) => deleteCalendarEvent(foraEv.id))
+      );
+    }
     showToast('Evento excluído do calendário.');
   };
 
@@ -1048,17 +1213,23 @@ export default function CalendarView({ talents = [] }) {
               <div className="px-3.5 py-2 border-b border-[#27272A] text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
                 Selecione o tipo de evento
               </div>
-              {EVENT_MODAL_OPTIONS.map((opt) => (
+              {creatableEventTypes.map((opt) => (
                 <button
                   key={opt.key}
                   type="button"
-                  onClick={() =>
-                    handleSelectEventModal(opt.key, formatDateKeyFromDate(currentDate))
-                  }
+                  onClick={() => {
+                    const targetDate = formatDateKeyFromDate(currentDate);
+                    if (opt.modalKey) {
+                      handleSelectEventModal(opt.modalKey, targetDate);
+                    } else {
+                      openQuickCreate(targetDate, opt.key);
+                    }
+                  }}
                   className="w-full px-3.5 py-2 text-left text-xs text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2.5 transition-colors cursor-pointer"
                 >
                   <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${opt.dotColor}`}
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: opt.color || '#a1a1aa' }}
                   />
                   <span>{opt.label}</span>
                 </button>
@@ -1186,12 +1357,11 @@ export default function CalendarView({ talents = [] }) {
                   <option value="Todas as atividades">
                     Todas as atividades
                   </option>
-                  {CALENDAR_EVENT_CATEGORIES.map((cat) => (
+                  {activeEventTypes.map((cat) => (
                     <option key={cat.key} value={cat.label}>
                       {cat.label}
                     </option>
                   ))}
-                  <option value="Aniversário">Aniversário</option>
                 </select>
                 <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
@@ -1354,7 +1524,10 @@ export default function CalendarView({ talents = [] }) {
                       ref={viewModeIndicator.registerItem(mode.key)}
                       type="button"
                       data-calendar-view-tab={isActive ? 'active' : 'inactive'}
-                      onClick={() => setActiveViewMode(mode.key)}
+                      onClick={() => {
+                        hasUserChangedViewRef.current = true;
+                        setActiveViewMode(mode.key);
+                      }}
                       className={`relative z-10 px-2.5 py-1 rounded-lg text-[11px] transition-colors cursor-pointer ${
                         isActive
                           ? 'text-white border border-transparent font-medium'
@@ -1421,13 +1594,13 @@ export default function CalendarView({ talents = [] }) {
 
             {isLegendOpen && (
               <div className="mt-2 flex flex-wrap items-center gap-1">
-                {EVENT_LEGEND_ROW_1.map((item) => {
+                {creatableEventTypes.map((item) => {
                   const isSelected =
                     activityFilter.toLowerCase() === item.label.toLowerCase();
                   const isDraggingThis = draggedActivity?.key === item.key;
                   return (
                     <button
-                      key={item.label}
+                      key={item.key}
                       type="button"
                       data-calendar-pill={isSelected ? 'active' : 'inactive'}
                       draggable
@@ -1507,40 +1680,44 @@ export default function CalendarView({ talents = [] }) {
                     >
                       <GripVertical className="w-2.5 h-2.5 text-[#71717A] shrink-0" />
                       <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.dotColor}`}
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: item.color || '#a1a1aa' }}
                       />
                       <span>{item.label}</span>
                     </button>
                   );
                 })}
 
-                {EVENT_LEGEND_ROW_2.map((item) => {
-                  const isSelected =
-                    activityFilter.toLowerCase() === item.label.toLowerCase();
-                  return (
-                    <button
-                      key={item.label}
-                      type="button"
-                      data-calendar-pill={isSelected ? 'active' : 'inactive'}
-                      onClick={() =>
-                        setActivityFilter((prev) =>
-                          prev === item.label ? 'Todas as atividades' : item.label
-                        )
-                      }
-                      title="Filtrar por Aniversário (sincronizado automaticamente do cadastro)"
-                      className={`border text-[10px] font-medium px-2 py-0.5 rounded-full inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#27272A] border-zinc-500 text-white'
-                          : 'bg-[#09090B] border-[#27272A] text-[#A1A1AA] hover:border-zinc-500'
-                      }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.dotColor}`}
-                      />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
+                {activeEventTypes
+                  .filter((item) => item.isSystem)
+                  .map((item) => {
+                    const isSelected =
+                      activityFilter.toLowerCase() === item.label.toLowerCase();
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        data-calendar-pill={isSelected ? 'active' : 'inactive'}
+                        onClick={() =>
+                          setActivityFilter((prev) =>
+                            prev === item.label ? 'Todas as atividades' : item.label
+                          )
+                        }
+                        title="Filtrar por Aniversário (sincronizado automaticamente do cadastro)"
+                        className={`border text-[10px] font-medium px-2 py-0.5 rounded-full inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#27272A] border-zinc-500 text-white'
+                            : 'bg-[#09090B] border-[#27272A] text-[#A1A1AA] hover:border-zinc-500'
+                        }`}
+                      >
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: item.color || '#EC4899' }}
+                        />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
               </div>
             )}
           </div>
@@ -1552,29 +1729,38 @@ export default function CalendarView({ talents = [] }) {
                 <div className="min-w-[680px]">
                   <div
                     data-calendar-grid-header="true"
-                    className="grid grid-cols-7 border-b border-[#27272A] bg-[#09090B]/70"
+                    className={`grid ${
+                      showWeekends ? 'grid-cols-7' : 'grid-cols-5'
+                    } border-b border-[#27272A] bg-[#09090B]/70`}
                   >
-                    {WEEKDAY_HEADERS.map((weekday) => (
+                    {visibleWeekdayHeaders.map((weekday) => (
                       <div
-                        key={weekday}
+                        key={weekday.label}
                         className="py-2.5 text-center text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA] border-r last:border-r-0 border-[#27272A]"
                       >
-                        {weekday}
+                        {weekday.label}
                       </div>
                     ))}
                   </div>
 
                   <div className="divide-y divide-[#27272A]">
                     {dynamicWeeksGrid.map((week, weekIdx) => (
-                      <div key={weekIdx} className="grid grid-cols-7">
+                      <div
+                        key={weekIdx}
+                        className={`grid ${
+                          showWeekends ? 'grid-cols-7' : 'grid-cols-5'
+                        }`}
+                      >
                         {week.map((cell) => {
                           const dayEvents = eventsByIsoDate.get(cell.isoDate) || [];
                           const isDropTarget =
                             Boolean(draggedActivity) && dragOverDateKey === cell.dateKey;
                           const accentHex = draggedActivity
-                            ? ACTIVITY_ACCENT_HEX[draggedActivity.key] ||
-                              ACTIVITY_ACCENT_HEX.default
-                            : ACTIVITY_ACCENT_HEX.default;
+                            ? resolveEventTypeVisual(
+                                draggedActivity,
+                                configuredEventTypes
+                              ).color
+                            : '#a1a1aa';
 
                           return (
                             <div
@@ -1655,7 +1841,11 @@ export default function CalendarView({ talents = [] }) {
                                   className="my-1 px-2 py-1 rounded-md border text-[10px] font-medium leading-tight flex items-center gap-1.5 pointer-events-none"
                                 >
                                   <span
-                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${draggedActivity.dotColor}`}
+                                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                                    style={{
+                                      backgroundColor:
+                                        draggedActivity.color || '#a1a1aa',
+                                    }}
                                   />
                                   <span className="truncate">
                                     Soltar para criar {draggedActivity.label} em{' '}
@@ -1671,6 +1861,10 @@ export default function CalendarView({ talents = [] }) {
                                 >
                                   {dayEvents.slice(0, 4).map((ev) => {
                                     const chipMeta = getEventChipMeta(ev);
+                                    const evVisual = resolveEventTypeVisual(
+                                      ev,
+                                      configuredEventTypes
+                                    );
                                     return (
                                       <button
                                         key={`${cell.dateKey}-${ev?.id || chipMeta.label}`}
@@ -1681,9 +1875,10 @@ export default function CalendarView({ talents = [] }) {
                                         className="w-full text-left bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[#F4F4F5] text-[10px] px-2 py-1 rounded-md font-medium flex items-center gap-1.5 min-w-0 cursor-pointer transition-colors"
                                       >
                                         <span
-                                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                            ev?.dotColor || 'bg-zinc-400'
-                                          }`}
+                                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                                          style={{
+                                            backgroundColor: evVisual.color,
+                                          }}
                                         />
                                         <span className="truncate min-w-0">
                                           {ev?.startTime ? `${ev.startTime} ` : ''}
@@ -1722,15 +1917,21 @@ export default function CalendarView({ talents = [] }) {
           {activeViewMode === 'SEMANA' && (
             <div className="border border-[#27272A] rounded-2xl overflow-hidden bg-[#141417]">
               <div className="overflow-x-auto">
-                <div className="min-w-[680px] grid grid-cols-7 divide-x divide-[#27272A]">
+                <div
+                  className={`min-w-[680px] grid ${
+                    showWeekends ? 'grid-cols-7' : 'grid-cols-5'
+                  } divide-x divide-[#27272A]`}
+                >
                   {currentWeekDays.map((dayObj) => {
                     const dayEvents = eventsByIsoDate.get(dayObj.isoDate) || [];
                     const isDropTarget =
                       Boolean(draggedActivity) && dragOverDateKey === dayObj.dateKey;
                     const accentHex = draggedActivity
-                      ? ACTIVITY_ACCENT_HEX[draggedActivity.key] ||
-                        ACTIVITY_ACCENT_HEX.default
-                      : ACTIVITY_ACCENT_HEX.default;
+                      ? resolveEventTypeVisual(
+                          draggedActivity,
+                          configuredEventTypes
+                        ).color
+                      : '#a1a1aa';
                     return (
                       <div
                         key={dayObj.dateKey}
@@ -1822,6 +2023,10 @@ export default function CalendarView({ talents = [] }) {
                           )}
                           {dayEvents.map((ev) => {
                             const chipMeta = getEventChipMeta(ev);
+                            const evVisual = resolveEventTypeVisual(
+                              ev,
+                              configuredEventTypes
+                            );
                             return (
                               <button
                                 key={`${dayObj.dateKey}-${ev?.id || chipMeta.label}`}
@@ -1833,9 +2038,8 @@ export default function CalendarView({ talents = [] }) {
                               >
                                 <div className="flex items-center gap-1.5 font-medium min-w-0">
                                   <span
-                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                      ev?.dotColor || 'bg-zinc-400'
-                                    }`}
+                                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: evVisual.color }}
                                   />
                                   <span className="truncate min-w-0">{chipMeta.label}</span>
                                 </div>
@@ -1860,9 +2064,11 @@ export default function CalendarView({ talents = [] }) {
             const isDayDropTarget =
               Boolean(draggedActivity) && dragOverDateKey === currentDayKey;
             const dayAccentHex = draggedActivity
-              ? ACTIVITY_ACCENT_HEX[draggedActivity.key] ||
-                ACTIVITY_ACCENT_HEX.default
-              : ACTIVITY_ACCENT_HEX.default;
+              ? resolveEventTypeVisual(
+                  draggedActivity,
+                  configuredEventTypes
+                ).color
+              : '#a1a1aa';
             return (
             <div
               data-calendar-date-key={currentDayKey}
@@ -1955,6 +2161,10 @@ export default function CalendarView({ talents = [] }) {
                 <div className="space-y-2.5">
                   {(eventsByIsoDate.get(currentDayIso) || []).map((ev) => {
                     const chipMeta = getEventChipMeta(ev);
+                    const evVisual = resolveEventTypeVisual(
+                      ev,
+                      configuredEventTypes
+                    );
                     return (
                       <button
                         key={`day-${ev?.id || chipMeta.label}`}
@@ -1967,9 +2177,8 @@ export default function CalendarView({ talents = [] }) {
                         <div className="space-y-1 min-w-0">
                           <div className="flex items-center gap-2 min-w-0">
                             <span
-                              className={`w-2 h-2 rounded-full shrink-0 ${
-                                ev?.dotColor || 'bg-zinc-400'
-                              }`}
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: evVisual.color }}
                             />
                             <span className="text-sm font-semibold text-[#F4F4F5] truncate min-w-0">
                               {chipMeta.label}
@@ -2058,6 +2267,10 @@ export default function CalendarView({ talents = [] }) {
                     <div className="space-y-2">
                       {group.events.map((ev) => {
                         const chipMeta = getEventChipMeta(ev);
+                        const evVisual = resolveEventTypeVisual(
+                          ev,
+                          configuredEventTypes
+                        );
                         return (
                           <button
                             key={`list-${group.dateKey}-${ev?.id || chipMeta.label}`}
@@ -2069,9 +2282,8 @@ export default function CalendarView({ talents = [] }) {
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <span
-                                className={`w-2 h-2 rounded-full shrink-0 ${
-                                  ev?.dotColor || 'bg-zinc-400'
-                                }`}
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: evVisual.color }}
                               />
                               <div className="min-w-0">
                                 <p className="text-xs font-semibold text-[#F4F4F5] truncate">
@@ -2144,8 +2356,15 @@ export default function CalendarView({ talents = [] }) {
                 <select
                   defaultValue=""
                   onChange={(e) => {
-                    if (e.target.value) {
-                      handleSelectEventModal(e.target.value);
+                    const selectedKey = e.target.value;
+                    if (!selectedKey) return;
+                    const found = creatableEventTypes.find(
+                      (c) => c.key === selectedKey
+                    );
+                    if (found?.modalKey) {
+                      handleSelectEventModal(found.modalKey);
+                    } else {
+                      openQuickCreate(selectedDateKey, selectedKey);
                     }
                   }}
                   className="w-full h-10 px-3 pr-8 border border-[#27272A] focus:border-zinc-400 rounded-lg bg-[#09090B] text-base sm:text-xs font-medium text-[#F4F4F5] appearance-none outline-none cursor-pointer"
@@ -2153,7 +2372,7 @@ export default function CalendarView({ talents = [] }) {
                   <option value="" disabled>
                     Selecione a categoria do evento
                   </option>
-                  {EVENT_MODAL_OPTIONS.map((opt) => (
+                  {creatableEventTypes.map((opt) => (
                     <option key={opt.key} value={opt.key}>
                       {opt.label}
                     </option>
@@ -2237,14 +2456,16 @@ export default function CalendarView({ talents = [] }) {
           ref={dragBadgeRef}
           data-calendar-drag-preview="true"
           style={{
-            '--cal-drop-accent':
-              ACTIVITY_ACCENT_HEX[draggedActivity.key] ||
-              ACTIVITY_ACCENT_HEX.default,
+            '--cal-drop-accent': resolveEventTypeVisual(
+              draggedActivity,
+              configuredEventTypes
+            ).color,
           }}
           className="fixed top-0 left-0 z-50 pointer-events-none px-3 py-1.5 rounded-full border shadow-2xl inline-flex items-center gap-2 text-xs font-medium will-change-transform"
         >
           <span
-            className={`w-2 h-2 rounded-full shrink-0 ${draggedActivity.dotColor}`}
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: draggedActivity.color || '#a1a1aa' }}
           />
           <span>{draggedActivity.label}</span>
           <span className="text-[11px] opacity-75 tabular-nums">
@@ -2259,6 +2480,7 @@ export default function CalendarView({ talents = [] }) {
         mode={detailModalState.mode}
         event={detailModalState.event}
         talents={activeTalents}
+        eventTypes={configuredEventTypes}
         eventsByIsoDate={allEventsByIsoDate}
         defaultDateIso={detailModalState.defaultDateIso || ''}
         defaultCategoryKey={detailModalState.defaultCategoryKey || ''}

@@ -65,10 +65,14 @@ export default function StatisticsLayout({
   talents: propTalents = [],
   contactsData: propContacts = null,
   packages: propPackages = [],
+  projects: propProjects = null,
   workspaceName = 'Évora Models',
 }) {
-  const { user, userProfile } = useAuth();
-  const { entries: liveAccountingEntries } = useAccounting();
+  const { user, userProfile, authLoading } = useAuth();
+  const {
+    entries: liveAccountingEntries,
+    loading: accountingLoading,
+  } = useAccounting();
   const defaultRange = useMemo(() => getDefaultYearRange(), []);
   const agencyContext = useMemo(
     () =>
@@ -85,7 +89,7 @@ export default function StatisticsLayout({
 
   const [dateFrom, setDateFrom] = useState(defaultRange.from);
   const [dateTo, setDateTo] = useState(defaultRange.to);
-  const [currency, setCurrency] = useState('BRL - Brazil Real');
+  const [currency, setCurrency] = useState('BRL - Real Brasileiro');
   const [gender, setGender] = useState('Todos');
   const [booker, setBooker] = useState('Todos');
   const [responsibleBooker, setResponsibleBooker] = useState('Qualquer');
@@ -99,7 +103,7 @@ export default function StatisticsLayout({
   const [appliedFilters, setAppliedFilters] = useState({
     dateFrom: defaultRange.from,
     dateTo: defaultRange.to,
-    currency: 'BRL - Brazil Real',
+    currency: 'BRL - Real Brasileiro',
     gender: 'Todos',
     booker: 'Todos',
     responsibleBooker: 'Qualquer',
@@ -153,10 +157,15 @@ export default function StatisticsLayout({
         fallbackPackages: propPackages,
         agencyContext,
       });
-      setSnapshot(nextSnapshot);
-      if (nextSnapshot.partialErrors.length > 0) {
+      if (nextSnapshot && typeof nextSnapshot === 'object') {
+        setSnapshot(nextSnapshot);
+      }
+      const partialErrors = Array.isArray(nextSnapshot?.partialErrors)
+        ? nextSnapshot.partialErrors
+        : [];
+      if (partialErrors.length > 0) {
         setLoadError(
-          `Algumas coleções não puderam ser carregadas (${nextSnapshot.partialErrors.join(', ')}). Exibindo dados disponíveis.`
+          `Algumas coleções não puderam ser carregadas (${partialErrors.join(', ')}). Exibindo dados disponíveis.`
         );
       }
     } catch (err) {
@@ -170,8 +179,13 @@ export default function StatisticsLayout({
   }, [propTalents, propContacts, propPackages, agencyContext]);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      setIsLoading(false);
+      return;
+    }
     loadStatisticsData();
-  }, [user?.uid]);
+  }, [user?.uid, authLoading]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -185,48 +199,61 @@ export default function StatisticsLayout({
 
   const effectiveTalents = useMemo(
     () =>
-      snapshot.talents.length > 0
-        ? snapshot.talents
-        : Array.isArray(propTalents)
+      Array.isArray(propTalents) && propTalents.length > 0
         ? propTalents
+        : Array.isArray(snapshot?.talents)
+        ? snapshot.talents
         : [],
-    [snapshot.talents, propTalents]
+    [propTalents, snapshot?.talents]
   );
 
   const effectivePackages = useMemo(
     () =>
-      snapshot.packages.length > 0
-        ? snapshot.packages
-        : Array.isArray(propPackages)
+      Array.isArray(propPackages) && propPackages.length > 0
         ? propPackages
+        : Array.isArray(snapshot?.packages)
+        ? snapshot.packages
         : [],
-    [snapshot.packages, propPackages]
+    [propPackages, snapshot?.packages]
   );
 
   const effectiveContacts = useMemo(() => {
-    const snapCount =
-      (snapshot.contactsData?.clientes?.length || 0) +
-      (snapshot.contactsData?.fornecedores?.length || 0) +
-      (snapshot.contactsData?.outros?.length || 0);
-    if (snapCount > 0) return snapshot.contactsData;
-    return propContacts || snapshot.contactsData;
-  }, [snapshot.contactsData, propContacts]);
+    const propCount =
+      (propContacts?.clientes?.length || 0) +
+      (propContacts?.fornecedores?.length || 0) +
+      (propContacts?.outros?.length || 0);
+    if (propCount > 0) return propContacts;
+    return (
+      snapshot?.contactsData ||
+      propContacts || { clientes: [], fornecedores: [], outros: [] }
+    );
+  }, [propContacts, snapshot?.contactsData]);
+
+  const effectiveProjects = useMemo(
+    () =>
+      Array.isArray(propProjects) && propProjects.length > 0
+        ? propProjects
+        : Array.isArray(snapshot?.projects)
+        ? snapshot.projects
+        : [],
+    [propProjects, snapshot?.projects]
+  );
 
   const availableBookers = useMemo(
     () =>
       extractAvailableBookers({
         talents: effectiveTalents,
         contactsData: effectiveContacts,
-        projects: snapshot.projects,
-        calendarEvents: snapshot.calendarEvents,
+        projects: effectiveProjects,
+        calendarEvents: snapshot?.calendarEvents || [],
         packages: effectivePackages,
         currentUser: user,
       }),
     [
       effectiveTalents,
       effectiveContacts,
-      snapshot.projects,
-      snapshot.calendarEvents,
+      effectiveProjects,
+      snapshot?.calendarEvents,
       effectivePackages,
       user,
     ]
@@ -239,13 +266,24 @@ export default function StatisticsLayout({
     [activeRankingSubMenu]
   );
 
-  const effectiveAccountingEntries = useMemo(
-    () =>
-      Array.isArray(liveAccountingEntries) && liveAccountingEntries.length > 0
-        ? liveAccountingEntries
-        : snapshot.accountingEntries || [],
-    [liveAccountingEntries, snapshot.accountingEntries]
-  );
+  const effectiveAccountingEntries = useMemo(() => {
+    if (!accountingLoading && Array.isArray(liveAccountingEntries)) {
+      return liveAccountingEntries;
+    }
+    if (
+      Array.isArray(liveAccountingEntries) &&
+      liveAccountingEntries.length > 0
+    ) {
+      return liveAccountingEntries;
+    }
+    return Array.isArray(snapshot?.accountingEntries)
+      ? snapshot.accountingEntries
+      : [];
+  }, [
+    accountingLoading,
+    liveAccountingEntries,
+    snapshot?.accountingEntries,
+  ]);
 
   const rankingStats = useMemo(
     () =>
@@ -253,9 +291,9 @@ export default function StatisticsLayout({
         dimension: activeRankingSubMenu,
         talents: effectiveTalents,
         contactsData: effectiveContacts,
-        projects: snapshot.projects,
+        projects: effectiveProjects,
         packages: effectivePackages,
-        calendarEvents: snapshot.calendarEvents,
+        calendarEvents: snapshot?.calendarEvents || [],
         accountingEntries: effectiveAccountingEntries,
         filters: appliedFilters,
         currentUser: user,
@@ -265,15 +303,46 @@ export default function StatisticsLayout({
       activeRankingSubMenu,
       effectiveTalents,
       effectiveContacts,
-      snapshot.projects,
+      effectiveProjects,
       effectivePackages,
-      snapshot.calendarEvents,
+      snapshot?.calendarEvents,
       effectiveAccountingEntries,
       appliedFilters,
       user,
       agencyContext,
     ]
   );
+
+  const rankingRows = Array.isArray(rankingStats?.rows) ? rankingStats.rows : [];
+  const rankingTotalRevenue = Number(rankingStats?.totalRevenue) || 0;
+  const rankingTotalJobs = Number(rankingStats?.totalJobs) || 0;
+  const rankingTotalPackages = Number(rankingStats?.totalPackages) || 0;
+  const rankingHasFinancialRecords = Boolean(rankingStats?.hasFinancialRecords);
+
+  const handleSelectRankingSubMenu = useCallback((nextKey) => {
+    setActiveRankingSubMenu(nextKey);
+    if (nextKey === 'departamentos') {
+      setBooker('Todos');
+      setResponsibleBooker('Qualquer');
+      setGender('Todos');
+      setShowActiveTalentsWithoutJobs(false);
+      setAppliedFilters((prev) => ({
+        ...prev,
+        booker: 'Todos',
+        responsibleBooker: 'Qualquer',
+        gender: 'Todos',
+        showActiveTalentsWithoutJobs: false,
+      }));
+    } else if (nextKey === 'clientes') {
+      setGender('Todos');
+      setShowActiveTalentsWithoutJobs(false);
+      setAppliedFilters((prev) => ({
+        ...prev,
+        gender: 'Todos',
+        showActiveTalentsWithoutJobs: false,
+      }));
+    }
+  }, []);
 
   const showPackagesColumn =
     activeRankingSubMenu === 'clientes' ||
@@ -282,17 +351,26 @@ export default function StatisticsLayout({
   const currencyCode = normalizeCurrencyCode(appliedFilters.currency);
 
   const handleApplyAndLoad = async () => {
+    const effectiveBooker =
+      activeRankingSubMenu === 'departamentos' ? 'Todos' : booker;
+    const effectiveResponsibleBooker =
+      activeRankingSubMenu === 'departamentos' ? 'Qualquer' : responsibleBooker;
+    const effectiveGender =
+      activeRankingSubMenu === 'talentos' ? gender : 'Todos';
     const nextFilters = {
       dateFrom: stripEmojis(dateFrom).trim(),
       dateTo: stripEmojis(dateTo).trim(),
       currency,
-      gender,
-      booker,
-      responsibleBooker,
+      gender: effectiveGender,
+      booker: effectiveBooker,
+      responsibleBooker: effectiveResponsibleBooker,
       jobType,
       analyzeByClosingDate,
       classificationLimit,
-      showActiveTalentsWithoutJobs,
+      showActiveTalentsWithoutJobs:
+        activeRankingSubMenu === 'talentos'
+          ? showActiveTalentsWithoutJobs
+          : false,
       includeExtraCommission,
     };
     setDateFrom(nextFilters.dateFrom);
@@ -303,7 +381,7 @@ export default function StatisticsLayout({
 
   const handleExport = (format) => {
     setIsExportDropdownOpen(false);
-    if (rankingStats.rows.length === 0) {
+    if (rankingRows.length === 0) {
       showFeedback(
         'warning',
         'Não há linhas filtradas para exportar no período selecionado.'
@@ -314,17 +392,17 @@ export default function StatisticsLayout({
     const ok =
       format === 'json'
         ? exportRankingToJson({
-            rows: rankingStats.rows,
+            rows: rankingRows,
             dimension: activeRankingSubMenu,
             dimensionLabel: currentRankingConfig.tableColumnHeader,
             currencyCode,
             dateFrom: appliedFilters.dateFrom,
             dateTo: appliedFilters.dateTo,
-            totalRevenue: rankingStats.totalRevenue,
-            totalJobs: rankingStats.totalJobs,
+            totalRevenue: rankingTotalRevenue,
+            totalJobs: rankingTotalJobs,
           })
         : exportRankingToCsv({
-            rows: rankingStats.rows,
+            rows: rankingRows,
             dimension: activeRankingSubMenu,
             dimensionLabel: currentRankingConfig.tableColumnHeader,
             currencyCode,
@@ -333,8 +411,8 @@ export default function StatisticsLayout({
     if (ok) {
       showFeedback(
         'success',
-        `Ranking exportado em ${format.toUpperCase()} (${rankingStats.rows.length} ${
-          rankingStats.rows.length === 1 ? 'registro' : 'registros'
+        `Ranking exportado em ${format.toUpperCase()} (${rankingRows.length} ${
+          rankingRows.length === 1 ? 'registro' : 'registros'
         }).`
       );
     }
@@ -423,7 +501,7 @@ export default function StatisticsLayout({
                   key={sub.key}
                   type="button"
                   data-stats-rail-item={isSubActive ? 'active' : 'inactive'}
-                  onClick={() => setActiveRankingSubMenu(sub.key)}
+                  onClick={() => handleSelectRankingSubMenu(sub.key)}
                   aria-current={isSubActive ? 'page' : undefined}
                   className={`relative w-auto lg:w-full whitespace-nowrap text-left px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer inline-flex items-center gap-2.5 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60 ${
                     isSubActive
@@ -505,8 +583,8 @@ export default function StatisticsLayout({
                     onChange={(e) => setCurrency(e.target.value)}
                     className="w-full h-9 px-3 pr-7 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] appearance-none outline-none cursor-pointer"
                   >
-                    <option value="BRL - Brazil Real">BRL - Brazil Real</option>
-                    <option value="USD - US Dollar">USD - US Dollar</option>
+                    <option value="BRL - Real Brasileiro">BRL - Real Brasileiro</option>
+                    <option value="USD - Dólar Americano">USD - Dólar Americano</option>
                     <option value="EUR - Euro">EUR - Euro</option>
                   </select>
                   <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -735,23 +813,22 @@ export default function StatisticsLayout({
                 </p>
                 <p className="text-[11px] text-zinc-500 mt-0.5 tabular-nums">
                   {appliedFilters.dateFrom || 'Início'} —{' '}
-                  {appliedFilters.dateTo || 'Hoje'} • {rankingStats.totalJobs}{' '}
-                  {rankingStats.totalJobs === 1 ? 'trabalho' : 'trabalhos'}
+                  {appliedFilters.dateTo || 'Hoje'} • {rankingTotalJobs}{' '}
+                  {rankingTotalJobs === 1 ? 'trabalho' : 'trabalhos'}
                 </p>
               </div>
               <span className="text-xl font-bold text-[#F4F4F5] tabular-nums">
-                {formatCurrencyValue(rankingStats.totalRevenue, currencyCode)}
+                {formatCurrencyValue(rankingTotalRevenue, currencyCode)}
               </span>
             </div>
 
             {!isLoading &&
-              rankingStats.rows.length > 0 &&
-              (!rankingStats.hasFinancialRecords ||
-                rankingStats.totalRevenue === 0) && (
+              rankingRows.length > 0 &&
+              (!rankingHasFinancialRecords || rankingTotalRevenue === 0) && (
                 <p className="text-[11px] text-[#A1A1AA] px-1">
                   Nenhum valor financeiro registrado em {currencyCode} nos
-                  eventos/projetos do período (R$ 0,00); exibindo volume
-                  operacional e conversão.
+                  eventos/projetos do período; exibindo volume operacional e
+                  conversão.
                 </p>
               )}
 
@@ -785,7 +862,7 @@ export default function StatisticsLayout({
                           </span>
                         </td>
                       </tr>
-                    ) : rankingStats.rows.length === 0 ? (
+                    ) : rankingRows.length === 0 ? (
                       <tr>
                         <td
                           colSpan={showPackagesColumn ? 5 : 4}
@@ -796,7 +873,7 @@ export default function StatisticsLayout({
                         </td>
                       </tr>
                     ) : (
-                      rankingStats.rows.map((row, idx) => (
+                      rankingRows.map((row, idx) => (
                         <tr
                           key={row.key}
                           className="hover:bg-white/[0.02] transition-colors"
@@ -832,21 +909,18 @@ export default function StatisticsLayout({
                   <tfoot>
                     <tr className="bg-[#141417] border-t border-[#27272A] text-xs font-semibold text-[#F4F4F5]">
                       <td colSpan={2} className="py-3 px-4">
-                        Total ({rankingStats.rows.length})
+                        Total ({rankingRows.length})
                       </td>
                       <td className="py-3 px-4 text-right tabular-nums text-[#A1A1AA]">
-                        {rankingStats.totalJobs}
+                        {rankingTotalJobs}
                       </td>
                       {showPackagesColumn && (
                         <td className="py-3 px-4 text-right tabular-nums text-[#A1A1AA]">
-                          {rankingStats.totalPackages || 0}
+                          {rankingTotalPackages}
                         </td>
                       )}
                       <td className="py-3 px-4 text-right tabular-nums text-emerald-400">
-                        {formatCurrencyValue(
-                          rankingStats.totalRevenue,
-                          currencyCode
-                        )}
+                        {formatCurrencyValue(rankingTotalRevenue, currencyCode)}
                       </td>
                     </tr>
                   </tfoot>
@@ -861,9 +935,9 @@ export default function StatisticsLayout({
         <ActivitiesStats
           talents={effectiveTalents}
           packages={effectivePackages}
-          projects={snapshot.projects}
-          calendarEvents={snapshot.calendarEvents}
-          activityLogs={snapshot.activityLogs}
+          projects={effectiveProjects}
+          calendarEvents={snapshot?.calendarEvents || []}
+          activityLogs={snapshot?.activityLogs || []}
           agencyContext={agencyContext}
           isLoading={isLoading}
           error={loadError}

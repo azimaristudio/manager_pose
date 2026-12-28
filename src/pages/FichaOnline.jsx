@@ -27,6 +27,7 @@ import {
 import useFormDraft, { formatDraftTime } from '../hooks/useFormDraft';
 import ThemeToggle from '../components/ThemeToggle';
 import ProfilePhotoEditorModal from '../components/ProfilePhotoEditorModal';
+import { useTalentSettings } from '../context/TalentSettingsContext';
 import {
   ClearFormConfirmModal,
   FichaReviewModal,
@@ -210,6 +211,14 @@ function lookupLabelByValue(options, value) {
 
 export default function FichaOnline() {
   const [searchParams] = useSearchParams();
+  const {
+    ethnicityOptions,
+    skinToneOptions,
+    eyesOptions,
+    hairColorOptions,
+    hairLengthOptions,
+    hairTypeOptions,
+  } = useTalentSettings();
   const inviteToken = searchParams.get('convite')?.trim() || '';
   const [inviteState, setInviteState] = useState({
     loading: true,
@@ -1722,11 +1731,11 @@ export default function FichaOnline() {
       mannequin: mannequin || '',
       shirt: lookupLabelByValue(SHIRT_SIZE_OPTIONS, shirt),
       shoes: lookupLabelByValue(SHOES_OPTIONS, shoes),
-      eyes: lookupLabelByValue(EYES_OPTIONS, eyes),
-      hairColor: lookupLabelByValue(HAIR_COLOR_OPTIONS, hairColor),
-      hairLength: lookupLabelByValue(HAIR_LENGTH_OPTIONS, hairLength),
-      hairType: lookupLabelByValue(HAIR_TYPE_OPTIONS, hairType),
-      skinTone: lookupLabelByValue(SKIN_TONE_OPTIONS, skinTone),
+      eyes: lookupLabelByValue(eyesOptions, eyes),
+      hairColor: lookupLabelByValue(hairColorOptions, hairColor),
+      hairLength: lookupLabelByValue(hairLengthOptions, hairLength),
+      hairType: lookupLabelByValue(hairTypeOptions, hairType),
+      skinTone: lookupLabelByValue(skinToneOptions, skinTone),
       fullAddress: addressParts.join(' • '),
       email: email.trim(),
       phone: phone.trim(),
@@ -2651,7 +2660,7 @@ export default function FichaOnline() {
                       }
                     >
                       <option value="">Selecione</option>
-                      {ETHNICITY_OPTIONS.map((opt) => (
+                      {ethnicityOptions.map((opt) => (
                         <option key={opt.value} value={opt.value}>
                           {opt.label}
                         </option>
@@ -3772,7 +3781,7 @@ export default function FichaOnline() {
                       }
                     >
                       <option value="">Selecione</option>
-                      {EYES_OPTIONS.map((opt) => (
+                      {eyesOptions.map((opt) => (
                         <option key={opt.value} value={opt.value}>
                           {opt.label}
                         </option>
@@ -3808,7 +3817,7 @@ export default function FichaOnline() {
                       }
                     >
                       <option value="">Selecione</option>
-                      {HAIR_COLOR_OPTIONS.map((opt) => (
+                      {hairColorOptions.map((opt) => (
                         <option key={opt.value} value={opt.value}>
                           {opt.label}
                         </option>
@@ -3844,7 +3853,7 @@ export default function FichaOnline() {
                       }
                     >
                       <option value="">Selecione</option>
-                      {HAIR_LENGTH_OPTIONS.map((opt) => (
+                      {hairLengthOptions.map((opt) => (
                         <option key={opt.value} value={opt.value}>
                           {opt.label}
                         </option>
@@ -3880,7 +3889,7 @@ export default function FichaOnline() {
                       }
                     >
                       <option value="">Selecione</option>
-                      {HAIR_TYPE_OPTIONS.map((opt) => (
+                      {hairTypeOptions.map((opt) => (
                         <option key={opt.value} value={opt.value}>
                           {opt.label}
                         </option>
@@ -3924,7 +3933,7 @@ export default function FichaOnline() {
                         }
                       >
                         <option value="">Selecione</option>
-                        {SKIN_TONE_OPTIONS.map((opt) => (
+                        {skinToneOptions.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}
                           </option>

@@ -558,21 +558,23 @@ export function computeAccountingLedger({
 
   // Bank account accumulator map
   const accountMap = new Map();
-  effectiveAccounts.forEach((acc) => {
-    const accCurrency = normalizeCurrencyCode(acc?.currency || 'BRL');
-    const rawInitial = Number(acc?.initialBalance);
+  effectiveAccounts.forEach((acc, idx) => {
+    if (!acc || typeof acc !== 'object') return;
+    const accId = acc.id ? String(acc.id) : `${DEFAULT_BANK_ACCOUNT.id}-${idx}`;
+    const curr = normalizeCurrencyCode(acc.currency || 'BRL');
+    const rawInitial =
+      typeof acc.initialBalance === 'number'
+        ? acc.initialBalance
+        : parseAccountingAmount(acc.initialBalance, { allowNegative: true });
     const safeInitialBalance = Number.isFinite(rawInitial) ? rawInitial : 0;
 
-    (totalsByCurrency[accCurrency] || totalsByCurrency.BRL).currentBalance +=
-      safeInitialBalance;
-
-    accountMap.set(acc.id, {
-      id: acc.id,
+    accountMap.set(accId, {
+      id: accId,
       name: acc.name || DEFAULT_BANK_ACCOUNT.name,
       bankName: acc.bankName || '',
       agency: acc.agency || '',
       accountNumber: acc.accountNumber || '',
-      currency: accCurrency,
+      currency: curr,
       initialBalance: safeInitialBalance,
       credits: 0,
       debits: 0,
@@ -582,6 +584,16 @@ export function computeAccountingLedger({
       pendingCount: 0,
       entries: [],
     });
+  });
+
+  // Seed each unique account's opening balance into its currency currentBalance
+  accountMap.forEach((acc) => {
+    const curr = normalizeCurrencyCode(acc.currency || 'BRL');
+    const bucket = totalsByCurrency[curr] || totalsByCurrency.BRL;
+    const initVal = Number(acc.initialBalance);
+    if (Number.isFinite(initVal)) {
+      bucket.currentBalance += initVal;
+    }
   });
 
   const ensureAccountBucket = (accountId, accountName, currency) => {

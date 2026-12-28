@@ -460,9 +460,13 @@ export async function restoreMediaFromTrash(
         }
         updatePayload.photos = nextPhotos;
 
+        const resolvedOrigFolder =
+          orig.folderId === 'book' && !validFolderIds.has('book')
+            ? 'portfolio'
+            : orig.folderId;
         const targetFolderId =
-          orig.folderId && validFolderIds.has(orig.folderId)
-            ? orig.folderId
+          resolvedOrigFolder && validFolderIds.has(resolvedOrigFolder)
+            ? resolvedOrigFolder
             : 'portfolio';
         nextFolderMap[cleanUrl] = targetFolderId;
         updatePayload.photoFolderMap = nextFolderMap;

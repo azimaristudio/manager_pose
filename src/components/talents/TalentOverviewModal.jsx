@@ -12,8 +12,6 @@ import {
   Camera,
   Video,
   FileText,
-  Sparkles,
-  ExternalLink,
   Trash2,
   Pencil,
   Image as ImageIcon,
@@ -61,6 +59,7 @@ import {
 } from '../../services/auditLogService';
 import ActivityActionBadge from '../dashboard/ActivityActionBadge';
 import { formatRemainingDeleteTime } from '../../services/talentsService';
+import { auth } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
 import { stripEmojis } from '../../utils/fichaValidation';
 import {
@@ -97,7 +96,7 @@ export const OVERVIEW_SECTIONS = [
   { id: 'Agenda', key: 'agenda', label: 'Agenda', icon: Calendar },
   { id: 'Atividades', key: 'atividades', label: 'Atividades', icon: Activity },
   { id: 'Contratos', key: 'contratos', label: 'Contratos', icon: FileSignature },
-  { id: 'Vôos', key: 'voos', label: 'Vôos', icon: Plane },
+  { id: 'Voos', key: 'voos', label: 'Voos', icon: Plane },
   { id: 'Docs', key: 'docs', label: 'Docs', icon: FileText },
 ];
 
@@ -107,6 +106,7 @@ function normalizeOverviewTab(tab) {
   if (!tab) return 'Info';
   if (tab === 'Book') return 'Fotos';
   if (tab === 'Snaps') return 'Polas';
+  if (tab === 'Vôos') return 'Voos';
   return VALID_OVERVIEW_TAB_IDS.has(tab) ? tab : 'Info';
 }
 
@@ -115,7 +115,7 @@ const EMPTY_DESCRIPTIONS = {
   atividades: 'Nenhuma atividade recente registrada para este talento.',
   contratos: 'Nenhum contrato ou termo vinculado até o momento.',
   voos: 'Nenhuma reserva aérea cadastrada para este talento.',
-  compo: 'Nenhum composite salvo ainda. Crie um layout personalizado no CompoMake.',
+  compo: 'Nenhum composite salvo ainda. Crie um layout personalizado no CompositeMaker.',
   video: 'Nenhum showreel ou vídeo cadastrado ainda.',
   docs: 'Nenhum documento anexado ao prontuário do talento.',
 };
@@ -266,7 +266,7 @@ export default function TalentOverviewModal({
   onConfirmDeletion,
 }) {
   const navigate = useNavigate();
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, authLoading } = useAuth();
   const [activeTab, setActiveTab] = useState(() =>
     normalizeOverviewTab(initialTab)
   );
@@ -669,7 +669,8 @@ export default function TalentOverviewModal({
   }, [talent?.isDeleted, talent?.scheduledDeleteAt]);
 
   useEffect(() => {
-    if (!talent?.id) {
+    if (authLoading) return undefined;
+    if (!talent?.id || !user || !auth.currentUser) {
       setTalentLogs([]);
       setTalentLogsLoading(false);
       return undefined;
@@ -689,10 +690,11 @@ export default function TalentOverviewModal({
     );
 
     return () => unsub();
-  }, [talent?.id]);
+  }, [talent?.id, user?.uid, authLoading]);
 
   useEffect(() => {
-    if (!talent?.id) {
+    if (authLoading) return undefined;
+    if (!talent?.id || !user || !auth.currentUser) {
       setTalentCalendarEvents([]);
       setTalentCalendarLoading(false);
       return undefined;
@@ -710,7 +712,7 @@ export default function TalentOverviewModal({
       }
     );
     return () => unsub();
-  }, [talent?.id]);
+  }, [talent?.id, user?.uid, authLoading]);
 
   const mergedAgendaEvents = useMemo(() => {
     if (!talent) return [];
@@ -1046,9 +1048,17 @@ export default function TalentOverviewModal({
     cabelo: talent.attributes?.hairLabel || '—',
     sapato: talent.attributes?.sapato || '—',
     drt: talent.attributes?.drt || '—',
-    idiomas: Array.isArray(talent.attributes?.languagesLabel)
-      ? talent.attributes.languagesLabel.join(', ')
-      : talent.attributes?.languages?.join(', ') || '—',
+    idiomas:
+      Array.isArray(talent.attributes?.languagesLabel) &&
+      talent.attributes.languagesLabel.length > 0
+        ? talent.attributes.languagesLabel.filter(Boolean).join(', ')
+        : Array.isArray(talent.attributes?.languages) &&
+          talent.attributes.languages.length > 0
+        ? talent.attributes.languages.filter(Boolean).join(', ')
+        : typeof talent.attributes?.languages === 'string' &&
+          talent.attributes.languages.trim()
+        ? talent.attributes.languages.trim()
+        : '—',
     email: talent.attributes?.email || '—',
     telefone: talent.attributes?.phone || '—',
     ...(overview.info || {}),
@@ -1419,7 +1429,7 @@ export default function TalentOverviewModal({
                       ? talentVideos.length
                       : sec.id === 'Contratos'
                       ? talentContracts.length
-                      : sec.id === 'Vôos'
+                      : sec.id === 'Voos'
                       ? talentFlightsCount
                       : sec.id === 'Docs'
                       ? talentDocuments.length
@@ -1914,6 +1924,7 @@ export default function TalentOverviewModal({
             <TalentContractsTab
               talent={talent}
               contracts={talentContracts}
+              calendarEvents={talentCalendarEvents}
               onContractAdded={(entry) => {
                 if (!entry) return;
                 setLocallyAddedContracts((prev) => [entry, ...prev]);
@@ -1942,7 +1953,7 @@ export default function TalentOverviewModal({
                 });
               }}
             />
-          ) : activeTab === 'Vôos' ? (
+          ) : activeTab === 'Voos' ? (
             <TalentFlightsTab
               talent={talent}
               displayName={displayName}
@@ -2082,8 +2093,16 @@ export default function TalentOverviewModal({
                   onClick={() => onOpenCompoMake(talent)}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-xs font-medium transition-colors cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Abrir no CompoMake</span>
+                  <span className="inline-flex items-center justify-center w-[22px] h-[17px] overflow-hidden shrink-0">
+                    <img
+                      src="/composite_maker.svg"
+                      alt=""
+                      aria-hidden="true"
+                      data-header-icon-invert="inverted"
+                      className="w-full h-full object-cover scale-[2.05]"
+                    />
+                  </span>
+                  <span>Abrir no CompositeMaker</span>
                 </button>
               )}
             </div>
@@ -2136,8 +2155,16 @@ export default function TalentOverviewModal({
                 onClick={() => onOpenCompoMake(talent)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg bg-transparent border border-[#27272A] text-[#F4F4F5] hover:bg-[#27272A]/60 text-xs font-medium transition-colors cursor-pointer"
               >
-                <ExternalLink className="w-3.5 h-3.5 text-[#A1A1AA]" />
-                <span>CompoMake</span>
+                <span className="inline-flex items-center justify-center w-[22px] h-[17px] overflow-hidden shrink-0">
+                  <img
+                    src="/composite_maker.svg"
+                    alt=""
+                    aria-hidden="true"
+                    data-header-icon-invert="true"
+                    className="w-full h-full object-cover scale-[2.05]"
+                  />
+                </span>
+                <span>CompositeMaker</span>
               </button>
             )}
             {!isSoftDeleted && onOpenPackages && (

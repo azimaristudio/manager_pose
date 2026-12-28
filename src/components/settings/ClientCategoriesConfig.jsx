@@ -1,28 +1,26 @@
 import React from 'react';
 import SettingsListConfig from './SettingsListConfig';
-
-const INITIAL_CLIENT_CATEGORIES = [
-  { id: 'cc-1', name: 'Agencia', isDefault: true },
-  { id: 'cc-2', name: 'Agência Casting', isDefault: true },
-  { id: 'cc-3', name: 'Agência Mãe', isDefault: true },
-  { id: 'cc-4', name: 'Fotógrafo', isDefault: true },
-  { id: 'cc-5', name: 'Outro', isDefault: true },
-  { id: 'cc-6', name: 'Produtora', isDefault: true },
-];
+import { useTalentSettings } from '../../context/TalentSettingsContext';
 
 export default function ClientCategoriesConfig() {
+  const { settings, savingSection, updateSection, resetSection } =
+    useTalentSettings();
+
   return (
     <SettingsListConfig
-      title="Categories"
-      initialItems={INITIAL_CLIENT_CATEGORIES}
+      title="Categorias"
+      description="Categorias de clientes, produtoras e parceiros comerciais."
+      items={Array.isArray(settings.clientCategories) ? settings.clientCategories : []}
+      saving={savingSection === 'clientCategories'}
+      onChange={(next) => updateSection('clientCategories', next)}
+      onResetDefaults={() => resetSection('clientCategories')}
       inputType="checkbox"
       defaultTagText="Padrão"
       showInfoBanner={false}
       selectionLabel="Seleção"
       showDefaultAction={true}
       placeholder="Inserir uma nova categoria"
-      saveButtonLabel="SALVAR CATEGORIA"
+      saveButtonLabel="Salvar categoria"
     />
   );
 }
-

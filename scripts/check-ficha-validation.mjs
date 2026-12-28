@@ -26,6 +26,7 @@ import {
   hasInviteNameMismatch,
 } from '../src/utils/fichaValidation.js';
 import {
+  formatTitleCase,
   toBrazilianTitleCase,
   normalizeStateUF,
   normalizeTalentFormProperNouns,
@@ -358,6 +359,15 @@ assert.ok(
 );
 
 // PT-BR Title Case & State UF normalization
+assert.equal(formatTitleCase('  maria   da   silva  ✨ 😀 '), 'Maria da Silva');
+assert.equal(formatTitleCase('MARIA DA SILVA DOS SANTOS'), 'Maria da Silva dos Santos');
+assert.equal(formatTitleCase('Maria DE Souza'), 'Maria de Souza');
+assert.equal(formatTitleCase('de souza'), 'De Souza');
+assert.equal(formatTitleCase('ana-clara de souza'), 'Ana-Clara de Souza');
+assert.equal(formatTitleCase('JEAN-LUC'), 'Jean-Luc');
+assert.equal(formatTitleCase('agência évora LTDA'), 'Agência Évora LTDA');
+assert.equal(formatTitleCase('studio SP'), 'Studio SP');
+
 assert.equal(toBrazilianTitleCase('barbara cataldo'), 'Barbara Cataldo');
 assert.equal(toBrazilianTitleCase('maria da silva dos santos'), 'Maria da Silva dos Santos');
 assert.equal(toBrazilianTitleCase('rio de janeiro'), 'Rio de Janeiro');

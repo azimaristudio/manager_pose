@@ -1,4 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import { Loader2 } from 'lucide-react';
 import {
   BrowserRouter,
   Routes,
@@ -10,16 +17,45 @@ import Login from './components/Login';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppLayout from './components/AppLayout';
 import AddTalent from './components/AddTalent';
-import CompoMakeEditor from './components/CompoMakeEditor';
 import BackgroundJobs from './components/BackgroundJobs';
-import AccountingLayout from './components/accounting/AccountingLayout';
-import WebmailLayout from './components/webmail/WebmailLayout';
 import Contacts from './components/Contacts';
 import AddContact from './components/AddContact';
-import CalendarView from './components/calendar/CalendarView';
 import ProjectsList from './components/projects/ProjectsList';
-import StatisticsLayout from './components/statistics/StatisticsLayout';
 import MyAccount from './components/MyAccount';
+import { lazyWithRetry } from './utils/lazyWithRetry';
+
+const CompoMakeEditor = lazyWithRetry(
+  () => import('./components/CompoMakeEditor'),
+  'compomake'
+);
+const AccountingLayout = lazyWithRetry(
+  () => import('./components/accounting/AccountingLayout'),
+  'accounting'
+);
+const WebmailLayout = lazyWithRetry(
+  () => import('./components/webmail/WebmailLayout'),
+  'webmail'
+);
+const CalendarView = lazyWithRetry(
+  () => import('./components/calendar/CalendarView'),
+  'calendar'
+);
+const StatisticsLayout = lazyWithRetry(
+  () => import('./components/statistics/StatisticsLayout'),
+  'statistics'
+);
+const Suporte = lazyWithRetry(() => import('./pages/Suporte'), 'suporte');
+
+function LazyModuleFallback() {
+  return (
+    <div className="w-full min-h-[320px] flex items-center justify-center p-6">
+      <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-[#141417] border border-[#27272A] text-xs font-medium text-[#A1A1AA]">
+        <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" />
+        <span>Carregando módulo...</span>
+      </div>
+    </div>
+  );
+}
 import SettingsLayout from './components/settings/SettingsLayout';
 import Dashboard from './pages/Dashboard';
 import Talentos from './pages/Talentos';
@@ -32,6 +68,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { PendingActionsContext } from './context/PendingActionsContext';
 import { MediaTrashContext } from './context/MediaTrashContext';
 import { AccountingProvider } from './context/AccountingContext';
+import { TalentSettingsProvider } from './context/TalentSettingsContext';
 import MediaTrashModal from './components/MediaTrashModal';
 import ErrorBoundary from './components/ErrorBoundary';
 import { auth } from './firebase';
@@ -56,6 +93,17 @@ import {
   deleteContactFromFirestore,
   updateContactBookerInFirestore,
 } from './services/contactsService';
+import { subscribeProjects } from './services/projectsService';
+import { subscribeToCalendarEvents } from './services/calendarEventsService';
+import {
+  buildAgencyNotifications,
+  countUnreadNotifications,
+  getLocalTodayIso,
+  getReadNotificationsStorageKey,
+  parseLocalDateSafe,
+  readStoredReadNotificationIds,
+  writeStoredReadNotificationIds,
+} from './utils/agencyNotificationsUtils';
 
 function AppRoutes() {
   const navigate = useNavigate();
@@ -64,12 +112,20 @@ function AppRoutes() {
   const [talentsLoading, setTalentsLoading] = useState(true);
   const [talentsError, setTalentsError] = useState(null);
   const [pendingUpdates, setPendingUpdates] = useState([]);
+  const [pendingUpdatesLoading, setPendingUpdatesLoading] = useState(true);
   const [activePackages, setActivePackages] = useState([]);
+  const [allPackages, setAllPackages] = useState([]);
   const [trashItems, setTrashItems] = useState([]);
   const [trashLoading, setTrashLoading] = useState(true);
   const [isTrashOpen, setIsTrashOpen] = useState(false);
   const [contactsData, setContactsData] = useState(EMPTY_CONTACTS_DATA);
   const [contactsLoading, setContactsLoading] = useState(true);
+  const [projects, setProjects] = useState([]);
+  const [calendarEvents, setCalendarEvents] = useState([]);
+  const [todayIso, setTodayIso] = useState(() => getLocalTodayIso());
+  const [readNotificationIds, setReadNotificationIds] = useState(() =>
+    readStoredReadNotificationIds(user?.uid)
+  );
 
   useEffect(() => {
     if (authLoading) {
@@ -88,12 +144,9 @@ function AppRoutes() {
 
     const unsubscribe = subscribeToTalents(
       (items) => {
-        setTalents(items);
+        setTalents(Array.isArray(items) ? items : []);
         setTalentsLoading(false);
         setTalentsError(null);
-        if (isAdmin) {
-          purgeExpiredDeletedTalents(items, { isAdmin });
-        }
       },
       (err) => {
         console.error('Erro ao carregar talentos do Firestore:', err);
@@ -102,7 +155,20 @@ function AppRoutes() {
       }
     );
     return () => unsubscribe();
-  }, [user?.uid, isAdmin, authLoading]);
+  }, [user?.uid, authLoading]);
+
+  useEffect(() => {
+    if (
+      !authLoading &&
+      user?.uid &&
+      auth.currentUser &&
+      isAdmin &&
+      Array.isArray(talents) &&
+      talents.length > 0
+    ) {
+      purgeExpiredDeletedTalents(talents, { isAdmin });
+    }
+  }, [talents, isAdmin, user?.uid, authLoading]);
 
   useEffect(() => {
     if (authLoading) {
@@ -146,7 +212,9 @@ function AppRoutes() {
     setContactsLoading(true);
     const unsubscribe = subscribeToContacts(
       (grouped) => {
-        setContactsData(grouped);
+        setContactsData(
+          grouped && !Array.isArray(grouped) ? grouped : EMPTY_CONTACTS_DATA
+        );
         setContactsLoading(false);
       },
       (err) => {
@@ -165,41 +233,19 @@ function AppRoutes() {
 
     if (!user || !auth.currentUser) {
       setPendingUpdates([]);
+      setPendingUpdatesLoading(false);
       return undefined;
     }
 
+    setPendingUpdatesLoading(true);
     const unsubscribe = subscribeToPendingTalentUpdates(
       (items) => {
         setPendingUpdates(Array.isArray(items) ? items : []);
+        setPendingUpdatesLoading(false);
       },
       (err) => {
         console.error('Erro ao carregar atualizações pendentes:', err);
-      }
-    );
-
-    return () => unsubscribe();
-  }, [user?.uid, authLoading]);
-
-  useEffect(() => {
-    if (authLoading) {
-      return undefined;
-    }
-
-    if (!user || !auth.currentUser) {
-      setContactsData(EMPTY_CONTACTS_DATA);
-      setContactsLoading(false);
-      return undefined;
-    }
-
-    setContactsLoading(true);
-    const unsubscribe = subscribeToContacts(
-      (grouped) => {
-        setContactsData(grouped);
-        setContactsLoading(false);
-      },
-      (err) => {
-        console.error('Erro ao carregar contatos do Firestore:', err);
-        setContactsLoading(false);
+        setPendingUpdatesLoading(false);
       }
     );
 
@@ -213,17 +259,19 @@ function AppRoutes() {
 
     if (!user || !auth.currentUser) {
       setActivePackages([]);
+      setAllPackages([]);
       return undefined;
     }
 
     const unsubscribe = subscribePackages(
-      (items) => {
-        setActivePackages(Array.isArray(items) ? items : []);
+      (items, split) => {
+        setAllPackages(Array.isArray(items) ? items : []);
+        setActivePackages(Array.isArray(split?.active) ? split.active : []);
       },
       (err) => {
         console.error('Erro ao carregar pacotes:', err);
       },
-      { includeDeleted: false }
+      { includeDeleted: true }
     );
 
     return () => {
@@ -231,16 +279,119 @@ function AppRoutes() {
     };
   }, [user?.uid, authLoading]);
 
+  useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
+      setProjects([]);
+      return undefined;
+    }
+
+    const unsubscribe = subscribeProjects(
+      (items) => {
+        setProjects(Array.isArray(items) ? items : []);
+      },
+      (err) => {
+        console.error('Erro ao carregar projetos:', err);
+      }
+    );
+
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [user?.uid, authLoading]);
+
+  useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
+      setCalendarEvents([]);
+      return undefined;
+    }
+
+    const unsubscribe = subscribeToCalendarEvents(
+      (items) => {
+        setCalendarEvents(Array.isArray(items) ? items : []);
+      },
+      (err) => {
+        console.error('Erro ao carregar eventos do calendário:', err);
+      }
+    );
+
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [user?.uid, authLoading]);
+
+  useEffect(() => {
+    const syncLocalDay = () => {
+      const nextIso = getLocalTodayIso();
+      setTodayIso((prev) => (prev === nextIso ? prev : nextIso));
+    };
+
+    const intervalId = window.setInterval(syncLocalDay, 60 * 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncLocalDay();
+      }
+    };
+
+    window.addEventListener('focus', syncLocalDay);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', syncLocalDay);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    setReadNotificationIds(readStoredReadNotificationIds(user?.uid));
+  }, [user?.uid]);
+
+  useEffect(() => {
+    const storageKey = getReadNotificationsStorageKey(user?.uid);
+    const handleStorage = (event) => {
+      if (event.key === storageKey) {
+        setReadNotificationIds(readStoredReadNotificationIds(user?.uid));
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [user?.uid]);
+
+  const markNotificationRead = useCallback(
+    (notificationId) => {
+      const normalizedId = String(notificationId || '').trim();
+      if (!normalizedId) return;
+      setReadNotificationIds((prev) => {
+        if (prev.has(normalizedId)) return prev;
+        const next = new Set(prev);
+        next.add(normalizedId);
+        return writeStoredReadNotificationIds(user?.uid, next);
+      });
+    },
+    [user?.uid]
+  );
+
   const activeTalents = useMemo(
-    () => talents.filter((t) => t?.isDeleted !== true),
+    () =>
+      (Array.isArray(talents) ? talents : []).filter(
+        (t) => Boolean(t) && t.isDeleted !== true
+      ),
     [talents]
   );
 
   const deletedTalentIds = useMemo(
     () =>
       new Set(
-        talents
-          .filter((t) => t?.isDeleted === true)
+        (Array.isArray(talents) ? talents : [])
+          .filter((t) => Boolean(t) && t.isDeleted === true && t.id != null)
           .map((t) => String(t.id))
       ),
     [talents]
@@ -274,9 +425,44 @@ function AppRoutes() {
       ACTIVE_AGENCY_DEFAULT
     );
 
+    const localReferenceDate = parseLocalDateSafe(todayIso) || new Date();
+    const notificationsBundle = buildAgencyNotifications({
+      standByTalents,
+      activePendingUpdates,
+      evaluatedPackages,
+      contractAlerts: contractsSummary.alertContracts,
+      activeTalents,
+      deletedTalentIds,
+      calendarEvents,
+      now: localReferenceDate,
+    });
+
+    const agencyNotifications = notificationsBundle.notifications;
+    const notificationsCount = countUnreadNotifications(
+      agencyNotifications,
+      readNotificationIds
+    );
+
+    const markAllNotificationsRead = () => {
+      if (agencyNotifications.length === 0) return;
+      setReadNotificationIds((prev) => {
+        const next = new Set(prev);
+        let changed = false;
+        agencyNotifications.forEach((item) => {
+          if (item?.id && !next.has(item.id)) {
+            next.add(item.id);
+            changed = true;
+          }
+        });
+        if (!changed) return prev;
+        return writeStoredReadNotificationIds(user?.uid, next);
+      });
+    };
+
     return {
       pendingUpdates,
       activePendingUpdates,
+      pendingUpdatesLoading,
       pendingUpdatesByTalentId,
       standByTalents,
       evaluatedPackages,
@@ -290,13 +476,27 @@ function AppRoutes() {
       pendingPolasCount,
       evaluatedPackagesCount,
       totalPendingCount: standByCount + pendingPolasCount,
-      notificationsCount:
-        standByCount +
-        pendingPolasCount +
-        evaluatedPackagesCount +
-        contractsSummary.totalAlertsCount,
+      todayBirthdayEvents: notificationsBundle.todayBirthdayEvents,
+      todayFlightEvents: notificationsBundle.todayFlightEvents,
+      agencyNotifications,
+      readNotificationIds,
+      markNotificationRead,
+      markAllNotificationsRead,
+      notificationsTotalCount: agencyNotifications.length,
+      notificationsCount,
     };
-  }, [pendingUpdates, deletedTalentIds, activeTalents, activePackages]);
+  }, [
+    pendingUpdates,
+    pendingUpdatesLoading,
+    deletedTalentIds,
+    activeTalents,
+    activePackages,
+    calendarEvents,
+    todayIso,
+    readNotificationIds,
+    markNotificationRead,
+    user?.uid,
+  ]);
 
   const mediaTrashValue = useMemo(
     () => ({
@@ -439,7 +639,7 @@ function AppRoutes() {
   return (
     <PendingActionsContext.Provider value={pendingActionsValue}>
       <MediaTrashContext.Provider value={mediaTrashValue}>
-        <AccountingProvider talents={activeTalents}>
+        <AccountingProvider talents={activeTalents} projects={projects}>
           <div className="relative min-h-screen">
           <Routes>
         {/* Rota Inicial (/): Protegida — exibe Dashboard se autenticado ou redireciona para /login */}
@@ -455,7 +655,12 @@ function AppRoutes() {
               >
                 <Dashboard
                   talents={talents}
+                  packages={activePackages}
+                  allPackages={allPackages}
                   isLoading={talentsLoading}
+                  updatesLoading={pendingUpdatesLoading}
+                  error={talentsError}
+                  onTalentsDeleted={handleTalentsDeleted}
                 />
               </AppLayout>
             </ProtectedRoute>
@@ -475,7 +680,12 @@ function AppRoutes() {
               >
                 <Dashboard
                   talents={talents}
+                  packages={activePackages}
+                  allPackages={allPackages}
                   isLoading={talentsLoading}
+                  updatesLoading={pendingUpdatesLoading}
+                  error={talentsError}
+                  onTalentsDeleted={handleTalentsDeleted}
                 />
               </AppLayout>
             </ProtectedRoute>
@@ -495,6 +705,7 @@ function AppRoutes() {
               >
                 <Talentos
                   talents={activeTalents}
+                  packages={activePackages}
                   isLoading={talentsLoading}
                   error={talentsError}
                   onOpenAddTalent={() => navigate('/talentos/novo')}
@@ -603,10 +814,12 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <WebmailLayout
-                  talents={activeTalents}
-                  contactsData={contactsData}
-                />
+                <Suspense fallback={<LazyModuleFallback />}>
+                  <WebmailLayout
+                    talents={activeTalents}
+                    contactsData={contactsData}
+                  />
+                </Suspense>
               </AppLayout>
             </ProtectedRoute>
           }
@@ -629,10 +842,12 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <WebmailLayout
-                  talents={activeTalents}
-                  contactsData={contactsData}
-                />
+                <Suspense fallback={<LazyModuleFallback />}>
+                  <WebmailLayout
+                    talents={activeTalents}
+                    contactsData={contactsData}
+                  />
+                </Suspense>
               </AppLayout>
             </ProtectedRoute>
           }
@@ -690,7 +905,9 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <CalendarView talents={activeTalents} />
+                <Suspense fallback={<LazyModuleFallback />}>
+                  <CalendarView talents={activeTalents} />
+                </Suspense>
               </AppLayout>
             </ProtectedRoute>
           }
@@ -741,12 +958,15 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <StatisticsLayout
-                  talents={activeTalents}
-                  contactsData={contactsData}
-                  packages={activePackages}
-                  workspaceName="Évora Models"
-                />
+                <Suspense fallback={<LazyModuleFallback />}>
+                  <StatisticsLayout
+                    talents={activeTalents}
+                    contactsData={contactsData}
+                    packages={activePackages}
+                    projects={projects}
+                    workspaceName="Évora Models"
+                  />
+                </Suspense>
               </AppLayout>
             </ProtectedRoute>
           }
@@ -763,10 +983,12 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <AccountingLayout
-                  talents={activeTalents}
-                  contactsData={contactsData}
-                />
+                <Suspense fallback={<LazyModuleFallback />}>
+                  <AccountingLayout
+                    talents={activeTalents}
+                    contactsData={contactsData}
+                  />
+                </Suspense>
               </AppLayout>
             </ProtectedRoute>
           }
@@ -800,7 +1022,7 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <SettingsLayout />
+                <SettingsLayout talents={activeTalents} />
               </AppLayout>
             </ProtectedRoute>
           }
@@ -817,7 +1039,11 @@ function AppRoutes() {
                 customTalents={activeTalents}
                 onOpenAddTalent={() => navigate('/talentos/novo')}
               >
-                <CompoMakeEditor talents={activeTalents} />
+                <ErrorBoundary variant="route" resetKey="compomake">
+                  <Suspense fallback={<LazyModuleFallback />}>
+                    <CompoMakeEditor talents={activeTalents} />
+                  </Suspense>
+                </ErrorBoundary>
               </AppLayout>
             </ProtectedRoute>
           }
@@ -840,6 +1066,27 @@ function AppRoutes() {
           }
         />
 
+        {/* Rota (/suporte): Central de Suporte */}
+        <Route
+          path="/suporte"
+          element={
+            <ProtectedRoute>
+              <AppLayout
+                hideSidebar={true}
+                hideSubHeader={true}
+                customTalents={activeTalents}
+                onOpenAddTalent={() => navigate('/talentos/novo')}
+              >
+                <ErrorBoundary variant="route" resetKey="suporte">
+                  <Suspense fallback={<LazyModuleFallback />}>
+                    <Suporte />
+                  </Suspense>
+                </ErrorBoundary>
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+
         {/* Rota (/login): Tela de Autenticação */}
         <Route path="/login" element={<Login />} />
 
@@ -856,11 +1103,18 @@ function AppRoutes() {
         {/* Fallback para rotas desconhecidas */}
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
-      <MediaTrashModal
+      <ErrorBoundary
+        variant="modal"
         isOpen={isTrashOpen}
-        onClose={() => setIsTrashOpen(false)}
-        talents={talents}
-      />
+        resetKey={isTrashOpen ? 'trash-open' : 'trash-closed'}
+        onReset={() => setIsTrashOpen(false)}
+      >
+        <MediaTrashModal
+          isOpen={isTrashOpen}
+          onClose={() => setIsTrashOpen(false)}
+          talents={talents}
+        />
+      </ErrorBoundary>
       </div>
         </AccountingProvider>
       </MediaTrashContext.Provider>
@@ -873,10 +1127,12 @@ export default function App() {
     <ThemeProvider>
       <BrowserRouter>
         <AuthProvider>
+        <TalentSettingsProvider>
           <ErrorBoundary>
             <AppRoutes />
           </ErrorBoundary>
-        </AuthProvider>
+        </TalentSettingsProvider>
+      </AuthProvider>
       </BrowserRouter>
     </ThemeProvider>
   );

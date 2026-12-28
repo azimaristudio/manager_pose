@@ -41,9 +41,13 @@ import PendingUpdatesModal from '../components/talents/PendingUpdatesModal';
 import { OnlineInfosheetModal } from '../components/talent-form/OnlineInfosheetModal';
 import ImportTalentsModal from '../components/ImportTalentsModal';
 import CreateOrAddPackageModal from '../components/packages/CreateOrAddPackageModal';
-import { subscribePackages } from '../services/packagesService';
 import { TalentCardSkeleton } from '../components/ui/Skeleton';
-import { INITIAL_NORMALIZED_FILTERS } from '../data/mockFilters';
+import ErrorBoundary from '../components/ErrorBoundary';
+import {
+  INITIAL_NORMALIZED_FILTERS,
+  buildNormalizedFiltersFromSettings,
+} from '../data/mockFilters';
+import { useTalentSettings } from '../context/TalentSettingsContext';
 import {
   matchesFilterCategory,
   normalizeText,
@@ -58,7 +62,9 @@ import {
 } from '../services/talentsService';
 import { logActivity } from '../services/auditLogService';
 import { stripEmojis } from '../utils/fichaValidation';
+import { auth } from '../firebase';
 import { useAuth } from '../context/AuthContext';
+import { subscribePackages } from '../services/packagesService';
 import { usePendingActions } from '../context/PendingActionsContext';
 import { useMediaTrash } from '../context/MediaTrashContext';
 import { purgeExpiredTrashMedia } from '../services/mediaTrashService';
@@ -125,6 +131,7 @@ function isTalentCreatedThisMonth(talent, referenceNow = new Date()) {
 
 export default function Talentos({
   talents = [],
+  packages: propPackages = null,
   onOpenAddTalent,
   onTalentsDeleted,
   onTalentStatusUpdated,
@@ -142,7 +149,50 @@ export default function Talentos({
     pendingPolasCount,
   } = usePendingActions();
   const { trashItems, trashCount, openTrash } = useMediaTrash();
-  const [filters, setFilters] = useState(createDefaultTalentosFilters);
+  const { settings } = useTalentSettings();
+  const [filters, setFilters] = useState(() =>
+    cloneFilters(buildNormalizedFiltersFromSettings(settings), true)
+  );
+
+  useEffect(() => {
+    const freshTemplate = buildNormalizedFiltersFromSettings(settings);
+    setFilters((prev) => {
+      const prevMap = new Map((prev || []).map((c) => [c.id, c]));
+      return cloneFilters(freshTemplate, true).map((cat) => {
+        const prevCat = prevMap.get(cat.id);
+        if (!prevCat) return cat;
+        const prevCompMap = new Map(
+          (prevCat.components || []).map((c) => [c.name, c])
+        );
+        return {
+          ...cat,
+          defaultExpanded: prevCat.defaultExpanded,
+          components: cat.components.map((comp) => {
+            const prevComp = prevCompMap.get(comp.name);
+            if (!prevComp) return comp;
+            const prevSelectedSet = new Set(
+              (prevComp.options || [])
+                .filter((o) => o.selected)
+                .map((o) => String(o.value))
+            );
+            return {
+              ...comp,
+              ...(comp.type === 'range'
+                ? {
+                    minValue: prevComp.minValue ?? comp.minValue,
+                    maxValue: prevComp.maxValue ?? comp.maxValue,
+                  }
+                : {}),
+              options: (comp.options || []).map((opt) => ({
+                ...opt,
+                selected: prevSelectedSet.has(String(opt.value)),
+              })),
+            };
+          }),
+        };
+      });
+    });
+  }, [settings]);
   const [onlyNewThisMonth, setOnlyNewThisMonth] = useState(
     () => searchParams.get('filter') === 'novos-mes'
   );
@@ -164,7 +214,38 @@ export default function Talentos({
   const [deleteError, setDeleteError] = useState('');
   const [isShareFichaOpen, setIsShareFichaOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [packagesList, setPackagesList] = useState([]);
+  const [fallbackPackages, setFallbackPackages] = useState([]);
+  const packagesList = useMemo(
+    () =>
+      Array.isArray(propPackages)
+        ? propPackages
+        : Array.isArray(fallbackPackages)
+        ? fallbackPackages
+        : [],
+    [propPackages, fallbackPackages]
+  );
+
+  useEffect(() => {
+    if (Array.isArray(propPackages)) {
+      return undefined;
+    }
+    if (authLoading) {
+      return undefined;
+    }
+    if (!user || !auth.currentUser) {
+      setFallbackPackages([]);
+      return undefined;
+    }
+
+    const unsub = subscribePackages(
+      (items) => setFallbackPackages(Array.isArray(items) ? items : []),
+      (err) => console.error('Erro ao carregar pacotes em Talentos:', err),
+      { includeDeleted: false }
+    );
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [propPackages, user?.uid, authLoading]);
   const [packageModalState, setPackageModalState] = useState({
     isOpen: false,
     mode: 'create',
@@ -187,7 +268,7 @@ export default function Talentos({
   const activeTalents = useMemo(
     () =>
       Array.isArray(talents)
-        ? talents.filter((t) => t?.isDeleted !== true)
+        ? talents.filter((t) => Boolean(t) && t.isDeleted !== true)
         : [],
     [talents]
   );
@@ -206,16 +287,29 @@ export default function Talentos({
   );
 
   useEffect(() => {
-    if (isAdmin && Array.isArray(talents) && talents.length > 0) {
+    if (
+      !authLoading &&
+      user?.uid &&
+      auth.currentUser &&
+      isAdmin &&
+      Array.isArray(talents) &&
+      talents.length > 0
+    ) {
       purgeExpiredDeletedTalents(talents, { isAdmin });
     }
-  }, [talents, isAdmin]);
+  }, [talents, isAdmin, user?.uid, authLoading]);
 
   useEffect(() => {
-    if (Array.isArray(trashItems) && trashItems.length > 0) {
+    if (
+      !authLoading &&
+      user?.uid &&
+      auth.currentUser &&
+      Array.isArray(trashItems) &&
+      trashItems.length > 0
+    ) {
       purgeExpiredTrashMedia(trashItems);
     }
-  }, [trashItems]);
+  }, [trashItems, user?.uid, authLoading]);
 
   useEffect(() => {
     if (location.state?.toast) {
@@ -550,7 +644,7 @@ export default function Talentos({
   };
 
   const handleResetAllFilters = () => {
-    setFilters(cloneFilters(INITIAL_NORMALIZED_FILTERS, true));
+    setFilters(cloneFilters(buildNormalizedFiltersFromSettings(settings), true));
     setSearchQuery('');
     setActiveLetter('ALL');
     setOnlyNewThisMonth(false);
@@ -654,16 +748,6 @@ export default function Talentos({
     setDeleteError('');
     setDeleteTargets(selectedTalents);
   };
-
-  useEffect(() => {
-    const unsub = subscribePackages(
-      (items) => setPackagesList(items),
-      (err) => console.error('Erro ao carregar pacotes em Talentos:', err)
-    );
-    return () => {
-      if (typeof unsub === 'function') unsub();
-    };
-  }, []);
 
   const handleOpenPackageAction = (targetMode = 'create') => {
     setIsActionsOpen(false);
@@ -912,7 +996,7 @@ export default function Talentos({
     if (selectedTalents.length === 0) {
       setToastMessage({
         type: 'error',
-        title: 'Selecione pelo menos um talento para abrir no CompoMake.',
+        title: 'Selecione pelo menos um talento para abrir no CompositeMaker.',
         duration: 3500,
       });
       return;
@@ -1122,7 +1206,7 @@ export default function Talentos({
           >
             <div className="flex items-start sm:items-center gap-3 min-w-0">
               <span className="relative flex h-2.5 w-2.5 shrink-0 mt-1 sm:mt-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+                <span className="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500" />
               </span>
               <div className="min-w-0">
@@ -1216,6 +1300,7 @@ export default function Talentos({
               {pendingFilter !== 'all' && (
                 <button
                   type="button"
+                  data-talentos-show-all="true"
                   onClick={() => setPendingFilter('all')}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#27272A] bg-[#09090B]/70 text-xs font-medium text-[#F4F4F5] hover:border-zinc-500 transition-colors cursor-pointer"
                 >
@@ -1312,6 +1397,8 @@ export default function Talentos({
           <div className="bg-[#09090B] p-1 rounded-lg border border-[#27272A] inline-flex items-center gap-1 self-start shrink-0">
             <button
               type="button"
+              data-talentos-view-btn={viewMode === 'CARDS' ? 'active' : 'inactive'}
+              aria-pressed={viewMode === 'CARDS'}
               onClick={() => setViewMode('CARDS')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                 viewMode === 'CARDS'
@@ -1324,6 +1411,8 @@ export default function Talentos({
             </button>
             <button
               type="button"
+              data-talentos-view-btn={viewMode === 'LIST' ? 'active' : 'inactive'}
+              aria-pressed={viewMode === 'LIST'}
               onClick={() => setViewMode('LIST')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                 viewMode === 'LIST'
@@ -1339,6 +1428,9 @@ export default function Talentos({
           <div className="w-full max-w-full min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
             <button
               type="button"
+              data-talentos-alpha={activeLetter === 'ALL' ? 'active' : 'inactive'}
+              data-talentos-alpha-all="true"
+              aria-pressed={activeLetter === 'ALL'}
               onClick={() => setActiveLetter('ALL')}
               className={`px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer shrink-0 ${
                 activeLetter === 'ALL'
@@ -1350,6 +1442,8 @@ export default function Talentos({
             </button>
             <button
               type="button"
+              data-talentos-alpha={activeLetter === '#' ? 'active' : 'inactive'}
+              aria-pressed={activeLetter === '#'}
               onClick={() => setActiveLetter('#')}
               className={`w-7 h-7 rounded-md text-xs font-medium transition-colors cursor-pointer shrink-0 flex items-center justify-center ${
                 activeLetter === '#'
@@ -1363,6 +1457,8 @@ export default function Talentos({
               <button
                 key={letter}
                 type="button"
+                data-talentos-alpha={activeLetter === letter ? 'active' : 'inactive'}
+                aria-pressed={activeLetter === letter}
                 onClick={() => setActiveLetter(letter)}
                 className={`w-7 h-7 rounded-md text-xs font-medium transition-colors cursor-pointer shrink-0 flex items-center justify-center ${
                   activeLetter === letter
@@ -1486,8 +1582,16 @@ export default function Talentos({
                     onClick={handleOpenSelectedInCompoMake}
                     className="w-full px-3.5 py-2 text-left text-[#F4F4F5] hover:bg-[#27272A]/60 flex items-center gap-2 cursor-pointer"
                   >
-                    <LayoutGrid className="w-3.5 h-3.5 text-[#A1A1AA]" />
-                    <span>Abrir no CompoMake</span>
+                    <span className="inline-flex items-center justify-center w-[22px] h-[17px] overflow-hidden shrink-0">
+                      <img
+                        src="/composite_maker.svg"
+                        alt=""
+                        aria-hidden="true"
+                        data-header-icon-invert="true"
+                        className="w-full h-full object-cover scale-[2.05]"
+                      />
+                    </span>
+                    <span>Abrir no CompositeMaker</span>
                   </button>
                   <button
                     type="button"
@@ -1844,6 +1948,7 @@ export default function Talentos({
               <div className="flex flex-wrap items-center justify-center gap-1.5">
                 <button
                   type="button"
+                  data-talentos-page="nav"
                   disabled={safePage <= 1}
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                   aria-label="Página anterior"
@@ -1859,6 +1964,8 @@ export default function Talentos({
                     <button
                       key={pageNumber}
                       type="button"
+                      data-talentos-page={isActive ? 'active' : 'inactive'}
+                      aria-current={isActive ? 'page' : undefined}
                       onClick={() => setCurrentPage(pageNumber)}
                       className={`w-8 h-8 rounded-lg text-xs font-semibold border transition-colors cursor-pointer tabular-nums ${
                         isActive
@@ -1873,6 +1980,7 @@ export default function Talentos({
 
                 <button
                   type="button"
+                  data-talentos-page="nav"
                   disabled={safePage >= totalPages}
                   onClick={() =>
                     setCurrentPage((p) => Math.min(totalPages, p + 1))
@@ -1889,38 +1997,46 @@ export default function Talentos({
       </div>
 
       {/* Painel Panorama do Talento */}
-      <TalentOverviewModal
-        talent={overviewState.talent}
-        initialTab={overviewState.tab}
-        pendingUpdatesForTalent={
-          overviewState.talent?.id
-            ? activePendingUpdates.filter(
-                (u) => String(u.talentId || '') === String(overviewState.talent.id)
-              )
-            : []
-        }
-        onReviewPendingPolas={(t) => {
-          setPendingUpdatesFocusTalentId(t?.id || null);
-          setIsPendingUpdatesOpen(true);
-        }}
-        onClose={() => setOverviewState({ talent: null, tab: 'Info' })}
-        onOpenCompoMake={(t) =>
-          navigate('/compomake', {
-            state: { talent: t || overviewState.talent },
-          })
-        }
-        onOpenPackages={(t) =>
-          setPackageModalState({
-            isOpen: true,
-            mode: 'create',
-            talents: t ? [t] : [],
-          })
-        }
-        onSharePolas={(t) => setPolasShareTalent(t || overviewState.talent)}
-        onEditTalent={handleEditTalent}
-        onActivateTalent={handleActivateTalent}
-        onRequestDelete={requestDeleteSingle}
-      />
+      <ErrorBoundary
+        variant="modal"
+        isOpen={Boolean(overviewState.talent)}
+        resetKey={overviewState.talent?.id || 'closed'}
+        onReset={() => setOverviewState({ talent: null, tab: 'Info' })}
+      >
+        <TalentOverviewModal
+          talent={overviewState.talent}
+          initialTab={overviewState.tab}
+          pendingUpdatesForTalent={
+            overviewState.talent?.id
+              ? activePendingUpdates.filter(
+                  (u) =>
+                    String(u.talentId || '') === String(overviewState.talent.id)
+                )
+              : []
+          }
+          onReviewPendingPolas={(t) => {
+            setPendingUpdatesFocusTalentId(t?.id || null);
+            setIsPendingUpdatesOpen(true);
+          }}
+          onClose={() => setOverviewState({ talent: null, tab: 'Info' })}
+          onOpenCompoMake={(t) =>
+            navigate('/compomake', {
+              state: { talent: t || overviewState.talent },
+            })
+          }
+          onOpenPackages={(t) =>
+            setPackageModalState({
+              isOpen: true,
+              mode: 'create',
+              talents: t ? [t] : [],
+            })
+          }
+          onSharePolas={(t) => setPolasShareTalent(t || overviewState.talent)}
+          onEditTalent={handleEditTalent}
+          onActivateTalent={handleActivateTalent}
+          onRequestDelete={requestDeleteSingle}
+        />
+      </ErrorBoundary>
 
       {/* Modal Compartilhar Link de Polas / Medidas */}
       <SharePolasModal

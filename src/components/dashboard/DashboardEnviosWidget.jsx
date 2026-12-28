@@ -39,12 +39,16 @@ export default function DashboardEnviosWidget({
   isEditMode = false,
 }) {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, authLoading } = useAuth();
   const [invites, setInvites] = useState([]);
   const [invitesLoading, setInvitesLoading] = useState(true);
 
   useEffect(() => {
-    if (!auth.currentUser) {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
       setInvites([]);
       setInvitesLoading(false);
       return undefined;
@@ -65,7 +69,7 @@ export default function DashboardEnviosWidget({
     return () => {
       if (typeof unsub === 'function') unsub();
     };
-  }, [user?.uid]);
+  }, [user?.uid, authLoading]);
 
   const allDispatches = useMemo(
     () =>

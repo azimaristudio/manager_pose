@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { auth } from '../firebase';
 import PageHeader from '../components/ui/PageHeader';
 import {
   PACKAGE_STATUS_META,
@@ -56,7 +57,7 @@ const EMPTY_TALENTS = [];
 export default function Pacotes({ talents = [], autoOpenCreate = false }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, authLoading } = useAuth();
 
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -90,10 +91,20 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
   }, [autoOpenCreate]);
 
   useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
+    if (!user || !auth.currentUser) {
+      setPackages([]);
+      setLoading(false);
+      return undefined;
+    }
+
     setLoading(true);
     const unsub = subscribePackages(
       (items) => {
-        setPackages(items);
+        setPackages(Array.isArray(items) ? items : []);
         setLoading(false);
       },
       (err) => {
@@ -105,7 +116,7 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
     return () => {
       if (typeof unsub === 'function') unsub();
     };
-  }, []);
+  }, [user?.uid, authLoading]);
 
   const { active: activePackages, trashed: trashedPackages } = useMemo(
     () => splitPackagesByTrash(packages),

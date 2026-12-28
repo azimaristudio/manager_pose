@@ -30,6 +30,7 @@ import {
 } from '../../services/packagesService';
 import { useAuth } from '../../context/AuthContext';
 import { logActivity } from '../../services/auditLogService';
+import { DEFAULT_ENVIOS_SETTINGS } from '../../services/enviosSettingsService';
 
 function buildRecipientSuggestions(contactsData = {}, talents = []) {
   const suggestions = [];
@@ -85,6 +86,7 @@ export default function QuickComposeModal({
   contactsData = {},
   packages = [],
   userEmail = '',
+  enviosSettings = DEFAULT_ENVIOS_SETTINGS,
   onDispatchLogged,
   initialRecipient = null,
 }) {
@@ -147,11 +149,13 @@ export default function QuickComposeModal({
     setSelectedPackageToken('');
     setSubject('');
     setBody('');
-    setExpectsReply(true);
+    setExpectsReply(
+      Boolean(enviosSettings?.links?.defaultPackageExpectsReply ?? true)
+    );
     setIsSuggestionsOpen(false);
     setCopiedReplyTo(false);
     setCopiedMessage(false);
-  }, [isOpen, initialRecipient]);
+  }, [isOpen, initialRecipient, enviosSettings]);
 
   useEffect(() => {
     if (!isSuggestionsOpen) return undefined;
@@ -217,15 +221,25 @@ export default function QuickComposeModal({
     }
 
     const linkLine = `Acesse o pacote "${pkg.title || 'Casting'}" (${typesLabel}):\n${url}`;
+    const defaultIntro =
+      String(enviosSettings?.templates?.packageIntro || '').trim() ||
+      'Olá!\n\nPreparamos uma seleção especial de talentos para avaliação.';
+    const defaultSignature = String(
+      enviosSettings?.templates?.signature || ''
+    ).trim();
+    const shouldIncludeReplyNotice =
+      expectsReply &&
+      Boolean(enviosSettings?.links?.includeReplyNoticeByDefault ?? true);
+
     setBody((prev) => {
       const trimmed = prev.trim();
       const baseText = trimmed.includes(url)
         ? prev
         : trimmed
         ? `${trimmed}\n\n${linkLine}`
-        : `Olá!\n\nPreparamos uma seleção especial de talentos para avaliação.\n\n${linkLine}`;
+        : `${defaultIntro}\n\n${linkLine}${defaultSignature ? `\n\n${defaultSignature}` : ''}`;
       return applyReplyNoticeToBody(baseText, {
-        expectsReply,
+        expectsReply: shouldIncludeReplyNotice,
         replyToEmail: userEmail,
       });
     });

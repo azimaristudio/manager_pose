@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Calendar,
-  BookOpen,
+  Image as ImageIcon,
   Video,
   MoreHorizontal,
   Camera,
@@ -243,11 +243,11 @@ export default function TalentList({
 
                         <button
                           type="button"
-                          onClick={() => onOpenOverview?.(talent, 'Book')}
+                          onClick={() => onOpenOverview?.(talent, 'Fotos')}
                           className="text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors inline-flex items-center gap-1 cursor-pointer"
                         >
-                          <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                          <span>Book</span>
+                          <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                          <span>Fotos</span>
                         </button>
 
                         <button

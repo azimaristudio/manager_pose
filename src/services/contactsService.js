@@ -8,7 +8,7 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import { stripEmojis } from '../utils/fichaValidation';
 
 export const CONTACTS_COLLECTION = 'contacts';
@@ -47,6 +47,14 @@ function sanitizeContactPayload(groupKey, contactObj = {}) {
 }
 
 export function subscribeToContacts(onData, onError) {
+  if (!auth.currentUser) {
+    onData?.({
+      clientes: [],
+      fornecedores: [],
+      outros: [],
+    });
+    return () => {};
+  }
   return onSnapshot(
     collection(db, CONTACTS_COLLECTION),
     (snapshot) => {

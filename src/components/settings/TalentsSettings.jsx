@@ -9,6 +9,8 @@ import CompoConfig from './CompoConfig';
 import CitiesConfig from './CitiesConfig';
 import DRTConfig from './DRTConfig';
 import SiteCategoriesConfig from './SiteCategoriesConfig';
+import { useTalentSettings } from '../../context/TalentSettingsContext';
+import { countSettingItemUsage } from '../../utils/settingsUsageUtils';
 
 export const TALENT_SIDEBAR_SECTIONS = [
   { key: 'categorias', label: 'Categorias' },
@@ -32,209 +34,96 @@ export const TALENT_SIDEBAR_SECTIONS = [
   { key: 'categorias-de-site', label: 'Categorias de Site' },
 ];
 
-// Configurações das secções que utilizam o componente base reutilizável SettingsListConfig (Imagens 65, 67–73, 80, 82, 86)
-const LIST_SECTIONS_DATA = {
+const LIST_SECTIONS_META = {
   categorias: {
-    initialItems: [
-      { id: 'cat-1', name: 'Ator', isDefault: true },
-      { id: 'cat-2', name: 'Celebridade', isDefault: true },
-      { id: 'cat-3', name: 'Modelo', isDefault: true },
-    ],
+    title: 'Categorias',
+    description: 'Categorias principais exibidas nos cadastros, fichas e filtros de talentos.',
     inputType: 'checkbox',
-    defaultTagText: 'Padrão',
-    showInfoBanner: false,
-    selectionLabel: 'Seleção',
     showDefaultAction: true,
     placeholder: 'Inserir uma nova categoria',
-    saveButtonLabel: 'SALVAR CATEGORIA',
+    saveButtonLabel: 'Salvar categoria',
   },
   'tom-da-pele': {
-    initialItems: [
-      { id: 'tp-1', name: 'albino', isDefault: false },
-      { id: 'tp-2', name: 'black', isDefault: false },
-      { id: 'tp-3', name: 'brown', isDefault: false },
-      { id: 'tp-4', name: 'indigenous', isDefault: false },
-      { id: 'tp-5', name: 'vitiligo', isDefault: false },
-      { id: 'tp-6', name: 'white', isDefault: false },
-      { id: 'tp-7', name: 'yellowish', isDefault: false },
-    ],
+    title: 'Tom da Pele',
+    description: 'Opções de tom da pele disponíveis nos formulários, filtros e Ficha Online.',
     inputType: 'checkbox',
-    defaultTagText: 'Padrão',
-    showInfoBanner: true,
-    infoText: '..',
-    selectionLabel: 'Seleção',
     showDefaultAction: true,
-    placeholder: 'Declare a new category',
-    saveButtonLabel: 'SALVAR',
+    placeholder: 'Inserir novo tom de pele',
+    saveButtonLabel: 'Salvar',
   },
   'tamanho-do-cabelo': {
-    initialItems: [
-      { id: 'tc-1', name: 'Careca', isDefault: false },
-      { id: 'tc-2', name: 'Longo', isDefault: false },
-      { id: 'tc-3', name: 'Médio', isDefault: false },
-      { id: 'tc-4', name: 'Curto', isDefault: false },
-    ],
+    title: 'Tamanho do cabelo',
+    description: 'Opções de comprimento de cabelo usadas nos perfis e na Ficha Online.',
     inputType: 'checkbox',
-    defaultTagText: 'Padrão',
-    showInfoBanner: true,
-    infoText: '..',
-    selectionLabel: 'Seleção',
     showDefaultAction: true,
-    placeholder: 'Declare uma nova categoria',
-    saveButtonLabel: 'SALVAR',
+    placeholder: 'Inserir novo tamanho de cabelo',
+    saveButtonLabel: 'Salvar',
   },
   olhos: {
-    initialItems: [
-      'Preto',
-      'Azul',
-      'Azul Esverdeado',
-      'Azul Acinzentado',
-      'Castanho',
-      'Castanho Café',
-      'Castanho Escuro',
-      'Verde',
-      'Castanho Esverdeado',
-      'Verde Acinzentado',
-      'Verde Azeitona',
-      'Cinza',
-      'Aveleira',
-      'Mel',
-      'Azul Claro',
-      'Castanho Claro',
-    ].map((name, i) => ({ id: `ol-${i}`, name, isDefault: true })),
+    title: 'Olhos',
+    description: 'Cores de olhos disponíveis nos formulários, filtros e Ficha Online.',
     inputType: 'checkbox',
-    defaultTagText: 'default',
-    showInfoBanner: true,
-    infoText: '..',
-    selectionLabel: 'Seleção',
     showDefaultAction: true,
-    placeholder: 'Declare uma nova categoria',
-    saveButtonLabel: 'SALVAR',
+    placeholder: 'Inserir nova cor de olhos',
+    saveButtonLabel: 'Salvar',
   },
   cabelo: {
-    initialItems: [
-      'Loiro Acinzentado',
-      'Ruivo',
-      'Preto',
-      'Loiro',
-      'Castanho',
-      'Castanho Café',
-      'Escuro',
-      'Preto Escuro',
-      'Loiro Escuro',
-      'Castanho Escuro',
-      'Cinza',
-      'Cinza Escuro',
-      'Careca',
-      'Aveleira',
-      'Loiro Claro',
-      'Castanho Claro',
-      'Loiro Médio',
-      'Loiro Platinado',
-      'Vermelho',
-      'Ruivo Loiro',
-      'Vermelho Castanho',
-      'Grisalho',
-      'Loiro Morango',
-    ].map((name, i) => ({ id: `cb-${i}`, name, isDefault: true })),
+    title: 'Cabelo',
+    description: 'Cores de cabelo disponíveis nos formulários, filtros e Ficha Online.',
     inputType: 'checkbox',
-    defaultTagText: 'default',
-    showInfoBanner: true,
-    infoText: '..',
-    selectionLabel: 'Seleção',
     showDefaultAction: true,
-    placeholder: 'Declare uma nova categoria',
-    saveButtonLabel: 'SALVAR',
+    placeholder: 'Inserir nova cor de cabelo',
+    saveButtonLabel: 'Salvar',
   },
   'tipo-de-cabelo': {
-    initialItems: [
-      'Crespo',
-      'Cacheado',
-      'Dreadlock',
-      'Outro Tipo de Cabelo',
-      'Liso',
-      'Ondulado',
-    ].map((name, i) => ({ id: `tpc-${i}`, name, isDefault: true })),
+    title: 'Tipo de cabelo',
+    description: 'Texturas e tipos de cabelo exibidos nos perfis, filtros e Ficha Online.',
     inputType: 'checkbox',
-    defaultTagText: 'default',
-    showInfoBanner: true,
-    infoText: '..',
-    selectionLabel: 'Seleção',
     showDefaultAction: true,
-    placeholder: 'Declare uma nova categoria',
-    saveButtonLabel: 'SALVAR',
+    placeholder: 'Inserir novo tipo de cabelo',
+    saveButtonLabel: 'Salvar',
   },
   'identidade-de-genero': {
-    initialItems: [
-      { id: 'ig-1', name: 'Female', isDefault: true },
-      { id: 'ig-2', name: 'Genderfluid', isDefault: true },
-      { id: 'ig-3', name: 'Male', isDefault: true },
-    ],
+    title: 'Identidade de Gênero',
+    description: 'Opções de identidade de gênero disponíveis nos cadastros internos.',
     inputType: 'radio',
-    defaultTagText: 'default',
-    showInfoBanner: false,
-    selectionLabel: 'Seleção',
-    showDefaultAction: false,
-    placeholder: 'Inserir uma nova identidade de gênero',
-    saveButtonLabel: 'SALVAR IDENTIDADE DE GÊNERO',
+    showDefaultAction: true,
+    placeholder: 'Inserir nova identidade de gênero',
+    saveButtonLabel: 'Salvar identidade',
   },
   etnias: {
-    initialItems: [
-      'Africano',
-      'Asiático',
-      'Caucasiano / Loiro',
-      'Caucasiano/Europeus',
-      'Indiano',
-      'Indígena',
-      'Latino Americano/Hispanico',
-      'Latino Americano/International',
-      'Latino Americano/Moreno',
-      'Latinoamericano/Moreno Claro',
-      'Mestiço',
-      'Nativo Americano',
-      'Oriente Médio / Norte Africano',
-      'Polinésio',
-    ].map((name, i) => ({ id: `et-${i}`, name, isDefault: false })),
+    title: 'Etnias',
+    description: 'Classificações étnicas exibidas nos formulários, filtros e Ficha Online.',
     inputType: 'checkbox',
-    defaultTagText: 'Padrão',
-    showInfoBanner: true,
-    infoText: 'Aqui você pode editar ou criar uma nova categoria..',
-    selectionLabel: 'Seleção',
     showDefaultAction: true,
-    placeholder: 'Declare a new category',
-    saveButtonLabel: 'SALVAR',
+    placeholder: 'Inserir nova etnia',
+    saveButtonLabel: 'Salvar',
   },
   medidas: {
-    initialItems: [
-      { id: 'un-br', name: 'BR', isDefault: true },
-      { id: 'un-eur', name: 'EUR', isDefault: true },
-      { id: 'un-mx', name: 'MX', isDefault: true },
-      { id: 'un-uk', name: 'UK', isDefault: true },
-      { id: 'un-us', name: 'US', isDefault: true },
-    ],
-    inputType: 'checkbox',
-    defaultTagText: 'Padrão',
+    title: 'Medidas',
+    description: 'Unidades de medida para manequim, terno/vestido e calçados.',
     showInfoBanner: true,
     infoText:
-      'Aqui você pode editar ou adicionar novas unidades para medições usadas em seus perfis de Talentos para jeans, terno / vestido e sapatos.',
-    selectionLabel: 'Seleção',
+      'Defina as unidades de medida disponíveis para perfis e filtros. Ao menos uma unidade deve permanecer ativa.',
+    inputType: 'checkbox',
     showDefaultAction: true,
-    placeholder: 'Insira uma nova unidade',
-    saveButtonLabel: 'SALVAR UNIDADE',
+    placeholder: 'Inserir nova unidade',
+    saveButtonLabel: 'Salvar unidade',
+    minItems: 1,
   },
   albuns: {
-    initialItems: [],
+    title: 'Álbuns',
+    description: 'Álbuns globais disponíveis automaticamente na aba Fotos de todos os talentos.',
+    showInfoBanner: true,
+    infoText:
+      'Os álbuns do sistema (Portfolio e Não selecionadas) não podem ser removidos. Álbuns personalizados ficam disponíveis em todas as galerias.',
     inputType: 'checkbox',
-    defaultTagText: 'Padrão',
-    showInfoBanner: false,
-    selectionLabel: 'Selection',
-    showDefaultAction: false,
-    placeholder: 'Insira um novo álbum',
-    saveButtonLabel: 'SALVAR ALBUM',
+    showDefaultAction: true,
+    placeholder: 'Inserir novo álbum global',
+    saveButtonLabel: 'Salvar álbum',
   },
 };
 
-// Mapa modular para os componentes de secção dedicados (Imagens 66, 74–79, 81, 83–87)
 const CUSTOM_SECTION_COMPONENTS = {
   etiquetas: TagsConfig,
   'atributos-de-perfil': ProfileAttributesConfig,
@@ -247,20 +136,19 @@ const CUSTOM_SECTION_COMPONENTS = {
   'categorias-de-site': SiteCategoriesConfig,
 };
 
-export default function TalentsSettings() {
+export default function TalentsSettings({ talents = [] }) {
   const [activeSection, setActiveSection] = useState('categorias');
+  const { settings, savingSection, updateSection, resetSection } =
+    useTalentSettings();
 
-  const listConfigProps = LIST_SECTIONS_DATA[activeSection];
+  const listMeta = LIST_SECTIONS_META[activeSection];
   const CustomComponent = CUSTOM_SECTION_COMPONENTS[activeSection];
 
   return (
-    <div className="flex flex-col md:flex-row gap-8 lg:gap-12 pt-1 items-start">
-      {/* Barra Lateral Esquerda (Fundo cinzento claro com item ativo branco) */}
-      <aside className="w-full md:w-52 shrink-0 bg-[#141417]">
-        {/* Espaçamento superior cinzento conforme Imagem 65 */}
-        <div className="h-8 bg-[#141417]" />
-
-        <nav className="flex flex-col">
+    <div className="flex flex-col md:flex-row gap-6 items-start">
+      {/* Barra Lateral Esquerda */}
+      <aside className="w-full md:w-56 shrink-0 bg-[#141417] border border-[#27272A] rounded-xl p-2">
+        <nav className="flex md:flex-col gap-1 overflow-x-auto md:overflow-visible">
           {TALENT_SIDEBAR_SECTIONS.map((section) => {
             const isActive = activeSection === section.key;
 
@@ -269,10 +157,10 @@ export default function TalentsSettings() {
                 key={section.key}
                 type="button"
                 onClick={() => setActiveSection(section.key)}
-                className={`w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer ${
+                className={`shrink-0 md:w-full text-left px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-[#141417] text-[#F4F4F5] font-normal'
-                    : 'bg-[#141417] hover:bg-[#141417] text-[#F4F4F5] font-normal'
+                    ? 'bg-[#FAFAFA] text-[#09090B] font-semibold'
+                    : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#09090B]/60 font-medium'
                 }`}
               >
                 {section.label}
@@ -280,17 +168,24 @@ export default function TalentsSettings() {
             );
           })}
         </nav>
-
-        {/* Espaçamento inferior cinzento conforme Imagem 65 */}
-        <div className="h-6 bg-[#141417]" />
       </aside>
 
       {/* Área de Conteúdo Principal (Direita) */}
       <div className="flex-1 min-w-0 w-full">
-        {listConfigProps ? (
-          <SettingsListConfig key={activeSection} {...listConfigProps} />
+        {listMeta ? (
+          <SettingsListConfig
+            key={activeSection}
+            {...listMeta}
+            items={Array.isArray(settings[activeSection]) ? settings[activeSection] : []}
+            saving={savingSection === activeSection}
+            onChange={(nextItems) => updateSection(activeSection, nextItems)}
+            onResetDefaults={() => resetSection(activeSection)}
+            getUsageInfo={(item) =>
+              countSettingItemUsage(activeSection, item, talents)
+            }
+          />
         ) : CustomComponent ? (
-          <CustomComponent />
+          <CustomComponent talents={talents} />
         ) : null}
       </div>
     </div>

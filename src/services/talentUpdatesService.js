@@ -308,6 +308,7 @@ function normalizeTimestampMs(docData) {
 
 export function subscribeToPendingTalentUpdates(onData, onError) {
   if (!auth.currentUser) {
+    onData?.([]);
     return () => {};
   }
 

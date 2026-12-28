@@ -14,6 +14,8 @@ import {
   SKIN_TONE_OPTIONS,
 } from '../../data/talentFormOptions';
 import { BODY_DETAIL_ROWS } from '../../utils/bodyDetailsUtils';
+import { useTalentSettings } from '../../context/TalentSettingsContext';
+import { ensureLegacyOption } from '../../utils/settingsUsageUtils';
 
 const SELECT_CLASS =
   'w-full px-2.5 py-1.5 text-base sm:text-xs bg-[#09090B] text-[#F4F4F5] border border-[#27272A] rounded-lg focus:border-[#FAFAFA]/45 outline-none transition-colors';
@@ -23,6 +25,13 @@ const INPUT_CLASS =
 
 export default function MeasurementsForm({ formData, onNestedChange }) {
   const { measurements } = formData;
+  const {
+    eyesOptions,
+    hairColorOptions,
+    hairLengthOptions,
+    hairTypeOptions,
+    skinToneOptions,
+  } = useTalentSettings();
 
   const handleField = (field, value) => {
     onNestedChange('measurements', field, value);
@@ -56,8 +65,8 @@ export default function MeasurementsForm({ formData, onNestedChange }) {
               label: 'Quadril',
               options: BUST_WAIST_HIPS_OPTIONS,
             },
-            { field: 'eyes', label: 'Olhos', options: EYES_OPTIONS },
-            { field: 'hairColor', label: 'Cabelo', options: HAIR_COLOR_OPTIONS },
+            { field: 'eyes', label: 'Olhos', options: eyesOptions },
+            { field: 'hairColor', label: 'Cabelo', options: hairColorOptions },
           ].map(({ field, label, options }) => (
             <div key={field} className="grid grid-cols-12 items-center gap-2">
               <label className="col-span-5 text-xs font-medium text-[#A1A1AA]">
@@ -70,7 +79,7 @@ export default function MeasurementsForm({ formData, onNestedChange }) {
                   className={SELECT_CLASS}
                 >
                   <option value="">Selecione</option>
-                  {options.map((opt) => (
+                  {ensureLegacyOption(options, measurements[field]).map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
@@ -112,12 +121,12 @@ export default function MeasurementsForm({ formData, onNestedChange }) {
             {
               field: 'hairLength',
               label: 'Tamanho do Cabelo',
-              options: HAIR_LENGTH_OPTIONS,
+              options: hairLengthOptions,
             },
             {
               field: 'hairType',
               label: 'Tipo de Cabelo',
-              options: HAIR_TYPE_OPTIONS,
+              options: hairTypeOptions,
             },
             { field: 'shirt', label: 'Camisa', options: SHIRT_SIZE_OPTIONS },
             {
@@ -138,7 +147,7 @@ export default function MeasurementsForm({ formData, onNestedChange }) {
                   className={SELECT_CLASS}
                 >
                   <option value="">Selecione</option>
-                  {options.map((opt) => (
+                  {ensureLegacyOption(options, measurements[field]).map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
@@ -169,11 +178,13 @@ export default function MeasurementsForm({ formData, onNestedChange }) {
                 className={SELECT_CLASS}
               >
                 <option value="">Selecione</option>
-                {SKIN_TONE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
+                {ensureLegacyOption(skinToneOptions, measurements.skinTone).map(
+                  (opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  )
+                )}
               </select>
             </div>
           </div>

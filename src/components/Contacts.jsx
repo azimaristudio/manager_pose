@@ -34,6 +34,7 @@ import { TableRowSkeleton } from './ui/Skeleton';
 import SmartImage from './ui/SmartImage';
 import PageHeader from './ui/PageHeader';
 import TalentOverviewModal from './talents/TalentOverviewModal';
+import ErrorBoundary from './ErrorBoundary';
 import { stripEmojis } from '../utils/fichaValidation';
 import {
   toBrazilianTitleCase,
@@ -1294,17 +1295,24 @@ export default function Contacts({
         </div>
       </div>
 
-      {selectedOverviewTalent && (
-        <TalentOverviewModal
-          talent={selectedOverviewTalent}
-          onClose={() => setSelectedTalentId(null)}
-          onEditTalent={(t) => {
-            if (!t?.id) return;
-            setSelectedTalentId(null);
-            navigate(`/talentos/editar/${t.id}`);
-          }}
-        />
-      )}
+      <ErrorBoundary
+        variant="modal"
+        isOpen={Boolean(selectedOverviewTalent)}
+        resetKey={selectedTalentId || 'closed'}
+        onReset={() => setSelectedTalentId(null)}
+      >
+        {selectedOverviewTalent && (
+          <TalentOverviewModal
+            talent={selectedOverviewTalent}
+            onClose={() => setSelectedTalentId(null)}
+            onEditTalent={(t) => {
+              if (!t?.id) return;
+              setSelectedTalentId(null);
+              navigate(`/talentos/editar/${t.id}`);
+            }}
+          />
+        )}
+      </ErrorBoundary>
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { auth } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
 import {
   buildPolasShareUrl,
@@ -58,7 +59,7 @@ export function OnlineInfosheetModal({
   onClose,
   unit = 'ÉVORA MODELS',
 }) {
-  const { user } = useAuth();
+  const { user, authLoading } = useAuth();
   const [linkMode, setLinkMode] = useState('ficha'); // 'ficha' | 'polas'
   const [copied, setCopied] = useState(false);
 
@@ -93,10 +94,17 @@ export function OnlineInfosheetModal({
 
   useEffect(() => {
     if (!isOpen || linkMode !== 'ficha') return undefined;
+    if (authLoading) return undefined;
+    if (!user || !auth.currentUser) {
+      setInvites([]);
+      setInvitesLoading(false);
+      return undefined;
+    }
+
     setInvitesLoading(true);
     const unsub = subscribeTalentInvites(
       (items) => {
-        setInvites(items);
+        setInvites(Array.isArray(items) ? items : []);
         setInvitesLoading(false);
       },
       (err) => {
@@ -107,7 +115,7 @@ export function OnlineInfosheetModal({
     return () => {
       if (typeof unsub === 'function') unsub();
     };
-  }, [isOpen, linkMode]);
+  }, [isOpen, linkMode, user?.uid, authLoading]);
 
   const filteredInvites = useMemo(() => {
     const q = stripEmojis(inviteSearch).trim().toLowerCase();

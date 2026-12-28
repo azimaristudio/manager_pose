@@ -376,11 +376,21 @@ function matchLanguageOption(talentLangsNorm, optionValue) {
   );
 }
 
+function extractFilterMediaUrl(item) {
+  if (typeof item === 'string') return item.trim();
+  if (!item || typeof item !== 'object') return '';
+  const candidate = item.url || item.src || item.imageUrl || item.compositeUrl;
+  return typeof candidate === 'string' ? candidate.trim() : '';
+}
+
 function hasGalleryContent(talent, galleryType) {
   const overview = talent?.overview || {};
   if (galleryType === 'compo') {
     if (Array.isArray(overview.compo) && overview.compo.length > 0) return true;
-    if (talent?.compositeImageUrl) return true;
+    if (Array.isArray(talent?.composites) && talent.composites.length > 0) {
+      return true;
+    }
+    if (talent?.compositeUrl || talent?.compositeImageUrl) return true;
     if (
       Array.isArray(talent?.galleryMedia) &&
       talent.galleryMedia.some((m) =>
@@ -392,16 +402,64 @@ function hasGalleryContent(talent, galleryType) {
     return false;
   }
 
-  if (galleryType === 'book') {
-    if (Array.isArray(overview.book) && overview.book.length > 0) return true;
-    if (Array.isArray(talent?.photos) && talent.photos.length > 0) return true;
-    if (Array.isArray(talent?.galleryUrls) && talent.galleryUrls.length > 0) {
+  if (galleryType === 'polas' || galleryType === 'snaps') {
+    if (Array.isArray(talent?.curatedPolas) && talent.curatedPolas.length > 0) {
       return true;
     }
-    if (Array.isArray(talent?.galleryMedia) && talent.galleryMedia.length > 0) {
+    if (Array.isArray(talent?.polas) && talent.polas.length > 0) return true;
+    if (Array.isArray(talent?.registroPolas) && talent.registroPolas.length > 0) {
       return true;
     }
-    if (talent?.photoUrl) return true;
+    if (Array.isArray(talent?.polaHistory) && talent.polaHistory.length > 0) {
+      return true;
+    }
+    if (
+      talent?.polaSlots &&
+      typeof talent.polaSlots === 'object' &&
+      Object.values(talent.polaSlots).some(
+        (u) => typeof u === 'string' && u.trim().length > 0
+      )
+    ) {
+      return true;
+    }
+    if (Array.isArray(overview.snaps) && overview.snaps.length > 0) return true;
+    return false;
+  }
+
+  if (galleryType === 'book' || galleryType === 'fotos') {
+    const deletedSet = new Set(
+      Array.isArray(talent?.deletedPhotoUrls)
+        ? talent.deletedPhotoUrls.map(extractFilterMediaUrl).filter(Boolean)
+        : []
+    );
+    const hasValidUrl = (list) =>
+      Array.isArray(list) &&
+      list.some((item) => {
+        const u = extractFilterMediaUrl(item);
+        return u && !deletedSet.has(u) && !u.toLowerCase().includes('/composites/');
+      });
+
+    if (hasValidUrl(overview.book)) return true;
+    if (hasValidUrl(talent?.photos)) return true;
+    if (hasValidUrl(talent?.galleryUrls)) return true;
+    if (
+      Array.isArray(talent?.galleryMedia) &&
+      talent.galleryMedia.some((m) => {
+        const cat = normalizeText(m?.category);
+        const u = extractFilterMediaUrl(m);
+        return (
+          u &&
+          !deletedSet.has(u) &&
+          !cat.includes('composite') &&
+          !cat.includes('polaroid') &&
+          !cat.includes('snap')
+        );
+      })
+    ) {
+      return true;
+    }
+    const profileUrl = extractFilterMediaUrl(talent?.photoUrl);
+    if (profileUrl && !deletedSet.has(profileUrl)) return true;
     return false;
   }
 
@@ -547,8 +605,17 @@ export function matchesFilterCategory(talent, category) {
         break;
       }
       case 'category': {
-        const allowed = selectedValues.map((v) =>
-          normalizeText(CATEGORY_MAP_BY_OPTION[v] || v)
+        const optionLabelByValue = new Map(
+          (comp.options || []).map((o) => [String(o.value), o.label])
+        );
+        const allowed = selectedValues.flatMap((v) =>
+          [
+            CATEGORY_MAP_BY_OPTION[v],
+            optionLabelByValue.get(String(v)),
+            v,
+          ]
+            .filter(Boolean)
+            .map(normalizeText)
         );
         const talentCats =
           Array.isArray(talent.categories) && talent.categories.length > 0
@@ -587,6 +654,9 @@ export function matchesFilterCategory(talent, category) {
       case 'tags': {
         const talentTags = Array.isArray(attrs.tags) ? attrs.tags : [];
         const personalTag = String(talent?.personal?.tag || '');
+        const optionLabelByValue = new Map(
+          (comp.options || []).map((o) => [String(o.value), o.label])
+        );
         const hasMatch = selectedValues.some((val) => {
           if (val === '0') {
             return talentTags.length === 0 && (!personalTag || personalTag === '0');
@@ -594,7 +664,13 @@ export function matchesFilterCategory(talent, category) {
           const tagDef = TAG_OPTIONS.find(
             (o) => normalizeText(o.value) === normalizeText(val)
           );
-          const candidateLabels = [val, tagDef?.label].filter(Boolean).map(normalizeText);
+          const candidateLabels = [
+            val,
+            tagDef?.label,
+            optionLabelByValue.get(String(val)),
+          ]
+            .filter(Boolean)
+            .map(normalizeText);
           return (
             talentTags.some((t) => candidateLabels.includes(normalizeText(t))) ||
             candidateLabels.includes(normalizeText(personalTag))

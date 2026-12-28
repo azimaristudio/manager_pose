@@ -292,6 +292,7 @@ export async function getInviteByToken(token) {
 
 export function subscribeTalentInvites(onData, onError, maxItems = 40) {
   if (!auth.currentUser) {
+    onData?.([]);
     return () => {};
   }
 

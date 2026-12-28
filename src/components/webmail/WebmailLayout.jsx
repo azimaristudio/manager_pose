@@ -29,6 +29,10 @@ import {
 } from '../../services/packagesService';
 import { subscribeTalentInvites } from '../../services/talentInvitesService';
 import { subscribeToRecentActivityLogs } from '../../services/auditLogService';
+import {
+  DEFAULT_ENVIOS_SETTINGS,
+  subscribeToEnviosSettings,
+} from '../../services/enviosSettingsService';
 import { stripEmojis } from '../../utils/fichaValidation';
 import {
   DISPATCH_STATUS_META,
@@ -94,7 +98,7 @@ function getChannelIcon(item) {
 export default function WebmailLayout({ talents = [], contactsData = {} }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, authLoading } = useAuth();
   const { pendingUpdates } = usePendingActions();
 
   const [packages, setPackages] = useState([]);
@@ -102,6 +106,9 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
   const [activityLogs, setActivityLogs] = useState([]);
   const [packagesLoading, setPackagesLoading] = useState(true);
   const [invitesLoading, setInvitesLoading] = useState(true);
+  const [enviosSettings, setEnviosSettings] = useState(
+    DEFAULT_ENVIOS_SETTINGS
+  );
 
   const [activeTab, setActiveTab] = useState(() =>
     resolveInitialTab(location.pathname)
@@ -135,6 +142,10 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
   }, [location.pathname]);
 
   useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
     if (!user || !auth.currentUser) {
       setPackages([]);
       setInvites([]);
@@ -173,12 +184,17 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
       60
     );
 
+    const unsubEnviosSettings = subscribeToEnviosSettings((nextSettings) => {
+      setEnviosSettings(nextSettings);
+    });
+
     return () => {
       if (typeof unsubPackages === 'function') unsubPackages();
       if (typeof unsubInvites === 'function') unsubInvites();
       if (typeof unsubLogs === 'function') unsubLogs();
+      if (typeof unsubEnviosSettings === 'function') unsubEnviosSettings();
     };
-  }, [user?.uid]);
+  }, [user?.uid, authLoading]);
 
   const showToast = (toastObj) => {
     setToast(toastObj);
@@ -189,6 +205,8 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
   };
 
   const userEmail = String(user?.email || '').trim();
+  const effectiveReplyTo =
+    String(enviosSettings?.sender?.replyToEmail || '').trim() || userEmail;
 
   const allDispatches = useMemo(
     () =>
@@ -411,12 +429,12 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
         subtitle="Central de disparos de pacotes, convites e comunicação com clientes e talentos"
       >
         <div className="flex flex-wrap items-center gap-2.5">
-          {userEmail && (
+          {effectiveReplyTo && (
             <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#141417] border border-[#27272A] text-xs text-[#A1A1AA]">
               <Mail className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Reply-To:</span>
               <span className="font-medium text-[#F4F4F5] truncate max-w-[180px]">
-                {userEmail}
+                {effectiveReplyTo}
               </span>
             </div>
           )}
@@ -905,7 +923,8 @@ export default function WebmailLayout({ talents = [], contactsData = {} }) {
         talents={talents}
         contactsData={contactsData}
         packages={packages}
-        userEmail={userEmail}
+        userEmail={effectiveReplyTo}
+        enviosSettings={enviosSettings}
         onDispatchLogged={showToast}
       />
     </div>

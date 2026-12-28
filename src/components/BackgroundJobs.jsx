@@ -15,7 +15,7 @@ export default function BackgroundJobs() {
 
   return (
     <div className="w-full max-w-[1040px] mx-auto pb-20 select-none">
-      {/* 1. Topo: Breadcrumb "Início > Background Trabalhos" */}
+      {/* 1. Topo: Breadcrumb "Início > Trabalhos em segundo plano" */}
       <div className="w-full bg-[#09090B] border border-[#27272A] rounded-sm px-4 py-2.5 mb-7 flex items-center gap-2 text-xs text-[#A1A1AA]">
         <Link
           to="/"
@@ -24,7 +24,7 @@ export default function BackgroundJobs() {
           Início
         </Link>
         <span>&gt;</span>
-        <span className="text-[#A1A1AA]">Background Trabalhos</span>
+        <span className="text-[#A1A1AA]">Trabalhos em segundo plano</span>
       </div>
 
       {/* 2. Título e Descrição */}

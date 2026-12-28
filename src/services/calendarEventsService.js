@@ -9,7 +9,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import { stripEmojis } from '../utils/fichaValidation';
 import { toBrazilianTitleCase } from '../utils/textFormatters';
 
@@ -37,7 +37,7 @@ export const CALENDAR_EVENT_CATEGORIES = [
   },
   { key: 'visita', label: 'Visita', dotColor: 'bg-teal-400', modalKey: 'visita' },
   { key: 'evento', label: 'Evento', dotColor: 'bg-[#FB7185]', modalKey: null },
-  { key: 'voo', label: 'Vôo', dotColor: 'bg-cyan-400', modalKey: 'voo' },
+  { key: 'voo', label: 'Voo', dotColor: 'bg-cyan-400', modalKey: 'voo' },
   {
     key: 'contrato_internacional',
     label: 'Contratos Internacionais',
@@ -59,6 +59,9 @@ export function resolveCategoryMeta(typeOrKey) {
     return CATEGORY_BY_KEY.get('compromisso');
   }
   const lower = raw.toLowerCase();
+  if (lower === 'vôo') {
+    return CATEGORY_BY_KEY.get('voo');
+  }
   if (lower === 'aniversario' || lower === 'aniversário') {
     return {
       key: 'aniversario',
@@ -476,10 +479,12 @@ function normalizeCalendarDoc(docSnap) {
   const endDateIso = dateKeyToIso(data.endDateIso || endDateKey) || dateIso;
 
   const rawTalentName = stripEmojis(data.talentName || data.talent || '').trim();
+  const normalizedType =
+    data.type === 'Vôo' ? 'Voo' : data.type || category.label;
   return {
     id: docSnap.id,
     ...data,
-    type: data.type || category.label,
+    type: normalizedType,
     categoryKey: data.categoryKey || category.key,
     dotColor: category.dotColor || data.dotColor,
     dateKey,
@@ -632,6 +637,9 @@ function buildNormalizedEventPayload(payload = {}) {
     'city',
     'attachedFileName',
     'eTicketFileName',
+    'linkedFlightEventId',
+    'linkedForaEventId',
+    'linkedContractId',
   ];
   optionalStringKeys.forEach((key) => {
     if (payload[key] !== undefined && payload[key] !== null) {
@@ -660,6 +668,10 @@ export function isFlightCalendarEvent(ev) {
 }
 
 export function subscribeToCalendarEvents(onData, onError) {
+  if (!auth.currentUser) {
+    onData?.([]);
+    return () => {};
+  }
   const ref = collection(db, CALENDAR_COLLECTION);
   return onSnapshot(
     ref,
@@ -674,8 +686,8 @@ export function subscribeToCalendarEvents(onData, onError) {
 }
 
 export function subscribeToTalentCalendarEvents(talentId, onData, onError) {
-  if (!talentId) {
-    onData([]);
+  if (!talentId || !auth.currentUser) {
+    onData?.([]);
     return () => {};
   }
   const q = query(

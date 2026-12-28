@@ -44,6 +44,8 @@ import {
   normalizeCountryName,
   normalizeStateName,
 } from '../../constants/locations';
+import { useTalentSettings } from '../../context/TalentSettingsContext';
+import { ensureLegacyOption } from '../../utils/settingsUsageUtils';
 import { stripEmojis } from '../../utils/fichaValidation';
 import { normalizeStateUF, toBrazilianTitleCase } from '../../utils/textFormatters';
 
@@ -152,6 +154,13 @@ function CountryCodeSelector({ value = '+55', onChange, className = '' }) {
 
 export default function PersonalInfoForm({ formData, onNestedChange }) {
   const { personal } = formData;
+  const {
+    categoryOptions,
+    tagOptions,
+    genderIdentityOptions,
+    ethnicityOptions,
+    cityOptions,
+  } = useTalentSettings();
   const [isFetchingCep, setIsFetchingCep] = useState(false);
   const [cepError, setCepError] = useState('');
   const streetNumberRef = useRef(null);
@@ -225,7 +234,10 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
     }
   };
 
-  const selectedCategories = normalizeCategoryIds(personal.categories);
+  const selectedCategories = normalizeCategoryIds(
+    personal.categories,
+    categoryOptions
+  );
 
   const toggleCategory = (catValue) => {
     const id = String(catValue);
@@ -427,7 +439,7 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
               Categorias
             </label>
             <div className="relative z-10 flex flex-wrap gap-2">
-              {CATEGORY_OPTIONS.map((cat) => {
+              {categoryOptions.map((cat) => {
                 const active = selectedCategories.includes(cat.value);
                 return (
                   <button
@@ -466,7 +478,7 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
                 className={INPUT_CLASS}
               >
                 <option value="">Selecione</option>
-                {TAG_OPTIONS.map((opt) => (
+                {ensureLegacyOption(tagOptions, personal.tag).map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
@@ -511,7 +523,10 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
                 className={INPUT_CLASS}
               >
                 <option value="">Selecione</option>
-                {GENDER_IDENTITY_OPTIONS.map((opt) => (
+                {ensureLegacyOption(
+                  genderIdentityOptions,
+                  personal.genderIdentity
+                ).map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
@@ -640,7 +655,7 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
                 const currentEthnicity = normalizeEthnicity(personal.ethnicity);
                 const hasCustomEthnicity =
                   Boolean(currentEthnicity) &&
-                  !ETHNICITY_OPTIONS.some((opt) => opt.value === currentEthnicity);
+                  !ethnicityOptions.some((opt) => opt.value === currentEthnicity);
                 return (
                   <select
                     value={currentEthnicity}
@@ -648,7 +663,7 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
                     className={INPUT_CLASS}
                   >
                     <option value="">Selecione</option>
-                    {ETHNICITY_OPTIONS.map((opt) => (
+                    {ethnicityOptions.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>
@@ -693,6 +708,7 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
                 onBlur={() =>
                   handleField('birthCity', toBrazilianTitleCase(personal.birthCity))
                 }
+                list="talent-settings-cities"
                 placeholder="Ex: São Paulo - SP"
                 className={INPUT_CLASS}
               />
@@ -862,9 +878,15 @@ export default function PersonalInfoForm({ formData, onNestedChange }) {
               onBlur={() =>
                 handleField('city', toBrazilianTitleCase(personal.city))
               }
+              list="talent-settings-cities"
               placeholder="Cidade"
               className={INPUT_CLASS}
             />
+            <datalist id="talent-settings-cities">
+              {cityOptions.map((c) => (
+                <option key={c.value} value={c.label} />
+              ))}
+            </datalist>
           </div>
         </div>
 

@@ -119,6 +119,10 @@ html[data-theme-fallback-transition='true'] body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
   .sliding-indicator {
     transition: none !important;
   }
@@ -126,9 +130,17 @@ html[data-theme-fallback-transition='true'] body {
   .slide-over-panel {
     transition: none !important;
   }
+  .skeleton-shimmer,
+  .animate-content-fade {
+    animation: none !important;
+  }
   .theme-ripple-fallback {
     animation: none !important;
     display: none !important;
+  }
+  html[data-theme-fallback-transition='true'],
+  html[data-theme-fallback-transition='true'] body {
+    transition: none !important;
   }
   html[data-theme-transitioning='true']::view-transition-old(root),
   html[data-theme-transitioning='true']::view-transition-new(root) {
@@ -271,9 +283,16 @@ html[data-theme='light']
 }
 
 html[data-theme='light']
+  .bg-\[\#09090B\]\/95:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
+  background-color: rgba(244, 244, 245, 0.95) !important;
+}
+
+html[data-theme='light']
   .bg-\[\#09090B\]\/30:not(.theme-dark-preserve):not(.theme-dark-preserve *),
 html[data-theme='light']
   .bg-\[\#09090B\]\/40:not(.theme-dark-preserve):not(.theme-dark-preserve *),
+html[data-theme='light']
+  .bg-\[\#09090B\]\/60:not(.theme-dark-preserve):not(.theme-dark-preserve *),
 html[data-theme='light']
   .bg-\[\#09090B\]\/70:not(.theme-dark-preserve):not(.theme-dark-preserve *),
 html[data-theme='light']
@@ -282,13 +301,15 @@ html[data-theme='light']
 }
 
 html[data-theme='light']
-  .bg-\[\#09090B\]\/95:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
-  background-color: rgba(244, 244, 245, 0.95) !important;
+  thead:not(.theme-dark-preserve):not(.theme-dark-preserve *)
+  tr {
+  background-color: #f4f4f5 !important;
 }
 
 html[data-theme='light']
-  .bg-\[\#09090B\]\/60:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
-  background-color: #f9fafb !important;
+  thead:not(.theme-dark-preserve):not(.theme-dark-preserve *)
+  th {
+  color: #3f3f46 !important;
 }
 
 html[data-theme='light']
@@ -327,7 +348,9 @@ html[data-theme='light'] .project-status-tooltip {
 html[data-theme='light']
   .bg-\[\#1C1C21\]:not(.theme-dark-preserve):not(.theme-dark-preserve *):not([data-drawer-tab]),
 html[data-theme='light']
-  .bg-\[\#27272A\]:not(.theme-dark-preserve):not(.theme-dark-preserve *):not([data-drawer-tab]),
+  .bg-\[\#27272A\]:not(.theme-dark-preserve):not(.theme-dark-preserve *):not([data-drawer-tab]):not([data-sliding-indicator='drawer-pill']),
+html[data-theme='light']
+  .bg-\[\#27272A\]\/70:not(.theme-dark-preserve):not(.theme-dark-preserve *),
 html[data-theme='light']
   .bg-\[\#27272A\]\/60:not(.theme-dark-preserve):not(.theme-dark-preserve *),
 html[data-theme='light']
@@ -343,7 +366,9 @@ html[data-theme='light']
 }
 
 html[data-theme='light']
-  .border-zinc-700:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
+  .border-zinc-700:not(.theme-dark-preserve):not(.theme-dark-preserve *),
+html[data-theme='light']
+  .border-zinc-600\/60:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
   border-color: #d4d4d8 !important;
 }
 
@@ -358,6 +383,8 @@ html[data-theme='light']
 
 html[data-theme='light']
   .hover\:bg-\[\#141417\]:hover:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge),
+html[data-theme='light']
+  .hover\:bg-\[\#141417\]\/70:hover:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge),
 html[data-theme='light']
   .hover\:bg-\[\#1C1C21\]:hover:not(.theme-dark-preserve):not(.theme-dark-preserve *),
 html[data-theme='light']
@@ -412,9 +439,6 @@ html[data-theme='light']
   > :not(:last-child),
 html[data-theme='light']
   .divide-\[\#27272A\]\/70:not(.theme-dark-preserve):not(.theme-dark-preserve *)
-  > :not(:last-child),
-html[data-theme='light']
-  .divide-\[\#27272A\]\/80:not(.theme-dark-preserve):not(.theme-dark-preserve *)
   > :not(:last-child) {
   border-color: #e4e4e7 !important;
 }
@@ -656,44 +680,44 @@ html[data-theme='light'] #root [data-media-selected='true'] {
 }
 
 /* Talent Overview Drawer — Tabs, Header & Footer Contrast */
-html[data-theme='light'] #root [data-drawer-tab='active'],
+html[data-theme='light'] [data-drawer-tab='active'],
 html[data-theme='light'] button[data-drawer-tab='active'] {
   background-color: transparent !important;
   border-color: transparent !important;
   color: #ffffff !important;
 }
 
-html[data-theme='light'] #root [data-sliding-indicator='drawer-pill'] {
+html[data-theme='light'] [data-sliding-indicator='drawer-pill'] {
   background-color: #09090b !important;
   border-color: #09090b !important;
 }
 
-html[data-theme='light'] #root [data-drawer-tab='active'] *,
-html[data-theme='light'] #root [data-drawer-tab='active'] span,
-html[data-theme='light'] #root [data-drawer-tab='active'] svg,
+html[data-theme='light'] [data-drawer-tab='active'] *,
+html[data-theme='light'] [data-drawer-tab='active'] span,
+html[data-theme='light'] [data-drawer-tab='active'] svg,
 html[data-theme='light'] button[data-drawer-tab='active'] * {
   color: #ffffff !important;
 }
 
-html[data-theme='light'] #root [data-drawer-tab='inactive'],
+html[data-theme='light'] [data-drawer-tab='inactive'],
 html[data-theme='light'] button[data-drawer-tab='inactive'] {
   background-color: #f4f4f5 !important;
   border-color: #e4e4e7 !important;
-  color: #52525b !important;
+  color: #3f3f46 !important;
 }
 
-html[data-theme='light'] #root [data-drawer-tab='inactive'] *,
+html[data-theme='light'] [data-drawer-tab='inactive'] *,
 html[data-theme='light'] button[data-drawer-tab='inactive'] * {
-  color: #52525b !important;
+  color: #3f3f46 !important;
 }
 
-html[data-theme='light'] #root [data-drawer-tab='inactive']:hover,
+html[data-theme='light'] [data-drawer-tab='inactive']:hover,
 html[data-theme='light'] button[data-drawer-tab='inactive']:hover {
   background-color: #e4e4e7 !important;
   color: #09090b !important;
 }
 
-html[data-theme='light'] #root [data-drawer-tab='inactive']:hover *,
+html[data-theme='light'] [data-drawer-tab='inactive']:hover *,
 html[data-theme='light'] button[data-drawer-tab='inactive']:hover * {
   color: #09090b !important;
 }
@@ -805,6 +829,7 @@ html[data-theme='light'] .text-amber-400:not(.theme-dark-preserve):not(.theme-da
 html[data-theme='light'] .text-\[\#F59E0B\]:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
   color: #b45309 !important;
 }
+html[data-theme='light'] .text-emerald-300:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge),
 html[data-theme='light'] .text-emerald-400:not(.theme-dark-preserve):not(.theme-dark-preserve *),
 html[data-theme='light'] .text-\[\#10B981\]:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
   color: #047857 !important;
@@ -813,6 +838,10 @@ html[data-theme='light'] .text-sky-300:not(.theme-dark-preserve):not(.theme-dark
 html[data-theme='light'] .text-sky-300\/80:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge),
 html[data-theme='light'] .text-sky-400:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge) {
   color: #0369a1 !important;
+}
+html[data-theme='light'] .text-cyan-300:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge),
+html[data-theme='light'] .text-cyan-400:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge) {
+  color: #0e7490 !important;
 }
 html[data-theme='light'] .text-indigo-400:not(.theme-dark-preserve):not(.theme-dark-preserve *):not(.photo-overlay-badge) {
   color: #4338ca !important;
@@ -875,10 +904,33 @@ html[data-theme='light'] input[type='date'] {
 
 /* White SVG / PNG agency logos invert cleanly in Light Mode except inside dark video/hero overlays */
 html[data-theme='light']
-  img[src='/Management.svg']:not(.theme-dark-preserve):not(.theme-dark-preserve *),
-html[data-theme='light']
-  img[src='/pose manager.png']:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
+  img[src='/Management.svg']:not(.theme-dark-preserve):not(.theme-dark-preserve *) {
   filter: invert(1);
+}
+
+/* Header black-line-art PNG/WEBP icons: invert to crisp white in Dark Mode, original black in Light Mode */
+[data-header-icon-invert='true'] {
+  filter: invert(1) brightness(1.15) contrast(1.2);
+  mix-blend-mode: screen;
+  image-rendering: auto;
+  transform: translateZ(0);
+}
+
+html[data-theme='light'] #root [data-header-icon-invert='true'] {
+  filter: contrast(1.15) !important;
+  mix-blend-mode: multiply !important;
+}
+
+[data-header-icon-invert='inverted'] {
+  filter: contrast(1.15);
+  mix-blend-mode: multiply;
+  image-rendering: auto;
+  transform: translateZ(0);
+}
+
+html[data-theme='light'] #root [data-header-icon-invert='inverted'] {
+  filter: invert(1) brightness(1.15) contrast(1.2) !important;
+  mix-blend-mode: screen !important;
 }
 
 /* Pending Actions: High-Contrast Badges, Banners & Highlights (Dark & Light Modes) */
@@ -1508,6 +1560,15 @@ html[data-theme='light'] #root [data-dashboard-fin-bar-cap='balance'] {
   background-color: #334155 !important;
 }
 
+html[data-theme='light'] #root [data-dashboard-fin-bar='locked'] {
+  background-color: rgba(113, 113, 122, 0.12) !important;
+  border-color: rgba(113, 113, 122, 0.24) !important;
+}
+
+html[data-theme='light'] #root [data-dashboard-fin-bar-cap='locked'] {
+  background-color: #a1a1aa !important;
+}
+
 html[data-theme='light'] #root [data-dashboard-fin-bar='balance-negative'],
 html[data-theme='light'] #root [data-dashboard-fin-bar='expenses'] {
   background-color: rgba(190, 18, 60, 0.13) !important;
@@ -1706,4 +1767,167 @@ html[data-theme='light'] #root [data-dashboard-expand-btn='true'] {
 html[data-theme='light'] #root [data-dashboard-expand-btn='true']:hover {
   background-color: #eff1f5 !important;
   border-color: #a1a1aa !important;
+}
+
+/* ============================================================================
+   Talentos — High-Contrast Light Mode Controls
+   ============================================================================ */
+html[data-theme='light'] #root [data-talentos-show-all='true'],
+html[data-theme='light'] #root button[data-talentos-show-all='true'] {
+  background-color: #09090b !important;
+  border-color: #09090b !important;
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] #root [data-talentos-show-all='true']:hover,
+html[data-theme='light'] #root button[data-talentos-show-all='true']:hover {
+  background-color: #27272a !important;
+  border-color: #27272a !important;
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] #root [data-talentos-show-all='true'] *,
+html[data-theme='light'] #root [data-talentos-show-all='true'] svg {
+  color: #ffffff !important;
+  stroke: currentColor !important;
+}
+
+html[data-theme='light'] #root [data-talentos-view-btn='active'],
+html[data-theme='light'] #root [data-talentos-alpha='active'],
+html[data-theme='light'] #root [data-talentos-page='active'] {
+  background-color: #09090b !important;
+  border-color: #09090b !important;
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] #root [data-talentos-view-btn='active'] *,
+html[data-theme='light'] #root [data-talentos-view-btn='active'] svg,
+html[data-theme='light'] #root [data-talentos-alpha='active'] *,
+html[data-theme='light'] #root [data-talentos-page='active'] * {
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] #root [data-talentos-view-btn='inactive'] {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: #52525b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-view-btn='inactive'] *,
+html[data-theme='light'] #root [data-talentos-view-btn='inactive'] svg {
+  color: #52525b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-view-btn='inactive']:hover {
+  background-color: #e4e4e7 !important;
+  color: #09090b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-view-btn='inactive']:hover *,
+html[data-theme='light'] #root [data-talentos-view-btn='inactive']:hover svg {
+  color: #09090b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-alpha='inactive'] {
+  background-color: transparent !important;
+  color: #52525b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-alpha-all='true'][data-talentos-alpha='inactive'] {
+  background-color: #ffffff !important;
+  border-color: #d4d4d8 !important;
+  color: #3f3f46 !important;
+}
+
+html[data-theme='light'] #root [data-talentos-alpha='inactive']:hover {
+  background-color: #f4f4f5 !important;
+  border-color: #a1a1aa !important;
+  color: #09090b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-page='inactive'],
+html[data-theme='light'] #root [data-talentos-page='nav'] {
+  background-color: #ffffff !important;
+  border-color: #d4d4d8 !important;
+  color: #3f3f46 !important;
+}
+
+html[data-theme='light'] #root [data-talentos-page='inactive'] *,
+html[data-theme='light'] #root [data-talentos-page='nav'] *,
+html[data-theme='light'] #root [data-talentos-page='nav'] svg {
+  color: #3f3f46 !important;
+}
+
+html[data-theme='light'] #root [data-talentos-page='inactive']:hover:not(:disabled),
+html[data-theme='light'] #root [data-talentos-page='nav']:hover:not(:disabled) {
+  background-color: #f4f4f5 !important;
+  border-color: #71717a !important;
+  color: #09090b !important;
+}
+
+html[data-theme='light'] #root [data-talentos-page='inactive']:hover:not(:disabled) *,
+html[data-theme='light'] #root [data-talentos-page='nav']:hover:not(:disabled) *,
+html[data-theme='light'] #root [data-talentos-page='nav']:hover:not(:disabled) svg {
+  color: #09090b !important;
+}
+
+/* ============================================================================
+   Contabilidade — Clickable Chart Metric Switcher Cards (Light Mode)
+   ============================================================================ */
+html[data-theme='light'] #root [data-accounting-metric-card='active'] {
+  background-color: #ffffff !important;
+  border-color: #09090b !important;
+  box-shadow: 0 0 0 1px #09090b !important;
+}
+
+html[data-theme='light'] #root [data-accounting-metric-card='idle'] {
+  background-color: #f8f9fa !important;
+  border-color: #e4e4e7 !important;
+}
+
+html[data-theme='light'] #root [data-accounting-metric-card='idle']:hover {
+  border-color: #a1a1aa !important;
+  background-color: #ffffff !important;
+}
+
+html[data-theme='light'] #root [data-accounting-metric-active-pill='true'] {
+  background-color: #09090b !important;
+  color: #ffffff !important;
+}
+
+/* ============================================================================
+   CompositeMaker Modal — High-Contrast Light Mode Badges & Primary CTA
+   ============================================================================ */
+html[data-theme='light'] #root [data-compositemaker-badge='true'] {
+  background-color: #f4f4f5 !important;
+  border-color: #d4d4d8 !important;
+  color: #18181b !important;
+}
+
+html[data-theme='light'] #root [data-compositemaker-badge='true'] * {
+  color: #18181b !important;
+}
+
+html[data-theme='light'] #root [data-compositemaker-submit='true'] {
+  background-color: #09090b !important;
+  border-color: #09090b !important;
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] #root [data-compositemaker-submit='true'] * {
+  color: #ffffff !important;
+}
+
+html[data-theme='light']
+  #root
+  [data-compositemaker-submit='true']:hover:not(:disabled) {
+  background-color: #27272a !important;
+  border-color: #27272a !important;
+}
+
+html[data-theme='light'] #root [data-compositemaker-submit='true']:disabled {
+  background-color: #e4e4e7 !important;
+  border: 1px solid #d4d4d8 !important;
+  color: #3f3f46 !important;
+  opacity: 1 !important;
 }

@@ -328,10 +328,22 @@ export function formatCurrencyValue(amount, currencyCode = 'BRL') {
 export function normalizeGenderFilter(raw) {
   const norm = normalizeTextForMatch(raw);
   if (!norm || norm === 'todos' || norm === 'all') return 'Todos';
-  if (norm === 'feminino' || norm === 'f' || norm === 'female' || norm === 'mulher') {
+  if (
+    norm === 'feminino' ||
+    norm === 'f' ||
+    norm === 'female' ||
+    norm === 'mulher' ||
+    norm === 'woman'
+  ) {
     return 'Feminino';
   }
-  if (norm === 'masculino' || norm === 'm' || norm === 'male' || norm === 'homem') {
+  if (
+    norm === 'masculino' ||
+    norm === 'm' ||
+    norm === 'male' ||
+    norm === 'homem' ||
+    norm === 'man'
+  ) {
     return 'Masculino';
   }
   return stripEmojis(String(raw ?? '')).trim();
@@ -536,22 +548,53 @@ export function computeRankingStats({
   const resolvedAgency =
     agencyContext || resolveActiveAgencyContext({ user: currentUser });
 
+  const dedupeById = (list) => {
+    const seen = new Set();
+    const out = [];
+    (Array.isArray(list) ? list : []).forEach((item) => {
+      if (!item) return;
+      const docId = item.id ? String(item.id).trim() : '';
+      if (docId) {
+        if (seen.has(docId)) return;
+        seen.add(docId);
+      }
+      out.push(item);
+    });
+    return out;
+  };
+
   const safeTalents = Array.isArray(talents)
     ? talents.filter(
         (t) => t && t.isDeleted !== true && matchesAgencyScope(t, resolvedAgency)
       )
     : [];
-  const safeProjects = Array.isArray(projects)
-    ? projects.filter((p) => matchesAgencyScope(p, resolvedAgency))
-    : [];
+  const safeProjects = dedupeById(
+    Array.isArray(projects)
+      ? projects.filter((p) => matchesAgencyScope(p, resolvedAgency))
+      : []
+  );
   const safePackages = Array.isArray(packages)
     ? packages.filter(
         (p) => p && p.isDeleted !== true && matchesAgencyScope(p, resolvedAgency)
       )
     : [];
-  const safeEvents = Array.isArray(calendarEvents)
-    ? calendarEvents.filter((e) => matchesAgencyScope(e, resolvedAgency))
-    : [];
+  const safeEvents = dedupeById(
+    Array.isArray(calendarEvents)
+      ? calendarEvents.filter((e) => matchesAgencyScope(e, resolvedAgency))
+      : []
+  );
+  const safeAccountingEntries = dedupeById(
+    Array.isArray(accountingEntries)
+      ? accountingEntries.filter(
+          (e) =>
+            e &&
+            e.type === 'entrada' &&
+            e.status !== 'Cancelado' &&
+            !e.isBalanceAdjustment &&
+            matchesAgencyScope(e, resolvedAgency)
+        )
+      : []
+  );
 
   const talentsById = new Map();
   const talentsByName = new Map();
@@ -588,12 +631,15 @@ export function computeRankingStats({
   const analyzeByClosing = Boolean(filters.analyzeByClosingDate);
   const includeExtraCommission = Boolean(filters.includeExtraCommission);
   const genderFilter = normalizeGenderFilter(filters.gender);
-  const bookerFilter = filters.booker || 'Todos';
-  const responsibleBookerFilter = filters.responsibleBooker || 'Qualquer';
+  const bookerFilter =
+    dimension === 'departamentos' ? 'Todos' : filters.booker || 'Todos';
+  const responsibleBookerFilter =
+    dimension === 'departamentos'
+      ? 'Qualquer'
+      : filters.responsibleBooker || 'Qualquer';
   const limitNum = Math.max(1, Number.parseInt(filters.classificationLimit || '10', 10) || 10);
 
   const buckets = new Map();
-  const bucketJobKeys = new Map();
   let hasFinancialRecords = false;
 
   const ensureBucket = (key, initial) => {
@@ -605,177 +651,119 @@ export function computeRankingStats({
         revenue: 0,
         jobsCount: 0,
         packagesCount: 0,
+        _jobKeys: new Set(),
       });
     }
     return buckets.get(key);
   };
 
-  const recordBucketJob = (bucket, jobKey) => {
+  const registerBucketJob = (bucket, jobKey) => {
     if (!bucket || !jobKey) return;
-    let set = bucketJobKeys.get(bucket.key);
-    if (!set) {
-      set = new Set();
-      bucketJobKeys.set(bucket.key, set);
-    }
-    if (!set.has(jobKey)) {
-      set.add(jobKey);
-      bucket.jobsCount = set.size;
+    if (!bucket._jobKeys.has(jobKey)) {
+      bucket._jobKeys.add(jobKey);
+      bucket.jobsCount = bucket._jobKeys.size;
     }
   };
 
-  // Pre-filter qualifying Accounting Entries so linked projectId revenue is never double-counted
-  const safeAccountingEntries = Array.isArray(accountingEntries)
-    ? accountingEntries.filter(
-        (e) =>
-          e &&
-          e.type === 'entrada' &&
-          e.status !== 'Cancelado' &&
-          !e.isBalanceAdjustment &&
-          matchesAgencyScope(e, resolvedAgency)
-      )
-    : [];
+  // Cross-index projects & accounting entries so projectId revenue is never double-counted
+  // and sibling installments of the same project/job/invoice count as 1 distinct job.
+  const projectsById = new Map();
+  const projectsByNormName = new Map();
+  safeProjects.forEach((proj) => {
+    if (!proj || proj.status === 'CANCELADO') return;
+    const pid = proj.id ? String(proj.id).trim() : '';
+    if (pid) projectsById.set(pid, proj);
+    const normName = normalizeTextForMatch(proj.name);
+    if (normName && !projectsByNormName.has(normName)) {
+      projectsByNormName.set(normName, proj);
+    }
+  });
 
-  const qualifyingAccountingEntries = [];
-  const accountingLinkedProjectIds = new Set();
+  const resolveEntryProjectId = (entry) => {
+    const explicitId = entry?.projectId ? String(entry.projectId).trim() : '';
+    if (explicitId) return explicitId;
+    const normProjName = normalizeTextForMatch(entry?.projectName);
+    if (normProjName && projectsByNormName.has(normProjName)) {
+      const matched = projectsByNormName.get(normProjName);
+      if (matched?.id) return String(matched.id).trim();
+    }
+    return '';
+  };
 
+  const accountingProjectIds = new Set();
   safeAccountingEntries.forEach((entry) => {
     const entryCurrency = normalizeCurrencyCode(entry.currency || 'BRL');
     if (entryCurrency !== targetCurrency) return;
-
-    const isPaidOrPartial =
-      entry.status === 'Pago' ||
-      String(entry.status || '').startsWith('Parcial') ||
-      parseMonetaryAmount(entry.amountSettled) > 0;
-
-    if (onlyClosed && !isPaidOrPartial) return;
-
-    const dateMs = analyzeByClosing
-      ? parseFlexibleDate(entry.paymentDate || entry.dueDate || entry.referenceDate)
-      : parseFlexibleDate(entry.referenceDate || entry.paymentDate);
-
-    if (!isTimestampInRange(dateMs, fromMs, toMs)) return;
-
-    if (
-      !matchesBookerFilters(entry.createdBy || '', entry.createdByUid || '', {
-        bookerFilter,
-        responsibleBookerFilter,
-        currentUser,
-      })
-    ) {
-      return;
-    }
-
-    const amount = onlyClosed
-      ? parseMonetaryAmount(entry.amountSettled) || parseMonetaryAmount(entry.amountBilled)
-      : parseMonetaryAmount(entry.amountBilled);
-
-    if (amount <= 0) return;
-
-    const linkedProjId = entry.projectId ? String(entry.projectId).trim() : '';
-    if (linkedProjId) {
-      accountingLinkedProjectIds.add(linkedProjId);
-    }
-    qualifyingAccountingEntries.push({ entry, amount, linkedProjId });
+    const pid = resolveEntryProjectId(entry);
+    if (pid) accountingProjectIds.add(pid);
   });
 
-  // 1. Projects (processed before Calendar Events so event->project links can deduplicate)
-  const projectBudgetRecordedIds = new Set();
-  safeProjects.forEach((proj, projIdx) => {
-    if (!proj) return;
-    if (proj.status === 'CANCELADO') return;
-    if (onlyClosed && proj.status !== 'CONFIRMADO' && proj.status !== 'CONCLUIDO') {
-      return;
+  const resolveAccountingJobKey = (entry, resolvedProjectId, entryIdx) => {
+    if (resolvedProjectId) return `project:${resolvedProjectId}`;
+    const eventId = String(entry?.calendarEventId || entry?.eventId || '').trim();
+    if (eventId) return `event:${eventId}`;
+    const groupId = String(
+      entry?.jobId ||
+        entry?.installmentGroupId ||
+        entry?.parentEntryId ||
+        entry?.repeatGroupId ||
+        entry?.seriesId ||
+        ''
+    ).trim();
+    if (groupId) return `group:${groupId}`;
+    const normProjName = normalizeTextForMatch(entry?.projectName);
+    if (normProjName) return `project_name:${normProjName}`;
+
+    const clientScope = entry?.clientId
+      ? String(entry.clientId).trim()
+      : normalizeTextForMatch(entry?.clientName);
+    const talentScope = entry?.talentId
+      ? String(entry.talentId).trim()
+      : normalizeTextForMatch(entry?.talentName);
+
+    const rawInvoice = stripEmojis(String(entry?.invoiceNumber || '')).trim();
+    if (rawInvoice) {
+      const baseInvoice = normalizeTextForMatch(
+        rawInvoice.replace(
+          /(?:[\s\-_/]+|\(\s*)(?:parcela\s*|parc\.?\s*)?\d+\s*(?:\/|de|of)\s*\d+\)?$/i,
+          ''
+        )
+      );
+      return `invoice:${clientScope}:${talentScope}:${baseInvoice || normalizeTextForMatch(rawInvoice)}`;
     }
 
-    const dateMs = analyzeByClosing
-      ? parseFlexibleDate(proj.endDate || proj.updatedAt || proj.startDate || proj.createdAt)
-      : parseFlexibleDate(proj.startDate || proj.createdAt || proj.updatedAt);
+    const descRaw = stripEmojis(String(entry?.description || '')).trim();
+    const subRaw = stripEmojis(String(entry?.subCategory || '')).trim();
+    const notesRaw = stripEmojis(String(entry?.notes || '')).trim();
+    const combinedText = `${descRaw} ${subRaw} ${notesRaw}`;
+    const hasInstallmentSignal =
+      Boolean(entry?.installment) ||
+      Boolean(entry?.installmentNumber) ||
+      Boolean(entry?.installmentIndex) ||
+      Boolean(entry?.totalInstallments) ||
+      (Boolean(entry?.repeat) && normalizeTextForMatch(entry.repeat) !== 'nunca') ||
+      /\b(?:parcela|parc\.?|installment)\s*\d+/i.test(combinedText) ||
+      /\b\d+[ªº]\s*(?:parcela|parc\.?)/i.test(combinedText) ||
+      /(?:^|[\s(\-–—•|/])\d{1,2}\s*(?:\/|de)\s*\d{1,2}(?:$|[\s)\-–—•|])/i.test(
+        combinedText
+      );
 
-    if (!isTimestampInRange(dateMs, fromMs, toMs)) return;
-
-    const projBooker = proj.responsibleBooker || proj.createdBy || '';
-    if (
-      !matchesBookerFilters(projBooker, '', {
-        bookerFilter,
-        responsibleBookerFilter,
-        currentUser,
-      })
-    ) {
-      return;
+    if (hasInstallmentSignal) {
+      const strippedDesc = descRaw
+        .replace(/\(?\s*(?:parcela|parc\.?|installment)\s*\d+(?:\s*(?:\/|de|of)\s*\d+)?\s*\)?/gi, '')
+        .replace(/\b\d+[ªº]\s*(?:parcela|parc\.?)/gi, '')
+        .replace(/(?:^|[\s(\-–—•|/])\d{1,2}\s*(?:\/|de)\s*\d{1,2}(?:$|[\s)\-–—•|])/gi, ' ')
+        .trim();
+      const baseDesc = normalizeTextForMatch(strippedDesc || entry?.category || '');
+      if (baseDesc) {
+        return `installment:${clientScope}:${talentScope}:${baseDesc}`;
+      }
     }
 
-    const projIdStr = proj.id ? String(proj.id).trim() : '';
-    const rawAmount = parseMonetaryAmount(
-      proj.budget ?? proj.value ?? proj.amount ?? proj.totalValue ?? 0
-    );
-    const projCurrency = normalizeCurrencyCode(proj.currency || 'BRL');
-    let amount = rawAmount > 0 && projCurrency === targetCurrency ? rawAmount : 0;
-    if (
-      amount > 0 &&
-      includeExtraCommission &&
-      (dimension === 'clientes' || dimension === 'departamentos')
-    ) {
-      const extraPct = Number.parseFloat(String(proj.extraCommissionPercent || 0)) || 0;
-      if (extraPct > 0) amount += amount * (extraPct / 100);
-    }
-    if (projIdStr && accountingLinkedProjectIds.has(projIdStr)) {
-      amount = 0;
-    } else if (amount > 0 && projIdStr) {
-      projectBudgetRecordedIds.add(projIdStr);
-    }
-    if (amount > 0) hasFinancialRecords = true;
+    return `entry:${entry?.id || entryIdx}`;
+  };
 
-    const jobKey = projIdStr ? `proj:${projIdStr}` : `proj_idx:${projIdx}`;
-    const linkedIds = Array.isArray(proj.linkedTalentIds)
-      ? proj.linkedTalentIds
-      : [];
-
-    if (dimension === 'talentos') {
-      if (linkedIds.length === 0) return;
-      const share = amount > 0 ? amount / linkedIds.length : 0;
-      linkedIds.forEach((tId) => {
-        const t = talentsById.get(String(tId));
-        if (!t) return;
-        if (genderFilter !== 'Todos' && resolveTalentGender(t) !== genderFilter) {
-          return;
-        }
-        const bucket = ensureBucket(`talent_${t.id}`, {
-          name: resolveTalentDisplayName(t),
-          subtitle: t.code || '',
-        });
-        bucket.revenue += share;
-        recordBucketJob(bucket, jobKey);
-      });
-    } else if (dimension === 'clientes') {
-      const clientLabel = stripEmojis(String(proj.clientName || '')).trim();
-      if (!clientLabel) return;
-      if (shouldExcludeAgencyClient(clientLabel, proj.clientId)) return;
-      const key = `client_${normalizeTextForMatch(clientLabel)}`;
-      const contactMeta =
-        (proj.clientId && clientsById.get(String(proj.clientId))) ||
-        clientsIndex.get(normalizeTextForMatch(clientLabel));
-      const bucket = ensureBucket(key, {
-        name: toBrazilianTitleCase(clientLabel) || clientLabel,
-        subtitle: contactMeta?.category || contactMeta?.location || '',
-      });
-      bucket.revenue += amount;
-      recordBucketJob(bucket, jobKey);
-    } else {
-      const firstTalent = linkedIds[0] ? talentsById.get(String(linkedIds[0])) : null;
-      const deptLabel =
-        stripEmojis(String(proj.department || proj.division || '')).trim() ||
-        (firstTalent ? resolveTalentDepartment(firstTalent) : 'Projetos');
-      const key = `dept_${normalizeTextForMatch(deptLabel)}`;
-      const bucket = ensureBucket(key, {
-        name: toBrazilianTitleCase(deptLabel) || deptLabel,
-        subtitle: 'Departamento',
-      });
-      bucket.revenue += amount;
-      recordBucketJob(bucket, jobKey);
-    }
-  });
-
-  // 2. Calendar Events (jobs, options, shoots, international contracts, or budgeted events)
+  // 1. Calendar Events (jobs, options, shoots, international contracts, or budgeted events)
   safeEvents.forEach((ev, evIdx) => {
     if (!ev) return;
     const rawAmount = parseMonetaryAmount(ev.budgetAmount);
@@ -806,8 +794,14 @@ export function computeRankingStats({
       return;
     }
 
-    const linkedProjectId = String(ev.projectId || ev.linkedProjectId || '').trim();
-    let amount = rawAmount;
+    const evProjId = ev.projectId ? String(ev.projectId).trim() : '';
+    const evJobKey = evProjId ? `project:${evProjId}` : `event:${ev.id || evIdx}`;
+
+    // Avoid double-counting project/accounting revenue when an event is linked to a project
+    let amount =
+      evProjId && (accountingProjectIds.has(evProjId) || projectsById.has(evProjId))
+        ? 0
+        : rawAmount;
     if (
       amount > 0 &&
       includeExtraCommission &&
@@ -818,18 +812,7 @@ export function computeRankingStats({
         amount += amount * (extraPct / 100);
       }
     }
-    if (
-      linkedProjectId &&
-      (accountingLinkedProjectIds.has(linkedProjectId) ||
-        projectBudgetRecordedIds.has(linkedProjectId))
-    ) {
-      amount = 0;
-    }
     if (amount > 0) hasFinancialRecords = true;
-
-    const jobKey = linkedProjectId
-      ? `proj:${linkedProjectId}`
-      : `event:${ev.id || `${dateMs || 0}_${evIdx}`}`;
 
     const matchedTalent =
       (ev.talentId && talentsById.get(String(ev.talentId))) ||
@@ -852,7 +835,7 @@ export function computeRankingStats({
         subtitle: matchedTalent?.code || ev.type || '',
       });
       bucket.revenue += amount;
-      recordBucketJob(bucket, jobKey);
+      registerBucketJob(bucket, evJobKey);
     } else if (dimension === 'clientes') {
       const clientLabel = stripEmojis(String(ev.client || '')).trim();
       if (!clientLabel) return;
@@ -866,7 +849,7 @@ export function computeRankingStats({
         subtitle: contactMeta?.category || contactMeta?.location || '',
       });
       bucket.revenue += amount;
-      recordBucketJob(bucket, jobKey);
+      registerBucketJob(bucket, evJobKey);
     } else {
       const deptLabel =
         stripEmojis(String(ev.division || '')).trim() ||
@@ -877,7 +860,103 @@ export function computeRankingStats({
         subtitle: 'Departamento',
       });
       bucket.revenue += amount;
-      recordBucketJob(bucket, jobKey);
+      registerBucketJob(bucket, evJobKey);
+    }
+  });
+
+  // 2. Projects (skip projects already represented in Contabilidade for targetCurrency)
+  safeProjects.forEach((proj, projIdx) => {
+    if (!proj) return;
+    if (proj.status === 'CANCELADO') return;
+
+    const projId = proj.id ? String(proj.id).trim() : '';
+    if (projId && accountingProjectIds.has(projId)) {
+      return;
+    }
+
+    if (onlyClosed && proj.status !== 'CONFIRMADO' && proj.status !== 'CONCLUIDO') {
+      return;
+    }
+
+    const dateMs = analyzeByClosing
+      ? parseFlexibleDate(proj.endDate || proj.updatedAt || proj.startDate || proj.createdAt)
+      : parseFlexibleDate(proj.startDate || proj.createdAt || proj.updatedAt);
+
+    if (!isTimestampInRange(dateMs, fromMs, toMs)) return;
+
+    const projBooker = proj.responsibleBooker || proj.createdBy || '';
+    if (
+      !matchesBookerFilters(projBooker, proj.createdByUid || '', {
+        bookerFilter,
+        responsibleBookerFilter,
+        currentUser,
+      })
+    ) {
+      return;
+    }
+
+    const rawAmount = parseMonetaryAmount(
+      proj.budget ?? proj.value ?? proj.amount ?? proj.totalValue ?? 0
+    );
+    const projCurrency = normalizeCurrencyCode(proj.currency || 'BRL');
+    let amount = rawAmount > 0 && projCurrency === targetCurrency ? rawAmount : 0;
+    if (
+      amount > 0 &&
+      includeExtraCommission &&
+      (dimension === 'clientes' || dimension === 'departamentos')
+    ) {
+      const extraPct = Number.parseFloat(String(proj.extraCommissionPercent || 0)) || 0;
+      if (extraPct > 0) amount += amount * (extraPct / 100);
+    }
+    if (amount > 0) hasFinancialRecords = true;
+
+    const projJobKey = projId ? `project:${projId}` : `project_idx:${projIdx}`;
+    const linkedIds = Array.isArray(proj.linkedTalentIds)
+      ? proj.linkedTalentIds
+      : [];
+
+    if (dimension === 'talentos') {
+      if (linkedIds.length === 0) return;
+      const share = amount > 0 ? amount / linkedIds.length : 0;
+      linkedIds.forEach((tId) => {
+        const t = talentsById.get(String(tId));
+        if (!t) return;
+        if (genderFilter !== 'Todos' && resolveTalentGender(t) !== genderFilter) {
+          return;
+        }
+        const bucket = ensureBucket(`talent_${t.id}`, {
+          name: resolveTalentDisplayName(t),
+          subtitle: t.code || '',
+        });
+        bucket.revenue += share;
+        registerBucketJob(bucket, projJobKey);
+      });
+    } else if (dimension === 'clientes') {
+      const clientLabel = stripEmojis(String(proj.clientName || '')).trim();
+      if (!clientLabel) return;
+      if (shouldExcludeAgencyClient(clientLabel, proj.clientId)) return;
+      const key = `client_${normalizeTextForMatch(clientLabel)}`;
+      const contactMeta =
+        (proj.clientId && clientsById.get(String(proj.clientId))) ||
+        clientsIndex.get(normalizeTextForMatch(clientLabel));
+      const bucket = ensureBucket(key, {
+        name: toBrazilianTitleCase(clientLabel) || clientLabel,
+        subtitle: contactMeta?.category || contactMeta?.location || '',
+      });
+      bucket.revenue += amount;
+      registerBucketJob(bucket, projJobKey);
+    } else {
+      const firstTalent = linkedIds[0] ? talentsById.get(String(linkedIds[0])) : null;
+      const deptLabel =
+        stripEmojis(String(proj.department || proj.division || '')).trim() ||
+        (firstTalent ? resolveTalentDepartment(firstTalent) : 'Projetos');
+      const key = `dept_${normalizeTextForMatch(deptLabel)}`;
+      const bucket = ensureBucket(key, {
+        name: toBrazilianTitleCase(deptLabel) || deptLabel,
+        subtitle: 'Departamento',
+      });
+      bucket.revenue += amount;
+      registerBucketJob(bucket, projJobKey);
     }
   });
 
@@ -933,9 +1012,45 @@ export function computeRankingStats({
   }
 
   // 3b. Accounting Entries (Entradas) synchronized from Contabilidade
-  qualifyingAccountingEntries.forEach(({ entry, amount, linkedProjId }) => {
+  safeAccountingEntries.forEach((entry, entryIdx) => {
+    const entryCurrency = normalizeCurrencyCode(entry.currency || 'BRL');
+    if (entryCurrency !== targetCurrency) return;
+
+    const isPaidOrPartial =
+      entry.status === 'Pago' ||
+      String(entry.status || '').startsWith('Parcial') ||
+      parseMonetaryAmount(entry.amountSettled) > 0;
+
+    if (onlyClosed && !isPaidOrPartial) return;
+
+    const dateMs = analyzeByClosing
+      ? parseFlexibleDate(entry.paymentDate || entry.dueDate || entry.referenceDate)
+      : parseFlexibleDate(entry.referenceDate || entry.paymentDate);
+
+    if (!isTimestampInRange(dateMs, fromMs, toMs)) return;
+
+    if (
+      !matchesBookerFilters(entry.createdBy || '', entry.createdByUid || '', {
+        bookerFilter,
+        responsibleBookerFilter,
+        currentUser,
+      })
+    ) {
+      return;
+    }
+
+    const amount = onlyClosed
+      ? parseMonetaryAmount(entry.amountSettled) || parseMonetaryAmount(entry.amountBilled)
+      : parseMonetaryAmount(entry.amountBilled);
+
+    if (amount <= 0) return;
     hasFinancialRecords = true;
-    const jobKey = linkedProjId ? `proj:${linkedProjId}` : '';
+
+    const resolvedProjectId = resolveEntryProjectId(entry);
+    const linkedProj = resolvedProjectId
+      ? projectsById.get(resolvedProjectId) || null
+      : null;
+    const jobKey = resolveAccountingJobKey(entry, resolvedProjectId, entryIdx);
 
     if (dimension === 'talentos') {
       const t =
@@ -943,47 +1058,97 @@ export function computeRankingStats({
         (entry.talentName &&
           talentsByName.get(normalizeTextForMatch(entry.talentName))) ||
         null;
-      if (t && genderFilter !== 'Todos' && resolveTalentGender(t) !== genderFilter) {
-        return;
+      if (t || entry.talentName) {
+        if (genderFilter !== 'Todos') {
+          const resolvedGender = t
+            ? resolveTalentGender(t)
+            : normalizeGenderFilter(entry.gender || entry.talentGender || '');
+          if (
+            !resolvedGender ||
+            resolvedGender === 'Todos' ||
+            resolvedGender !== genderFilter
+          ) {
+            return;
+          }
+        }
+        const key = t
+          ? `talent_${t.id}`
+          : `talent_name_${normalizeTextForMatch(entry.talentName)}`;
+        const bucket = ensureBucket(key, {
+          name: t
+            ? resolveTalentDisplayName(t)
+            : toBrazilianTitleCase(entry.talentName) || entry.talentName,
+          subtitle: t?.code || '',
+        });
+        bucket.revenue += amount;
+        registerBucketJob(bucket, jobKey);
+      } else if (
+        linkedProj &&
+        Array.isArray(linkedProj.linkedTalentIds) &&
+        linkedProj.linkedTalentIds.length > 0
+      ) {
+        const share = amount / linkedProj.linkedTalentIds.length;
+        linkedProj.linkedTalentIds.forEach((tId) => {
+          const linkedTalent = talentsById.get(String(tId));
+          if (!linkedTalent) return;
+          if (
+            genderFilter !== 'Todos' &&
+            resolveTalentGender(linkedTalent) !== genderFilter
+          ) {
+            return;
+          }
+          const bucket = ensureBucket(`talent_${linkedTalent.id}`, {
+            name: resolveTalentDisplayName(linkedTalent),
+            subtitle: linkedTalent.code || '',
+          });
+          bucket.revenue += share;
+          registerBucketJob(bucket, jobKey);
+        });
       }
-      const key = t
-        ? `talent_${t.id}`
-        : entry.talentName
-        ? `talent_name_${normalizeTextForMatch(entry.talentName)}`
-        : null;
-      if (!key) return;
-      const bucket = ensureBucket(key, {
-        name: t
-          ? resolveTalentDisplayName(t)
-          : toBrazilianTitleCase(entry.talentName) || entry.talentName,
-        subtitle: t?.code || '',
-      });
-      bucket.revenue += amount;
-      if (jobKey) recordBucketJob(bucket, jobKey);
     } else if (dimension === 'clientes') {
-      const clientLabel = stripEmojis(String(entry.clientName || '')).trim();
+      const clientLabel = stripEmojis(
+        String(entry.clientName || linkedProj?.clientName || '')
+      ).trim();
       if (!clientLabel) return;
-      if (shouldExcludeAgencyClient(clientLabel, entry.clientId)) return;
+      const resolvedClientId = entry.clientId || linkedProj?.clientId || '';
+      if (shouldExcludeAgencyClient(clientLabel, resolvedClientId)) return;
       const key = `client_${normalizeTextForMatch(clientLabel)}`;
       const contactMeta =
-        (entry.clientId && clientsById.get(String(entry.clientId))) ||
+        (resolvedClientId && clientsById.get(String(resolvedClientId))) ||
         clientsIndex.get(normalizeTextForMatch(clientLabel));
       const bucket = ensureBucket(key, {
         name: toBrazilianTitleCase(clientLabel) || clientLabel,
         subtitle: contactMeta?.category || contactMeta?.location || '',
       });
       bucket.revenue += amount;
-      if (jobKey) recordBucketJob(bucket, jobKey);
+      registerBucketJob(bucket, jobKey);
     } else {
+      const matchedTalent =
+        (entry.talentId && talentsById.get(String(entry.talentId))) ||
+        (entry.talentName &&
+          talentsByName.get(normalizeTextForMatch(entry.talentName))) ||
+        (linkedProj?.linkedTalentIds?.[0]
+          ? talentsById.get(String(linkedProj.linkedTalentIds[0]))
+          : null);
       const deptLabel =
-        stripEmojis(String(entry.category || '')).trim() || 'Contabilidade';
+        stripEmojis(
+          String(
+            entry.department ||
+              entry.division ||
+              linkedProj?.department ||
+              linkedProj?.division ||
+              ''
+          )
+        ).trim() ||
+        (matchedTalent ? resolveTalentDepartment(matchedTalent) : '') ||
+        'Geral';
       const key = `dept_${normalizeTextForMatch(deptLabel)}`;
       const bucket = ensureBucket(key, {
         name: toBrazilianTitleCase(deptLabel) || deptLabel,
         subtitle: 'Departamento',
       });
       bucket.revenue += amount;
-      if (jobKey) recordBucketJob(bucket, jobKey);
+      registerBucketJob(bucket, jobKey);
     }
   });
 
@@ -1018,12 +1183,14 @@ export function computeRankingStats({
     });
   }
 
-  const sortedAll = Array.from(buckets.values()).sort((a, b) => {
-    if (b.revenue !== a.revenue) return b.revenue - a.revenue;
-    if (b.jobsCount !== a.jobsCount) return b.jobsCount - a.jobsCount;
-    if (b.packagesCount !== a.packagesCount) return b.packagesCount - a.packagesCount;
-    return a.name.localeCompare(b.name, 'pt-BR');
-  });
+  const sortedAll = Array.from(buckets.values())
+    .map(({ _jobKeys, ...cleanBucket }) => cleanBucket)
+    .sort((a, b) => {
+      if (b.revenue !== a.revenue) return b.revenue - a.revenue;
+      if (b.jobsCount !== a.jobsCount) return b.jobsCount - a.jobsCount;
+      if (b.packagesCount !== a.packagesCount) return b.packagesCount - a.packagesCount;
+      return a.name.localeCompare(b.name, 'pt-BR');
+    });
 
   const rows =
     dimension === 'departamentos' ? sortedAll : sortedAll.slice(0, limitNum);

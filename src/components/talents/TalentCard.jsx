@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import SmartImage from '../ui/SmartImage';
+import { formatTitleCase } from '../../utils/textFormatters';
 import {
   Check,
   MoreHorizontal,
   Calendar,
-  BookOpen,
+  Image as ImageIcon,
   Video,
   Eye,
   Pencil,
@@ -29,13 +30,7 @@ export const STATUS_BADGE_MAP = {
   },
 };
 
-export function formatTitleCase(value) {
-  return String(value || '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(' ');
-}
+export { formatTitleCase };
 
 export function getTalentInitials(talent) {
   const source = talent?.stageName || talent?.fullName || 'PM';
@@ -536,18 +531,18 @@ export default function TalentCard({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onOpenOverview?.(talent, 'Book');
+                onOpenOverview?.(talent, 'Fotos');
               }}
               className={`font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors inline-flex items-center cursor-pointer min-w-0 truncate ${
                 isMedium ? 'text-[10px] gap-0.5' : 'text-[11px] gap-1'
               }`}
             >
-              <BookOpen
+              <ImageIcon
                 className={
                   isMedium ? 'w-2.5 h-2.5 shrink-0' : 'w-3 h-3 shrink-0'
                 }
               />
-              <span className="truncate">Book</span>
+              <span className="truncate">Fotos</span>
             </button>
             <button
               type="button"

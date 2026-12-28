@@ -30,10 +30,15 @@ const BAR_STYLES = {
     cap: 'bg-amber-400/90',
     dot: 'bg-amber-400',
   },
+  locked: {
+    bar: 'bg-zinc-500/15 border border-zinc-500/25',
+    cap: 'bg-zinc-400/60',
+    dot: 'bg-zinc-500',
+  },
 };
 
 function resolveBarTone(metric, isRevealed = true) {
-  if (!isRevealed) return 'balance';
+  if (!isRevealed) return 'locked';
   if (metric?.key === 'balance') {
     return Number(metric.value) < 0 ? 'balance-negative' : 'balance';
   }
@@ -67,9 +72,13 @@ export default function DashboardFinancialChart({
 
   const showIncomes = seriesMode === 'fluxo' || seriesMode === 'entradas';
   const showExpenses = seriesMode === 'fluxo' || seriesMode === 'saidas';
+  const showBalance = seriesMode === 'saldo';
+  const showPending = seriesMode === 'a_receber';
 
   const { maxAbsValue, hasData, yAxisTicks } = useMemo(() => {
-    const peak = isTimeSeries
+    const peak = !isRevealed
+      ? 0
+      : isTimeSeries
       ? buckets.reduce((acc, b) => {
           let next = acc;
           if (showIncomes && (Number(b?.incomes) || 0) > next) {
@@ -78,6 +87,13 @@ export default function DashboardFinancialChart({
           if (showExpenses && (Number(b?.expenses) || 0) > next) {
             next = Number(b.expenses) || 0;
           }
+          if (showBalance) {
+            const absNet = Math.abs(Number(b?.net) || 0);
+            if (absNet > next) next = absNet;
+          }
+          if (showPending && (Number(b?.pendingIncomes) || 0) > next) {
+            next = Number(b.pendingIncomes) || 0;
+          }
           return next;
         }, 0)
       : metrics.reduce((acc, item) => {
@@ -85,7 +101,7 @@ export default function DashboardFinancialChart({
           return absVal > acc ? absVal : acc;
         }, 0);
 
-    const hasValues = peak > 0;
+    const hasValues = isRevealed && peak > 0;
     const ticks = [1, 0.66, 0.33, 0].map((ratio) => {
       const raw = isRevealed && hasValues ? peak * ratio : 0;
       return formatCompactCurrency(raw, currency);
@@ -102,23 +118,29 @@ export default function DashboardFinancialChart({
     metrics,
     showIncomes,
     showExpenses,
+    showBalance,
+    showPending,
     isRevealed,
     currency,
   ]);
 
   const triggerKey = useMemo(() => {
+    if (!isRevealed) return 'locked';
     if (isTimeSeries) {
       return (
         animationKey ||
         `${period}|${seriesMode}|${currency}|${buckets
-          .map((b) => `${b.key}:${b.incomes}:${b.expenses}`)
+          .map(
+            (b) =>
+              `${b.key}:${b.incomes}:${b.expenses}:${b.net}:${b.pendingIncomes || 0}`
+          )
           .join(',')}`
       );
     }
     return metrics
       .map((m) => `${m?.key || ''}:${Number(m?.value) || 0}`)
       .join('|');
-  }, [isTimeSeries, animationKey, period, seriesMode, currency, buckets, metrics]);
+  }, [isRevealed, isTimeSeries, animationKey, period, seriesMode, currency, buckets, metrics]);
 
   const { barsRisen, reducedMotion } = useFinancialBarAnimation({
     active: isRevealed,
@@ -157,6 +179,18 @@ export default function DashboardFinancialChart({
         if (seriesMode === 'saidas') {
           return `${activeBucket.fullLabel} • Saídas: ${formatCurrencyByCode(
             activeBucket.expenses,
+            currency
+          )}`;
+        }
+        if (seriesMode === 'saldo') {
+          return `${activeBucket.fullLabel} • Saldo: ${formatCurrencyByCode(
+            activeBucket.net,
+            currency
+          )}`;
+        }
+        if (seriesMode === 'a_receber') {
+          return `${activeBucket.fullLabel} • A receber: ${formatCurrencyByCode(
+            activeBucket.pendingIncomes || 0,
             currency
           )}`;
         }
@@ -283,8 +317,15 @@ export default function DashboardFinancialChart({
               }`}
             >
               {buckets.map((bucket, idx) => {
-                const incomePct = computeHeightPct(bucket.incomes);
-                const expensePct = computeHeightPct(bucket.expenses);
+                const incomePct = isRevealed ? computeHeightPct(bucket.incomes) : 0;
+                const expensePct = isRevealed ? computeHeightPct(bucket.expenses) : 0;
+                const balancePct = isRevealed ? computeHeightPct(bucket.net) : 0;
+                const pendingPct = isRevealed
+                  ? computeHeightPct(bucket.pendingIncomes || 0)
+                  : 0;
+                const balanceTone =
+                  Number(bucket.net) < 0 ? 'balance-negative' : 'balance';
+                const balanceStyle = BAR_STYLES[balanceTone];
                 const isActive = isRevealed && internalHoveredKey === bucket.key;
                 const isDimmed =
                   isRevealed &&
@@ -296,6 +337,8 @@ export default function DashboardFinancialChart({
                     ? bucket.incomes
                     : seriesMode === 'saidas'
                     ? bucket.expenses
+                    : seriesMode === 'a_receber'
+                    ? bucket.pendingIncomes || 0
                     : bucket.net;
 
                 const showTopValueLabel =
@@ -303,7 +346,9 @@ export default function DashboardFinancialChart({
                   !compact &&
                   hasData &&
                   buckets.length <= 6 &&
-                  (seriesMode !== 'fluxo'
+                  (seriesMode === 'saldo'
+                    ? bucket.net !== 0
+                    : seriesMode !== 'fluxo'
                     ? singleValue > 0
                     : bucket.incomes > 0 || bucket.expenses > 0);
 
@@ -336,7 +381,7 @@ export default function DashboardFinancialChart({
                           : 'text-transparent select-none'
                       }`}
                     >
-                      {showTopValueLabel
+                      {isRevealed && showTopValueLabel
                         ? formatCompactCurrency(singleValue, currency)
                         : '—'}
                     </span>
@@ -391,12 +436,61 @@ export default function DashboardFinancialChart({
                               </span>
                             </div>
                           )}
+                          {showBalance && (
+                            <>
+                              <div className="flex items-center justify-between gap-3 mt-1">
+                                <span className="inline-flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${balanceStyle.dot}`}
+                                  />
+                                  <span>Saldo</span>
+                                </span>
+                                <span className="text-xs font-semibold tabular-nums text-[#FAFAFA]">
+                                  {formatCurrencyByCode(bucket.net, currency)}
+                                </span>
+                              </div>
+                              <div className="mt-1 pt-1 border-t border-[#27272A] space-y-0.5">
+                                <div className="flex items-center justify-between gap-3">
+                                  <span className="text-[10px] text-[#71717A]">
+                                    Entradas
+                                  </span>
+                                  <span className="text-[10px] font-medium tabular-nums text-[#A1A1AA]">
+                                    {formatCurrencyByCode(bucket.incomes, currency)}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-3">
+                                  <span className="text-[10px] text-[#71717A]">
+                                    Saídas
+                                  </span>
+                                  <span className="text-[10px] font-medium tabular-nums text-[#A1A1AA]">
+                                    {formatCurrencyByCode(bucket.expenses, currency)}
+                                  </span>
+                                </div>
+                              </div>
+                            </>
+                          )}
+                          {showPending && (
+                            <div className="flex items-center justify-between gap-3 mt-1">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${BAR_STYLES.pending.dot}`}
+                                />
+                                <span>A receber</span>
+                              </span>
+                              <span className="text-xs font-semibold tabular-nums text-[#FAFAFA]">
+                                {formatCurrencyByCode(
+                                  bucket.pendingIncomes || 0,
+                                  currency
+                                )}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       )}
 
                       {showIncomes && (
                         <div
-                          data-dashboard-fin-bar={isRevealed ? 'incomes' : 'balance'}
+                          data-dashboard-fin-bar={isRevealed ? 'incomes' : 'locked'}
                           style={{
                             height: `${incomePct}%`,
                             transform:
@@ -420,13 +514,13 @@ export default function DashboardFinancialChart({
                               ? 'w-1/2 max-w-[22px]'
                               : 'w-full max-w-[40px]'
                           } rounded-t-[3px] relative overflow-hidden ${
-                            (isRevealed ? BAR_STYLES.incomes : BAR_STYLES.balance).bar
+                            isRevealed ? BAR_STYLES.incomes.bar : BAR_STYLES.locked.bar
                           }`}
                         >
                           <div
-                            data-dashboard-fin-bar-cap={isRevealed ? 'incomes' : 'balance'}
+                            data-dashboard-fin-bar-cap={isRevealed ? 'incomes' : 'locked'}
                             className={`absolute inset-x-0 top-0 h-[2px] ${
-                              (isRevealed ? BAR_STYLES.incomes : BAR_STYLES.balance).cap
+                              isRevealed ? BAR_STYLES.incomes.cap : BAR_STYLES.locked.cap
                             }`}
                           />
                         </div>
@@ -434,7 +528,7 @@ export default function DashboardFinancialChart({
 
                       {showExpenses && (
                         <div
-                          data-dashboard-fin-bar={isRevealed ? 'expenses' : 'balance'}
+                          data-dashboard-fin-bar={isRevealed ? 'expenses' : 'locked'}
                           style={{
                             height: `${expensePct}%`,
                             transform:
@@ -458,13 +552,85 @@ export default function DashboardFinancialChart({
                               ? 'w-1/2 max-w-[22px]'
                               : 'w-full max-w-[40px]'
                           } rounded-t-[3px] relative overflow-hidden ${
-                            (isRevealed ? BAR_STYLES.expenses : BAR_STYLES.balance).bar
+                            isRevealed ? BAR_STYLES.expenses.bar : BAR_STYLES.locked.bar
                           }`}
                         >
                           <div
-                            data-dashboard-fin-bar-cap={isRevealed ? 'expenses' : 'balance'}
+                            data-dashboard-fin-bar-cap={isRevealed ? 'expenses' : 'locked'}
                             className={`absolute inset-x-0 top-0 h-[2px] ${
-                              (isRevealed ? BAR_STYLES.expenses : BAR_STYLES.balance).cap
+                              isRevealed ? BAR_STYLES.expenses.cap : BAR_STYLES.locked.cap
+                            }`}
+                          />
+                        </div>
+                      )}
+
+                      {showBalance && (
+                        <div
+                          data-dashboard-fin-bar={isRevealed ? balanceTone : 'locked'}
+                          style={{
+                            height: `${balancePct}%`,
+                            transform:
+                              isRevealed && barsRisen
+                                ? 'scaleY(1)'
+                                : 'scaleY(0)',
+                            transformOrigin: 'bottom',
+                            transitionProperty:
+                              'transform, opacity, border-color, background-color',
+                            transitionDuration:
+                              !isRevealed || reducedMotion ? '0ms' : '620ms',
+                            transitionTimingFunction:
+                              'cubic-bezier(0.22, 1, 0.36, 1)',
+                            transitionDelay:
+                              isRevealed && barsRisen && !reducedMotion
+                                ? `${idx * 45}ms`
+                                : '0ms',
+                          }}
+                          className={`w-full max-w-[40px] rounded-t-[3px] relative overflow-hidden ${
+                            isRevealed ? balanceStyle.bar : BAR_STYLES.locked.bar
+                          }`}
+                        >
+                          <div
+                            data-dashboard-fin-bar-cap={
+                              isRevealed ? balanceTone : 'locked'
+                            }
+                            className={`absolute inset-x-0 top-0 h-[2px] ${
+                              isRevealed ? balanceStyle.cap : BAR_STYLES.locked.cap
+                            }`}
+                          />
+                        </div>
+                      )}
+
+                      {showPending && (
+                        <div
+                          data-dashboard-fin-bar={isRevealed ? 'pending' : 'locked'}
+                          style={{
+                            height: `${pendingPct}%`,
+                            transform:
+                              isRevealed && barsRisen
+                                ? 'scaleY(1)'
+                                : 'scaleY(0)',
+                            transformOrigin: 'bottom',
+                            transitionProperty:
+                              'transform, opacity, border-color, background-color',
+                            transitionDuration:
+                              !isRevealed || reducedMotion ? '0ms' : '620ms',
+                            transitionTimingFunction:
+                              'cubic-bezier(0.22, 1, 0.36, 1)',
+                            transitionDelay:
+                              isRevealed && barsRisen && !reducedMotion
+                                ? `${idx * 45}ms`
+                                : '0ms',
+                          }}
+                          className={`w-full max-w-[40px] rounded-t-[3px] relative overflow-hidden ${
+                            isRevealed ? BAR_STYLES.pending.bar : BAR_STYLES.locked.bar
+                          }`}
+                        >
+                          <div
+                            data-dashboard-fin-bar-cap={
+                              isRevealed ? 'pending' : 'locked'
+                            }
+                            className={`absolute inset-x-0 top-0 h-[2px] ${
+                              isRevealed ? BAR_STYLES.pending.cap : BAR_STYLES.locked.cap
                             }`}
                           />
                         </div>
@@ -487,9 +653,9 @@ export default function DashboardFinancialChart({
             <div className="relative z-[1] grid grid-cols-4 gap-3 sm:gap-5 items-end">
               {metrics.map((metric, idx) => {
                 const barTone = resolveBarTone(metric, isRevealed);
-                const toneStyle = BAR_STYLES[barTone] || BAR_STYLES.balance;
-                const rawVal = Number(metric?.value) || 0;
-                const heightPct = computeHeightPct(rawVal);
+                const toneStyle = BAR_STYLES[barTone] || BAR_STYLES.locked;
+                const rawVal = isRevealed ? Number(metric?.value) || 0 : 0;
+                const heightPct = isRevealed ? computeHeightPct(rawVal) : 0;
 
                 const isActive = isRevealed && activeMetricKey === metric.key;
                 const isDimmed =
@@ -497,10 +663,10 @@ export default function DashboardFinancialChart({
                   activeMetricKey !== null &&
                   activeMetricKey !== metric.key;
 
-                const displayCompact = formatCompactCurrency(
-                  isRevealed ? metric.animatedValue ?? 0 : 0,
-                  currency
-                );
+                const showTopValueLabel = isRevealed;
+                const displayCompact = showTopValueLabel
+                  ? formatCompactCurrency(metric.animatedValue ?? 0, currency)
+                  : '—';
 
                 const tooltipAlignClass =
                   idx === 0
@@ -525,7 +691,11 @@ export default function DashboardFinancialChart({
                     {/* Top Compact Value Label */}
                     <span
                       className={`text-[10px] sm:text-[11px] font-medium tabular-nums truncate max-w-full transition-colors ${
-                        isActive ? 'text-[#FAFAFA]' : 'text-[#A1A1AA]'
+                        showTopValueLabel
+                          ? isActive
+                            ? 'text-[#FAFAFA]'
+                            : 'text-[#A1A1AA]'
+                          : 'text-transparent select-none'
                       }`}
                     >
                       {displayCompact}

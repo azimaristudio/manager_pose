@@ -416,6 +416,7 @@ export function formatProjectDateBr(dateStr) {
 
 export function subscribeProjects(onData, onError) {
   if (!auth.currentUser) {
+    onData?.([]);
     return () => {};
   }
 
