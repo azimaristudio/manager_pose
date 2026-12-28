@@ -1,21 +1,85 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { auth } from '../../firebase';
+import { useAuth } from '../../context/AuthContext';
+import {
+  DEFAULT_CALENDAR_SETTINGS,
+  resetCalendarSettingsSection,
+  saveCalendarSettingsSection,
+  seedCalendarSettingsIfNeeded,
+  subscribeToCalendarSettings,
+} from '../../services/calendarSettingsService';
+import CalendarEventTypesConfig from './CalendarEventTypesConfig';
 import CalendarNotificationsConfig from './CalendarNotificationsConfig';
 import CalendarViewConfig from './CalendarViewConfig';
 
 export const CALENDAR_SIDEBAR_SECTIONS = [
-  { key: 'notificacoes', label: 'Notificações' },
-  { key: 'visualizacao', label: 'Visualização' },
+  { key: 'tipos', label: 'Tipos de Evento', settingsKey: 'eventTypes' },
+  { key: 'notificacoes', label: 'Notificações', settingsKey: 'notifications' },
+  { key: 'visualizacao', label: 'Visualização', settingsKey: 'view' },
 ];
 
 const CALENDAR_SECTION_COMPONENTS = {
+  tipos: CalendarEventTypesConfig,
   notificacoes: CalendarNotificationsConfig,
   visualizacao: CalendarViewConfig,
 };
 
 export default function CalendarSettings() {
-  const [activeSection, setActiveSection] = useState('notificacoes');
+  const { user, authLoading } = useAuth();
+  const [activeSection, setActiveSection] = useState('tipos');
+  const [calendarSettings, setCalendarSettings] = useState(
+    DEFAULT_CALENDAR_SETTINGS
+  );
+  const [savingSection, setSavingSection] = useState(null);
 
+  useEffect(() => {
+    if (authLoading || !user || !auth.currentUser) {
+      return undefined;
+    }
+
+    seedCalendarSettingsIfNeeded(user);
+    const unsubscribe = subscribeToCalendarSettings((nextSettings) => {
+      setCalendarSettings(nextSettings);
+    });
+
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [user?.uid, authLoading]);
+
+  const currentSectionMeta =
+    CALENDAR_SIDEBAR_SECTIONS.find((s) => s.key === activeSection) ||
+    CALENDAR_SIDEBAR_SECTIONS[0];
   const ActiveComponent = CALENDAR_SECTION_COMPONENTS[activeSection];
+  const settingsKey = currentSectionMeta.settingsKey;
+
+  const handleSaveSection = async (nextValue) => {
+    setSavingSection(settingsKey);
+    setCalendarSettings((prev) => ({
+      ...prev,
+      [settingsKey]: nextValue,
+    }));
+    try {
+      await saveCalendarSettingsSection(settingsKey, nextValue, user);
+    } finally {
+      setSavingSection(null);
+    }
+  };
+
+  const handleResetSection = async () => {
+    setSavingSection(settingsKey);
+    try {
+      const restored = await resetCalendarSettingsSection(settingsKey, user);
+      if (restored !== undefined) {
+        setCalendarSettings((prev) => ({
+          ...prev,
+          [settingsKey]: restored,
+        }));
+      }
+    } finally {
+      setSavingSection(null);
+    }
+  };
 
   return (
     <div className="flex flex-col md:flex-row gap-6 items-start">
@@ -43,7 +107,15 @@ export default function CalendarSettings() {
       </aside>
 
       <div className="flex-1 min-w-0 w-full bg-[#141417] border border-[#27272A] rounded-xl p-5 sm:p-6">
-        {ActiveComponent ? <ActiveComponent key={activeSection} /> : null}
+        {ActiveComponent ? (
+          <ActiveComponent
+            key={activeSection}
+            config={calendarSettings[settingsKey]}
+            saving={savingSection === settingsKey}
+            onSave={handleSaveSection}
+            onReset={handleResetSection}
+          />
+        ) : null}
       </div>
     </div>
   );

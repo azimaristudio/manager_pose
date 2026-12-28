@@ -14,13 +14,15 @@ import {
   Cake,
 } from 'lucide-react';
 import {
-  CALENDAR_EVENT_CATEGORIES,
   dateKeyToIso,
   formatDateIsoFromDate,
   isoToDateKey,
   parseDateToLocal,
-  resolveCategoryMeta,
 } from '../../../services/calendarEventsService';
+import {
+  DEFAULT_CALENDAR_EVENT_TYPES,
+  resolveEventTypeVisual,
+} from '../../../services/calendarSettingsService';
 import { stripEmojis } from '../../../utils/fichaValidation';
 import { toBrazilianTitleCase } from '../../../utils/textFormatters';
 import SmartImage from '../../ui/SmartImage';
@@ -58,6 +60,7 @@ export default function EventDetailModal({
   mode = 'view', // 'view' | 'edit' | 'create'
   event = null,
   talents = [],
+  eventTypes = DEFAULT_CALENDAR_EVENT_TYPES,
   eventsByIsoDate = null,
   defaultTalent = null,
   defaultDateIso = '',
@@ -119,7 +122,7 @@ export default function EventDetailModal({
     if (mode === 'create') {
       const todayIso = defaultDateIso || formatDateIsoFromDate(new Date());
       const resolvedCategory = defaultCategoryKey
-        ? resolveCategoryMeta(defaultCategoryKey).key
+        ? resolveEventTypeVisual(defaultCategoryKey, eventTypes).key
         : 'compromisso';
       setIsEditing(true);
       setCategoryKey(resolvedCategory);
@@ -138,7 +141,10 @@ export default function EventDetailModal({
     }
 
     setIsEditing(mode === 'edit' && !event?.readOnly);
-    const meta = resolveCategoryMeta(event?.categoryKey || event?.type);
+    const meta = resolveEventTypeVisual(
+      event?.categoryKey || event?.type,
+      eventTypes
+    );
     const startIso =
       event?.dateIso ||
       dateKeyToIso(event?.dateKey) ||
@@ -260,11 +266,36 @@ export default function EventDetailModal({
     endTime,
   ]);
 
+  const selectableCategories = useMemo(() => {
+    const activeList = (
+      Array.isArray(eventTypes) && eventTypes.length > 0
+        ? eventTypes
+        : DEFAULT_CALENDAR_EVENT_TYPES
+    ).filter((item) => item && !item.isSystem && item.active !== false);
+
+    if (
+      categoryKey &&
+      !activeList.some((item) => item.key === categoryKey)
+    ) {
+      const currentMeta = resolveEventTypeVisual(categoryKey, eventTypes);
+      return [
+        ...activeList,
+        {
+          key: currentMeta.key,
+          label: currentMeta.label,
+          color: currentMeta.color,
+          dotColor: currentMeta.dotColor,
+        },
+      ];
+    }
+    return activeList;
+  }, [eventTypes, categoryKey]);
+
   if (!isOpen) return null;
   if (mode !== 'create' && !event) return null;
 
   const showForm = mode === 'create' || isEditing;
-  const categoryMeta = resolveCategoryMeta(categoryKey);
+  const categoryMeta = resolveEventTypeVisual(categoryKey, eventTypes);
   const isReadOnly = mode !== 'create' && Boolean(event?.readOnly);
   const isBirthdayPreview = mode === 'view' && event?.source === 'birthday';
   const displayTalentName = event?.talentName
@@ -328,6 +359,7 @@ export default function EventDetailModal({
           : {}),
         categoryKey: categoryMeta.key,
         type: categoryMeta.label,
+        color: categoryMeta.color,
         dotColor: categoryMeta.dotColor,
         title:
           cleanTitle ||
@@ -462,7 +494,7 @@ export default function EventDetailModal({
                     onChange={(e) => setCategoryKey(e.target.value)}
                     className="w-full h-10 px-3 bg-[#09090B] border border-[#27272A] focus:border-zinc-400 rounded-lg text-base sm:text-xs text-[#F4F4F5] outline-none"
                   >
-                    {CALENDAR_EVENT_CATEGORIES.map((cat) => (
+                    {selectableCategories.map((cat) => (
                       <option key={cat.key} value={cat.key}>
                         {cat.label}
                       </option>
