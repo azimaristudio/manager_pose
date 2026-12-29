@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -67,34 +67,70 @@ function isItemActive(key, pathname) {
 }
 
 /**
- * Mobile-only (< md) fixed bottom navigation bar with horizontal scroll
- * and safe-area inset padding.
+ * Mobile-only (< md) floating pill bottom navigation bar.
+ * Inactive tabs show icon-only; active tab expands with label; auto-collapses
+ * into a subtle bottom indicator bar while scrolling.
  */
 export default function MobileBottomNav() {
   const location = useLocation();
   const navigate = useNavigate();
   const { totalPendingCount } = usePendingActions();
-  const itemRefs = useRef({});
+
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const navRef = useRef(null);
+  const scrollTimeoutRef = useRef(null);
 
   const activeKey =
     MOBILE_NAV_ITEMS.find((item) => isItemActive(item.key, location.pathname))
       ?.key || null;
 
   useEffect(() => {
-    if (!activeKey) return;
-    const activeEl = itemRefs.current[activeKey];
-    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
-      const prefersReducedMotion =
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      activeEl.scrollIntoView({
-        behavior: prefersReducedMotion ? 'auto' : 'smooth',
-        inline: 'center',
-        block: 'nearest',
-      });
+    const handleScroll = (event) => {
+      const target = event?.target;
+      if (navRef.current && target instanceof Node && navRef.current.contains(target)) {
+        return;
+      }
+      if (
+        target instanceof HTMLElement &&
+        target !== document.documentElement &&
+        target !== document.body &&
+        target.scrollHeight <= target.clientHeight
+      ) {
+        return;
+      }
+
+      setIsCollapsed(true);
+      if (scrollTimeoutRef.current) {
+        window.clearTimeout(scrollTimeoutRef.current);
+      }
+      scrollTimeoutRef.current = window.setTimeout(() => {
+        setIsCollapsed(false);
+        scrollTimeoutRef.current = null;
+      }, 300);
+    };
+
+    window.addEventListener('scroll', handleScroll, {
+      passive: true,
+      capture: true,
+    });
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll, { capture: true });
+      if (scrollTimeoutRef.current) {
+        window.clearTimeout(scrollTimeoutRef.current);
+        scrollTimeoutRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleExpandFromIndicator = () => {
+    if (!isCollapsed) return;
+    if (scrollTimeoutRef.current) {
+      window.clearTimeout(scrollTimeoutRef.current);
+      scrollTimeoutRef.current = null;
     }
-  }, [activeKey]);
+    setIsCollapsed(false);
+  };
 
   const navigateWithTransition = (path) => {
     if (!path || location.pathname === path) return;
@@ -119,45 +155,70 @@ export default function MobileBottomNav() {
 
   return (
     <nav
+      ref={navRef}
       aria-label="Navegação principal mobile"
       data-mobile-bottom-nav="true"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#09090B]/95 backdrop-blur-md border-t border-[#27272A] pb-[env(safe-area-inset-bottom)]"
+      data-collapsed={isCollapsed ? 'true' : 'false'}
+      onClick={isCollapsed ? handleExpandFromIndicator : undefined}
+      role={isCollapsed ? 'button' : undefined}
+      tabIndex={isCollapsed ? 0 : undefined}
+      onKeyDown={
+        isCollapsed
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleExpandFromIndicator();
+              }
+            }
+          : undefined
+      }
+      className={`md:hidden fixed left-1/2 -translate-x-1/2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 rounded-full transition-all duration-300 ease-out motion-reduce:transition-none ${
+        isCollapsed
+          ? "w-16 h-1.5 px-0 py-0 bg-zinc-400/75 border border-zinc-300/20 shadow-md cursor-pointer after:content-[''] after:absolute after:-inset-3"
+          : 'max-w-[calc(100vw-1rem)] bg-zinc-900/90 border border-zinc-800 backdrop-blur-md shadow-[0_8px_30px_rgba(0,0,0,0.45)] px-1.5 py-1.5'
+      }`}
     >
-      <div className="flex items-center gap-1 px-2 py-1.5 overflow-x-auto no-scrollbar scroll-smooth">
+      <div
+        className={`flex items-center justify-center gap-0.5 min-[400px]:gap-1 transition-all duration-300 ease-out motion-reduce:transition-none ${
+          isCollapsed
+            ? 'opacity-0 scale-90 pointer-events-none h-0 overflow-hidden'
+            : 'opacity-100 scale-100'
+        }`}
+      >
         {MOBILE_NAV_ITEMS.map(({ key, label, path, Icon }) => {
           const active = key === activeKey;
           const showBadge = key === 'talentos' && totalPendingCount > 0;
           return (
             <button
               key={key}
-              ref={(el) => {
-                if (el) itemRefs.current[key] = el;
-              }}
               type="button"
               aria-label={label}
+              title={label}
               aria-current={active ? 'page' : undefined}
               data-mobile-nav-item={active ? 'active' : 'inactive'}
               onClick={() => navigateWithTransition(path)}
-              className={`relative min-w-[64px] min-h-[56px] shrink-0 flex flex-col items-center justify-center gap-1 px-2 py-1.5 rounded-xl transition-colors cursor-pointer ${
+              className={`relative h-9 shrink-0 rounded-full flex items-center justify-center transition-all duration-200 motion-reduce:transition-none cursor-pointer ${
                 active
-                  ? 'bg-[#141417] border border-[#27272A] text-[#FAFAFA] font-semibold'
-                  : 'border border-transparent text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417]/60 font-medium'
+                  ? 'px-2 min-[400px]:px-2.5 gap-1 bg-[#FAFAFA] text-[#09090B] font-medium'
+                  : 'w-[26px] min-[400px]:w-8 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-white/5'
               }`}
             >
-              <span className="relative inline-flex items-center justify-center">
+              <span className="relative inline-flex items-center justify-center shrink-0">
                 <Icon className="w-[18px] h-[18px] shrink-0" />
                 {showBadge && (
                   <span
                     data-nav-pending-badge="true"
-                    className="theme-dark-preserve absolute -top-1.5 -right-2.5 inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-amber-500 text-[#09090B] text-[9px] font-bold leading-none tabular-nums"
+                    className="theme-dark-preserve absolute -top-1.5 -right-2 inline-flex items-center justify-center min-w-[15px] h-[15px] px-1 rounded-full bg-amber-500 text-[#09090B] text-[9px] font-bold leading-none tabular-nums"
                   >
                     {totalPendingCount}
                   </span>
                 )}
               </span>
-              <span className="text-[10px] leading-tight whitespace-nowrap tracking-tight">
-                {label}
-              </span>
+              {active && (
+                <span className="text-[10.5px] min-[400px]:text-[11px] font-medium leading-none whitespace-nowrap">
+                  {label}
+                </span>
+              )}
             </button>
           );
         })}

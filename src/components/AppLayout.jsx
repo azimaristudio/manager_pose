@@ -94,7 +94,7 @@ export default function AppLayout({
   return (
     <div
       data-calendar-page={calendarLightMode ? 'true' : undefined}
-      className="min-h-screen bg-[#09090B] text-white flex flex-col font-sans overflow-x-clip pb-20 md:pb-0"
+      className="min-h-screen bg-[#09090B] text-white flex flex-col font-sans overflow-x-clip pb-24 md:pb-0"
     >
       {/* 1. CABEÇALHO SUPERIOR (Header.jsx com Link para "/" no logótipo Pose Manager) */}
       <Header
