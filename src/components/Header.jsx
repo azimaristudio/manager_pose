@@ -8,9 +8,6 @@ import {
   Hourglass,
   UserCircle2,
   ChevronDown,
-  Menu,
-  X,
-  SlidersHorizontal,
   Trash2,
   Headphones,
 } from 'lucide-react';
@@ -87,7 +84,6 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
   const [isTasksOpen, setIsTasksOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [brandLogoFailed, setBrandLogoFailed] = useState(false);
   const [miniLogoFailed, setMiniLogoFailed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -447,6 +443,23 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
             </button>
           </div>
 
+          {/* Mobile: CompositeMaker */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsContractsOpen(false);
+              setIsTasksOpen(false);
+              setIsNotificationsOpen(false);
+              setIsUserMenuOpen(false);
+              if (onOpenCompoMake) onOpenCompoMake();
+            }}
+            title="Abrir CompositeMaker (Criar Composite)"
+            aria-label="CompositeMaker"
+            className="md:hidden p-1.5 hover:bg-[#141417] hover:text-[#F4F4F5] rounded-lg transition-colors cursor-pointer flex items-center justify-center"
+          >
+            <CompositeCardIcon className="w-[18px] h-[18px] shrink-0" />
+          </button>
+
           {/* Notificações da Agência */}
           <div ref={notificationsContainerRef} className="relative">
             <button
@@ -533,141 +546,8 @@ export default function Header({ onOpenCompoMake, onToggleMobileFilters }) {
               <UserDropdown onClose={() => setIsUserMenuOpen(false)} />
             )}
           </div>
-
-          {/* Botão Hamburger Mobile */}
-          <button
-            type="button"
-            onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-            aria-label="Alternar menu mobile"
-            className="block md:hidden p-2 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#141417] rounded-lg transition-colors cursor-pointer"
-          >
-            {isMobileMenuOpen ? (
-              <X className="w-6 h-6" />
-            ) : (
-              <Menu className="w-6 h-6" />
-            )}
-          </button>
         </div>
       </header>
-
-      {/* Menu Mobile Dropdown */}
-      {isMobileMenuOpen && (
-        <nav className="md:hidden bg-[#09090B] border-b border-[#27272A] px-4 py-3 flex flex-col gap-1 shadow-2xl">
-          {NAV_ITEMS.map((item) => {
-            const isEnabled = LAUNCH_ENABLED_MODULES.has(item.label);
-            const active = isEnabled && isNavActive(item.label);
-            const showBadge =
-              isEnabled && item.label === 'Talentos' && totalPendingCount > 0;
-            return (
-              <button
-                key={item.label}
-                type="button"
-                disabled={!isEnabled}
-                aria-disabled={!isEnabled || undefined}
-                aria-label={item.label}
-                onClick={() => {
-                  if (!isEnabled) return;
-                  setIsMobileMenuOpen(false);
-                  navigateWithTransition(item.path);
-                }}
-                className={`w-full px-3.5 py-2.5 rounded-lg text-left text-sm transition-colors flex items-center justify-between gap-2 ${
-                  !isEnabled
-                    ? 'opacity-50 text-[#71717A] cursor-not-allowed'
-                    : active
-                    ? 'bg-[#27272A] text-white font-medium cursor-pointer'
-                    : 'text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5] font-normal cursor-pointer'
-                }`}
-              >
-                <span>{item.label}</span>
-                {!isEnabled ? (
-                  <span className="px-2 py-0.5 rounded-full bg-[#141417] border border-[#27272A] text-[10px] font-medium text-[#71717A]">
-                    Em breve
-                  </span>
-                ) : (
-                  showBadge && (
-                    <span
-                      data-nav-pending-badge="true"
-                      className="theme-dark-preserve inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-amber-500 text-[#09090B] text-[10px] font-bold leading-none tabular-nums"
-                    >
-                      {totalPendingCount}
-                    </span>
-                  )
-                )}
-              </button>
-            );
-          })}
-
-          {onOpenCompoMake && (
-            <button
-              type="button"
-              onClick={() => {
-                setIsMobileMenuOpen(false);
-                onOpenCompoMake();
-              }}
-              className="w-full px-3.5 py-2.5 rounded-lg text-left text-sm text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5] transition-colors cursor-pointer flex items-center justify-between gap-2"
-            >
-              <span className="inline-flex items-center gap-2">
-                <CompositeCardIcon className="w-[18px] h-[18px] shrink-0" />
-                <span>CompositeMaker</span>
-              </span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setIsMobileMenuOpen(false);
-              navigateWithTransition('/suporte');
-            }}
-            className={`w-full px-3.5 py-2.5 rounded-lg text-left text-sm transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-              location.pathname.startsWith('/suporte')
-                ? 'bg-[#27272A] text-white font-medium'
-                : 'text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5]'
-            }`}
-          >
-            <span className="inline-flex items-center gap-2">
-              <Headphones className="w-4 h-4 shrink-0" />
-              <span>Suporte</span>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setIsMobileMenuOpen(false);
-              openTrash();
-            }}
-            className="w-full px-3.5 py-2.5 rounded-lg text-left text-sm text-[#A1A1AA] hover:bg-[#141417] hover:text-[#F4F4F5] transition-colors cursor-pointer flex items-center justify-between gap-2"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Trash2 className="w-4 h-4" />
-              <span>Lixeira</span>
-            </span>
-            {trashCount > 0 && (
-              <span
-                data-trash-count-badge="true"
-                className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold leading-none tabular-nums"
-              >
-                {trashCount}
-              </span>
-            )}
-          </button>
-
-          {onToggleMobileFilters && (
-            <button
-              type="button"
-              onClick={() => {
-                setIsMobileMenuOpen(false);
-                onToggleMobileFilters();
-              }}
-              className="mt-2 pt-2 border-t border-[#27272A] w-full px-3.5 py-2.5 rounded-lg text-left text-xs font-medium text-[#F4F4F5] hover:bg-[#141417] flex items-center justify-between cursor-pointer"
-            >
-              <span>Abrir Filtros de Talentos</span>
-              <SlidersHorizontal className="w-4 h-4 text-[#A1A1AA]" />
-            </button>
-          )}
-        </nav>
-      )}
     </div>
   );
 }

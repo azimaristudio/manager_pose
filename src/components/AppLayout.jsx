@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import Header from './Header';
+import MobileBottomNav from './MobileBottomNav';
 import FilterSidebar from './FilterSidebar';
 import CompoMakeModal from './CompoMakeModal';
 import { TalentCardSkeleton, TableRowSkeleton } from './ui/Skeleton';
@@ -93,7 +94,7 @@ export default function AppLayout({
   return (
     <div
       data-calendar-page={calendarLightMode ? 'true' : undefined}
-      className="min-h-screen bg-[#09090B] text-white flex flex-col font-sans overflow-x-clip"
+      className="min-h-screen bg-[#09090B] text-white flex flex-col font-sans overflow-x-clip pb-20 md:pb-0"
     >
       {/* 1. CABEÇALHO SUPERIOR (Header.jsx com Link para "/" no logótipo Pose Manager) */}
       <Header
@@ -465,6 +466,8 @@ export default function AppLayout({
           </ErrorBoundary>
         </section>
       </main>
+
+      <MobileBottomNav />
 
       {/* Toast Visual quando o CompoMake cria um composite */}
       {compoToast && (

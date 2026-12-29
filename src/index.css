@@ -1931,3 +1931,34 @@ html[data-theme='light'] #root [data-compositemaker-submit='true']:disabled {
   color: #3f3f46 !important;
   opacity: 1 !important;
 }
+
+/* ============================================================================
+   Mobile Bottom Navigation Bar — Light Mode Parity
+   ============================================================================ */
+html[data-theme='light'] #root [data-mobile-bottom-nav='true'] {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-top-color: #e4e4e7 !important;
+  box-shadow: 0 -4px 20px -6px rgba(9, 9, 11, 0.08);
+}
+
+html[data-theme='light'] #root [data-mobile-nav-item='active'] {
+  background-color: #f4f4f5 !important;
+  border-color: #d4d4d8 !important;
+  color: #09090b !important;
+}
+
+html[data-theme='light'] #root [data-mobile-nav-item='active'] *,
+html[data-theme='light'] #root [data-mobile-nav-item='active'] svg {
+  color: #09090b !important;
+}
+
+html[data-theme='light'] #root [data-mobile-nav-item='inactive'] {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: #52525b !important;
+}
+
+html[data-theme='light'] #root [data-mobile-nav-item='inactive']:hover {
+  background-color: #f8f9fa !important;
+  color: #09090b !important;
+}
