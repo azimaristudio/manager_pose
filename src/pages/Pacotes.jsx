@@ -1041,11 +1041,23 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
               return (
                 <div
                   key={token}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setEvaluatingPkg(pkg)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.target === e.currentTarget &&
+                      (e.key === 'Enter' || e.key === ' ')
+                    ) {
+                      e.preventDefault();
+                      setEvaluatingPkg(pkg);
+                    }
+                  }}
                   onContextMenu={(e) => openContextMenuAt(e, pkg)}
-                  className={`bg-[#141417] border rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors ${
+                  className={`bg-[#141417] hover:bg-[#1C1C21] border rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60 ${
                     isSelected
                       ? 'border-[#FAFAFA]/60 ring-1 ring-[#FAFAFA]/20'
-                      : 'border-[#27272A] hover:border-zinc-600'
+                      : 'border-[#27272A] hover:border-zinc-500'
                   }`}
                 >
                   <div className="space-y-3">
@@ -1053,7 +1065,10 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                       <div className="flex items-start gap-2.5 min-w-0">
                         <button
                           type="button"
-                          onClick={() => toggleSelectToken(token)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleSelectToken(token);
+                          }}
                           data-card-checkbox={
                             isSelected ? 'checked' : 'unchecked'
                           }
@@ -1183,7 +1198,10 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                   <div className="pt-3 border-t border-[#27272A] flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => handleCopyUrl(token)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleCopyUrl(token);
+                      }}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer"
                     >
                       {copiedToken === token ? (
@@ -1200,9 +1218,10 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                       href={buildPackageWhatsappUrl(pkg)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() =>
-                        handleMarkPackageSent(pkg, 'WhatsApp', { silent: true })
-                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleMarkPackageSent(pkg, 'WhatsApp', { silent: true });
+                      }}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors"
                     >
                       <MessageCircle className="w-3 h-3 text-emerald-400" />
@@ -1213,6 +1232,7 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
                       href={publicUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[11px] font-medium text-[#F4F4F5] transition-colors"
                     >
                       <ExternalLink className="w-3 h-3 text-[#A1A1AA]" />
@@ -1221,7 +1241,10 @@ export default function Pacotes({ talents = [], autoOpenCreate = false }) {
 
                     <button
                       type="button"
-                      onClick={() => setEvaluatingPkg(pkg)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEvaluatingPkg(pkg);
+                      }}
                       className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FAFAFA] hover:bg-zinc-200 text-[#09090B] text-[11px] font-semibold transition-colors cursor-pointer"
                     >
                       <Eye className="w-3 h-3" />
