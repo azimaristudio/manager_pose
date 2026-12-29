@@ -45,6 +45,10 @@ const StatisticsLayout = lazyWithRetry(
   'statistics'
 );
 const Suporte = lazyWithRetry(() => import('./pages/Suporte'), 'suporte');
+const Aplicativo = lazyWithRetry(
+  () => import('./pages/Aplicativo'),
+  'aplicativo'
+);
 
 function LazyModuleFallback() {
   return (
@@ -1080,6 +1084,27 @@ function AppRoutes() {
                 <ErrorBoundary variant="route" resetKey="suporte">
                   <Suspense fallback={<LazyModuleFallback />}>
                     <Suporte />
+                  </Suspense>
+                </ErrorBoundary>
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Rota (/aplicativo): Acesso Mobile / Instalação PWA */}
+        <Route
+          path="/aplicativo"
+          element={
+            <ProtectedRoute>
+              <AppLayout
+                hideSidebar={true}
+                hideSubHeader={true}
+                customTalents={activeTalents}
+                onOpenAddTalent={() => navigate('/talentos/novo')}
+              >
+                <ErrorBoundary variant="route" resetKey="aplicativo">
+                  <Suspense fallback={<LazyModuleFallback />}>
+                    <Aplicativo />
                   </Suspense>
                 </ErrorBoundary>
               </AppLayout>

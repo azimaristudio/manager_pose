@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Monitor, BookOpen, Settings, Power } from 'lucide-react';
+import { User, Smartphone, BookOpen, Settings, Power } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function UserDropdown({ onClose }) {
@@ -80,11 +80,11 @@ export default function UserDropdown({ onClose }) {
       <div className="space-y-0.5">
         <button
           type="button"
-          onClick={() => handleNavigate('#')}
+          onClick={() => handleNavigate('/aplicativo')}
           className="w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] flex items-center gap-2.5 text-xs text-[#F4F4F5] hover:text-white transition-colors cursor-pointer"
         >
-          <Monitor className="w-3.5 h-3.5 text-[#F4F4F5] stroke-[2.2] shrink-0" />
-          <span>Website</span>
+          <Smartphone className="w-3.5 h-3.5 text-[#F4F4F5] shrink-0" />
+          <span>Aplicativo</span>
         </button>
 
         <button

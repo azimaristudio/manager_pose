@@ -1,0 +1,19 @@
+{
+  "name": "Pose Manager",
+  "short_name": "Pose Manager",
+  "description": "Gestão de elenco, casting e produção — Évora Models",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/mini_posemanager.png",
+      "sizes": "2000x2000",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
