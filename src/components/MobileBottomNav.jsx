@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { usePendingActions } from '../context/PendingActionsContext';
 
-const MOBILE_NAV_ITEMS = [
+export const MOBILE_NAV_ITEMS = [
   { key: 'dashboard', label: 'Início', path: '/dashboard', Icon: Home },
   { key: 'talentos', label: 'Talentos', path: '/talentos', Icon: User },
   { key: 'contatos', label: 'Contatos', path: '/contatos', Icon: Phone },
@@ -40,6 +40,13 @@ const MOBILE_NAV_ITEMS = [
     Icon: Calculator,
   },
 ];
+
+export function getExactMobileTabIndex(pathname) {
+  const normalized =
+    pathname && pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname || '/';
+  if (normalized === '/' || normalized === '/dashboard') return 0;
+  return MOBILE_NAV_ITEMS.findIndex((item) => item.path === normalized);
+}
 
 function isItemActive(key, pathname) {
   switch (key) {
@@ -67,9 +74,9 @@ function isItemActive(key, pathname) {
 }
 
 /**
- * Mobile-only (< md) floating pill bottom navigation bar.
- * Inactive tabs show icon-only; active tab expands with label; auto-collapses
- * into a subtle bottom indicator bar while scrolling.
+ * Mobile-only (< md) floating Dynamic Island bottom navigation bar.
+ * Morphs smoothly between the full single-row pill and a compact bottom
+ * home-indicator bar while scrolling vertically.
  */
 export default function MobileBottomNav() {
   const location = useLocation();
@@ -77,7 +84,7 @@ export default function MobileBottomNav() {
   const { totalPendingCount } = usePendingActions();
 
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const navRef = useRef(null);
+  const wrapperRef = useRef(null);
   const scrollTimeoutRef = useRef(null);
 
   const activeKey =
@@ -87,7 +94,11 @@ export default function MobileBottomNav() {
   useEffect(() => {
     const handleScroll = (event) => {
       const target = event?.target;
-      if (navRef.current && target instanceof Node && navRef.current.contains(target)) {
+      if (
+        wrapperRef.current &&
+        target instanceof Node &&
+        wrapperRef.current.contains(target)
+      ) {
         return;
       }
       if (
@@ -154,75 +165,84 @@ export default function MobileBottomNav() {
   };
 
   return (
-    <nav
-      ref={navRef}
-      aria-label="Navegação principal mobile"
-      data-mobile-bottom-nav="true"
-      data-collapsed={isCollapsed ? 'true' : 'false'}
-      onClick={isCollapsed ? handleExpandFromIndicator : undefined}
-      role={isCollapsed ? 'button' : undefined}
-      tabIndex={isCollapsed ? 0 : undefined}
-      onKeyDown={
-        isCollapsed
-          ? (e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                handleExpandFromIndicator();
-              }
-            }
-          : undefined
-      }
-      className={`md:hidden fixed left-1/2 -translate-x-1/2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 rounded-full transition-all duration-300 ease-out motion-reduce:transition-none ${
-        isCollapsed
-          ? "w-16 h-1.5 px-0 py-0 bg-zinc-400/75 border border-zinc-300/20 shadow-md cursor-pointer after:content-[''] after:absolute after:-inset-3"
-          : 'max-w-[calc(100vw-1rem)] bg-zinc-900/90 border border-zinc-800 backdrop-blur-md shadow-[0_8px_30px_rgba(0,0,0,0.45)] px-1.5 py-1.5'
-      }`}
+    <div
+      ref={wrapperRef}
+      className="md:hidden fixed left-1/2 -translate-x-1/2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-end justify-center pointer-events-none"
     >
-      <div
-        className={`flex items-center justify-center gap-0.5 min-[400px]:gap-1 transition-all duration-300 ease-out motion-reduce:transition-none ${
+      {/* Layer A: Full Floating Dynamic Island Pill */}
+      <nav
+        aria-label="Navegação principal mobile"
+        aria-hidden={isCollapsed || undefined}
+        data-mobile-bottom-nav="true"
+        data-collapsed={isCollapsed ? 'true' : 'false'}
+        className={`min-h-[52px] max-w-[calc(100vw-1.25rem)] px-2.5 py-1.5 rounded-full bg-zinc-900/95 border border-zinc-700/80 shadow-2xl backdrop-blur-md origin-bottom will-change-transform transition-all ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
           isCollapsed
-            ? 'opacity-0 scale-90 pointer-events-none h-0 overflow-hidden'
-            : 'opacity-100 scale-100'
+            ? 'duration-[240ms] opacity-0 scale-x-[0.28] scale-y-[0.22] translate-y-1 pointer-events-none'
+            : 'duration-[360ms] opacity-100 scale-100 translate-y-0 pointer-events-auto'
         }`}
       >
-        {MOBILE_NAV_ITEMS.map(({ key, label, path, Icon }) => {
-          const active = key === activeKey;
-          const showBadge = key === 'talentos' && totalPendingCount > 0;
-          return (
-            <button
-              key={key}
-              type="button"
-              aria-label={label}
-              title={label}
-              aria-current={active ? 'page' : undefined}
-              data-mobile-nav-item={active ? 'active' : 'inactive'}
-              onClick={() => navigateWithTransition(path)}
-              className={`relative h-9 shrink-0 rounded-full flex items-center justify-center transition-all duration-200 motion-reduce:transition-none cursor-pointer ${
-                active
-                  ? 'px-2 min-[400px]:px-2.5 gap-1 bg-[#FAFAFA] text-[#09090B] font-medium'
-                  : 'w-[26px] min-[400px]:w-8 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-white/5'
-              }`}
-            >
-              <span className="relative inline-flex items-center justify-center shrink-0">
-                <Icon className="w-[18px] h-[18px] shrink-0" />
-                {showBadge && (
-                  <span
-                    data-nav-pending-badge="true"
-                    className="theme-dark-preserve absolute -top-1.5 -right-2 inline-flex items-center justify-center min-w-[15px] h-[15px] px-1 rounded-full bg-amber-500 text-[#09090B] text-[9px] font-bold leading-none tabular-nums"
-                  >
-                    {totalPendingCount}
+        <div
+          className={`flex items-center justify-center gap-px min-[400px]:gap-1 transition-opacity motion-reduce:transition-none ${
+            isCollapsed
+              ? 'opacity-0 duration-100'
+              : 'opacity-100 duration-200 delay-75'
+          }`}
+        >
+          {MOBILE_NAV_ITEMS.map(({ key, label, path, Icon }) => {
+            const active = key === activeKey;
+            const showBadge = key === 'talentos' && totalPendingCount > 0;
+            return (
+              <button
+                key={key}
+                type="button"
+                tabIndex={isCollapsed ? -1 : 0}
+                aria-label={label}
+                title={label}
+                aria-current={active ? 'page' : undefined}
+                data-mobile-nav-item={active ? 'active' : 'inactive'}
+                onClick={() => navigateWithTransition(path)}
+                className={`relative h-10 shrink-0 rounded-full flex items-center justify-center transition-all duration-200 motion-reduce:transition-none cursor-pointer ${
+                  active
+                    ? 'px-[7px] min-[400px]:px-2.5 gap-1 bg-[#FAFAFA] text-[#09090B] font-medium'
+                    : 'w-[26px] min-[400px]:w-8 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-white/5'
+                }`}
+              >
+                <span className="relative inline-flex items-center justify-center shrink-0">
+                  <Icon className="w-[18px] h-[18px] shrink-0" />
+                  {showBadge && (
+                    <span
+                      data-nav-pending-badge="true"
+                      className="theme-dark-preserve absolute -top-1.5 -right-2 inline-flex items-center justify-center min-w-[15px] h-[15px] px-1 rounded-full bg-amber-500 text-[#09090B] text-[9px] font-bold leading-none tabular-nums"
+                    >
+                      {totalPendingCount}
+                    </span>
+                  )}
+                </span>
+                {active && (
+                  <span className="text-[10.5px] min-[400px]:text-[11px] font-medium leading-none whitespace-nowrap">
+                    {label}
                   </span>
                 )}
-              </span>
-              {active && (
-                <span className="text-[10.5px] min-[400px]:text-[11px] font-medium leading-none whitespace-nowrap">
-                  {label}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </nav>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Layer B: Collapsed Horizontal Home-Indicator Pill */}
+      <button
+        type="button"
+        aria-label="Expandir barra de navegação"
+        aria-hidden={!isCollapsed || undefined}
+        tabIndex={isCollapsed ? 0 : -1}
+        data-mobile-bottom-indicator="true"
+        onClick={handleExpandFromIndicator}
+        className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-20 h-1.5 rounded-full bg-zinc-400/80 border border-zinc-300/25 shadow-md backdrop-blur-md origin-center will-change-transform transition-all ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none after:content-[''] after:absolute after:-inset-4 ${
+          isCollapsed
+            ? 'duration-[240ms] delay-75 opacity-100 scale-x-100 scale-y-100 pointer-events-auto cursor-pointer'
+            : 'duration-[200ms] opacity-0 scale-x-[1.6] scale-y-[1.8] pointer-events-none'
+        }`}
+      />
+    </div>
   );
 }
