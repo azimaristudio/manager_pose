@@ -37,46 +37,58 @@ function hasHorizontalScrollAncestor(startNode) {
 }
 
 /**
- * Enables horizontal swipe navigation between the 9 mobile bottom-bar routes
- * (< md only), with iOS-style rubber-band resistance at the first and last tabs.
+ * Enables frictionless 1:1 horizontal swipe navigation between the 9 mobile
+ * bottom-bar routes (< md only), with rubber-band resistance exclusively at
+ * the first (Início) and last (Contabilidade) edges.
  */
 export function useMobileTabSwipe({ pathname, onNavigate }) {
   const [translateX, setTranslateX] = useState(0);
   const [isSpringing, setIsSpringing] = useState(false);
+
+  const isTransitioningRef = useRef(false);
+  const transitionTimerRef = useRef(null);
 
   const gestureRef = useRef({
     active: false,
     locked: null, // 'horizontal' | 'vertical' | null
     startX: 0,
     startY: 0,
+    startTime: 0,
     lastDx: 0,
     lastDy: 0,
     tabIndex: -1,
   });
-  const springTimerRef = useRef(null);
 
   useEffect(() => {
     return () => {
-      if (springTimerRef.current) {
-        window.clearTimeout(springTimerRef.current);
+      if (transitionTimerRef.current) {
+        window.clearTimeout(transitionTimerRef.current);
       }
     };
   }, []);
 
-  const resetSpring = useCallback(() => {
-    setIsSpringing(true);
-    setTranslateX(0);
-    if (springTimerRef.current) {
-      window.clearTimeout(springTimerRef.current);
+  const startTransitionLock = useCallback((durationMs, snapBack) => {
+    isTransitioningRef.current = true;
+    if (transitionTimerRef.current) {
+      window.clearTimeout(transitionTimerRef.current);
     }
-    springTimerRef.current = window.setTimeout(() => {
+    if (snapBack) {
+      setIsSpringing(true);
+      setTranslateX(0);
+    } else {
       setIsSpringing(false);
-      springTimerRef.current = null;
-    }, 330);
+      setTranslateX(0);
+    }
+    transitionTimerRef.current = window.setTimeout(() => {
+      isTransitioningRef.current = false;
+      setIsSpringing(false);
+      transitionTimerRef.current = null;
+    }, durationMs);
   }, []);
 
   const onTouchStart = useCallback(
     (e) => {
+      if (isTransitioningRef.current) return;
       if (
         typeof window !== 'undefined' &&
         typeof window.matchMedia === 'function' &&
@@ -94,17 +106,13 @@ export function useMobileTabSwipe({ pathname, onNavigate }) {
         return;
       }
 
-      if (springTimerRef.current) {
-        window.clearTimeout(springTimerRef.current);
-        springTimerRef.current = null;
-      }
-
       const touch = e.touches[0];
       gestureRef.current = {
         active: true,
         locked: null,
         startX: touch.clientX,
         startY: touch.clientY,
+        startTime: performance.now(),
         lastDx: 0,
         lastDy: 0,
         tabIndex,
@@ -116,7 +124,14 @@ export function useMobileTabSwipe({ pathname, onNavigate }) {
 
   const onTouchMove = useCallback((e) => {
     const g = gestureRef.current;
-    if (!g.active || !e.touches || e.touches.length !== 1) return;
+    if (
+      !g.active ||
+      isTransitioningRef.current ||
+      !e.touches ||
+      e.touches.length !== 1
+    ) {
+      return;
+    }
 
     const touch = e.touches[0];
     const dx = touch.clientX - g.startX;
@@ -125,8 +140,13 @@ export function useMobileTabSwipe({ pathname, onNavigate }) {
     g.lastDy = dy;
 
     if (g.locked === null) {
-      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-      if (Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx)) {
+        g.locked = 'vertical';
+        g.active = false;
+        return;
+      }
+      if (Math.abs(dx) > Math.abs(dy) * 1.25) {
         g.locked = 'horizontal';
       } else {
         g.locked = 'vertical';
@@ -137,16 +157,16 @@ export function useMobileTabSwipe({ pathname, onNavigate }) {
 
     if (g.locked !== 'horizontal') return;
 
-    const isAtFirstEdge = g.tabIndex === 0 && dx > 0;
-    const isAtLastEdge =
-      g.tabIndex === MOBILE_NAV_ITEMS.length - 1 && dx < 0;
+    const isEdgeOverscroll =
+      (g.tabIndex === 0 && dx > 0) ||
+      (g.tabIndex === MOBILE_NAV_ITEMS.length - 1 && dx < 0);
 
-    if (isAtFirstEdge || isAtLastEdge) {
+    if (isEdgeOverscroll) {
       const damped = Math.sign(dx) * Math.min(Math.pow(Math.abs(dx), 0.65), 56);
       setTranslateX(damped);
     } else {
-      const dragOffset = Math.sign(dx) * Math.min(Math.abs(dx) * 0.28, 42);
-      setTranslateX(dragOffset);
+      // Frictionless 1:1 tracking for all intermediate drags
+      setTranslateX(dx);
     }
   }, []);
 
@@ -154,32 +174,41 @@ export function useMobileTabSwipe({ pathname, onNavigate }) {
     const g = gestureRef.current;
     if (!g.active && g.locked !== 'horizontal') return;
 
-    const { locked, lastDx, lastDy, tabIndex } = g;
+    const { locked, lastDx, lastDy, startTime, tabIndex } = g;
     gestureRef.current.active = false;
     gestureRef.current.locked = null;
 
-    const didSwipe =
+    const isEdgeOverscroll =
+      (tabIndex === 0 && lastDx > 0) ||
+      (tabIndex === MOBILE_NAV_ITEMS.length - 1 && lastDx < 0);
+
+    const elapsed = Math.max(performance.now() - startTime, 1);
+    const velocity = Math.abs(lastDx) / elapsed;
+
+    const shouldCommit =
       locked === 'horizontal' &&
-      Math.abs(lastDx) > Math.abs(lastDy) * 1.4 &&
-      Math.abs(lastDx) > 64;
+      !isEdgeOverscroll &&
+      Math.abs(lastDx) > Math.abs(lastDy) * 1.25 &&
+      (Math.abs(lastDx) > 56 || (Math.abs(lastDx) > 24 && velocity > 0.35));
 
-    resetSpring();
-
-    if (!didSwipe || tabIndex === -1) return;
-
-    if (lastDx < 0 && tabIndex < MOBILE_NAV_ITEMS.length - 1) {
-      onNavigate(MOBILE_NAV_ITEMS[tabIndex + 1].path);
-    } else if (lastDx > 0 && tabIndex > 0) {
-      onNavigate(MOBILE_NAV_ITEMS[tabIndex - 1].path);
+    if (shouldCommit && tabIndex !== -1) {
+      const nextIndex = lastDx < 0 ? tabIndex + 1 : tabIndex - 1;
+      if (nextIndex >= 0 && nextIndex < MOBILE_NAV_ITEMS.length) {
+        startTransitionLock(240, false);
+        onNavigate(MOBILE_NAV_ITEMS[nextIndex].path);
+        return;
+      }
     }
-  }, [onNavigate, resetSpring]);
+
+    startTransitionLock(240, true);
+  }, [onNavigate, startTransitionLock]);
 
   const swipeStyle =
     translateX !== 0 || isSpringing
       ? {
           transform: `translate3d(${translateX}px, 0, 0)`,
           transition: isSpringing
-            ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)'
+            ? 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)'
             : 'none',
           willChange: 'transform',
         }

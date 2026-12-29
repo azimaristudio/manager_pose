@@ -175,14 +175,14 @@ export default function MobileBottomNav() {
         aria-hidden={isCollapsed || undefined}
         data-mobile-bottom-nav="true"
         data-collapsed={isCollapsed ? 'true' : 'false'}
-        className={`min-h-[52px] max-w-[calc(100vw-1.25rem)] px-2.5 py-1.5 rounded-full bg-zinc-900/95 border border-zinc-700/80 shadow-2xl backdrop-blur-md origin-bottom will-change-transform transition-all ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        className={`min-h-[60px] max-w-[calc(100vw-1.25rem)] px-2 min-[430px]:px-2.5 py-2 rounded-full bg-zinc-900/95 border border-zinc-700/80 shadow-2xl backdrop-blur-md origin-bottom will-change-transform transition-all ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
           isCollapsed
             ? 'duration-[240ms] opacity-0 scale-x-[0.28] scale-y-[0.22] translate-y-1 pointer-events-none'
             : 'duration-[360ms] opacity-100 scale-100 translate-y-0 pointer-events-auto'
         }`}
       >
         <div
-          className={`flex items-center justify-center gap-px min-[400px]:gap-1 transition-opacity motion-reduce:transition-none ${
+          className={`flex items-center justify-center gap-px min-[420px]:gap-0.5 transition-opacity motion-reduce:transition-none ${
             isCollapsed
               ? 'opacity-0 duration-100'
               : 'opacity-100 duration-200 delay-75'
@@ -201,14 +201,14 @@ export default function MobileBottomNav() {
                 aria-current={active ? 'page' : undefined}
                 data-mobile-nav-item={active ? 'active' : 'inactive'}
                 onClick={() => navigateWithTransition(path)}
-                className={`relative h-10 shrink-0 rounded-full flex items-center justify-center transition-all duration-200 motion-reduce:transition-none cursor-pointer ${
+                className={`relative h-11 shrink-0 rounded-full flex items-center justify-center transition-all duration-200 motion-reduce:transition-none cursor-pointer ${
                   active
-                    ? 'px-[7px] min-[400px]:px-2.5 gap-1 bg-[#FAFAFA] text-[#09090B] font-medium'
-                    : 'w-[26px] min-[400px]:w-8 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-white/5'
+                    ? 'px-2 min-[390px]:px-3 py-2 gap-1 min-[420px]:gap-1.5 bg-[#FAFAFA] text-[#09090B] font-semibold'
+                    : 'w-[25px] min-[390px]:w-[28px] min-[430px]:w-[30px] text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-white/5'
                 }`}
               >
                 <span className="relative inline-flex items-center justify-center shrink-0">
-                  <Icon className="w-[18px] h-[18px] shrink-0" />
+                  <Icon className="w-5 h-5 shrink-0" />
                   {showBadge && (
                     <span
                       data-nav-pending-badge="true"
@@ -219,7 +219,7 @@ export default function MobileBottomNav() {
                   )}
                 </span>
                 {active && (
-                  <span className="text-[10.5px] min-[400px]:text-[11px] font-medium leading-none whitespace-nowrap">
+                  <span className="text-[11px] min-[390px]:text-xs font-semibold leading-none whitespace-nowrap">
                     {label}
                   </span>
                 )}
