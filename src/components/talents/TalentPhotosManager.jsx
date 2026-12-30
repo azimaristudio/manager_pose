@@ -330,6 +330,127 @@ export function collectTalentPhotos(talent) {
   return photos;
 }
 
+/**
+ * Groups a talent's non-trashed portfolio photos into their resolved folders.
+ * Supports both live talent documents and `_snapshotFallback` objects.
+ */
+export function collectTalentPhotoFolders(talent, globalAlbums = []) {
+  const baseFolders = resolvePhotoFolders(talent?.photoFolders, globalAlbums);
+  const validFolderIds = new Set(baseFolders.map((f) => f.id));
+  const folderMap =
+    talent?.photoFolderMap && typeof talent.photoFolderMap === 'object'
+      ? talent.photoFolderMap
+      : {};
+
+  const rawPhotos = collectTalentPhotos(talent);
+
+  if (rawPhotos.length === 0 && talent?._snapshotFallback) {
+    const snap = talent._snapshotFallback;
+    const snapModels = Array.isArray(snap?.mediaByType?.MODELS)
+      ? snap.mediaByType.MODELS
+      : Array.isArray(snap?.mediaItems)
+      ? snap.mediaItems.filter(
+          (item) =>
+            item &&
+            (!item.type || String(item.type).trim().toUpperCase() === 'MODELS')
+        )
+      : [];
+
+    const folderMapById = new Map();
+    const fallbackFolders = [];
+    const photosByFolder = {};
+    const allPhotos = [];
+
+    snapModels.forEach((item, idx) => {
+      const url = extractSafeUrl(item);
+      if (!url) return;
+      const folderId = String(item.folderId || 'portfolio').trim() || 'portfolio';
+      const folderName =
+        String(item.folderName || '').trim() ||
+        (folderId === 'unselected' ? 'Não selecionadas' : 'Portfolio');
+
+      if (!folderMapById.has(folderId)) {
+        const folderEntry = {
+          id: folderId,
+          name: folderName,
+          isDefault: folderId === 'portfolio' || folderId === 'unselected',
+          photos: [],
+        };
+        folderMapById.set(folderId, folderEntry);
+        fallbackFolders.push(folderEntry);
+        photosByFolder[folderId] = folderEntry.photos;
+      }
+
+      const enriched = {
+        id: item.id || `snap-${idx}-${url.slice(-12)}`,
+        url,
+        tag: folderName,
+        label: item.label || item.name || folderName,
+        name: item.name || item.label || folderName,
+        folderId,
+        folderName,
+      };
+      folderMapById.get(folderId).photos.push(enriched);
+      allPhotos.push(enriched);
+    });
+
+    return {
+      folders: fallbackFolders,
+      photosByFolder,
+      allPhotos,
+    };
+  }
+
+  const legacyBookUrlSet = new Set();
+  if (Array.isArray(talent?.overview?.book)) {
+    talent.overview.book.forEach((entry) => {
+      const clean = extractSafeUrl(entry);
+      if (clean) legacyBookUrlSet.add(clean);
+    });
+  }
+  rawPhotos.forEach((p) => {
+    if (p?.tag === 'Book' && p?.url) legacyBookUrlSet.add(p.url);
+  });
+
+  const folderNameById = new Map(baseFolders.map((f) => [f.id, f.name]));
+  const photosByFolder = {};
+  baseFolders.forEach((f) => {
+    photosByFolder[f.id] = [];
+  });
+
+  const allPhotos = [];
+  rawPhotos.forEach((photo) => {
+    const targetId = resolveTalentPhotoFolderId(
+      photo,
+      folderMap,
+      validFolderIds,
+      legacyBookUrlSet
+    );
+    const folderName = folderNameById.get(targetId) || 'Portfolio';
+    const enriched = {
+      ...photo,
+      folderId: targetId,
+      folderName,
+    };
+    if (!photosByFolder[targetId]) {
+      photosByFolder[targetId] = [];
+    }
+    photosByFolder[targetId].push(enriched);
+    allPhotos.push(enriched);
+  });
+
+  const folders = baseFolders.map((f) => ({
+    ...f,
+    photos: photosByFolder[f.id] || [],
+  }));
+
+  return {
+    folders,
+    photosByFolder,
+    allPhotos,
+  };
+}
+
 function removeUrlsFromList(list, targetUrlSet) {
   if (!Array.isArray(list)) return list;
   return list.filter((item) => {

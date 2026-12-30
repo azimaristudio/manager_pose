@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  FolderOpen,
   Image as ImageIcon,
   Layers,
   Loader2,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useTalentSettings } from '../../context/TalentSettingsContext';
 import {
   PACKAGE_LANGUAGE_OPTIONS,
   PACKAGE_TYPES,
@@ -39,7 +41,10 @@ import {
 import { stripEmojis } from '../../utils/fichaValidation';
 import { toBrazilianTitleCase } from '../../utils/textFormatters';
 import { resolveCompositeName } from '../../utils/compositeNaming';
+import { collectTalentPhotoFolders } from '../talents/TalentPhotosManager';
+import { collectTalentPolaFolders } from '../talents/TalentCuratedPolasTab';
 import SmartImage from '../ui/SmartImage';
+import TalentModelsPhotoPickerModal from './TalentModelsPhotoPickerModal';
 
 function getTalentName(t) {
   const raw = t?.stageName || t?.artisticName || t?.fullName || '';
@@ -88,6 +93,7 @@ export default function CreateOrAddPackageModal({
   onTalentsAdded,
 }) {
   const { user } = useAuth();
+  const { albumOptions } = useTalentSettings();
   const isEditMode = Boolean(editingPackage);
 
   const [mode, setMode] = useState(defaultMode);
@@ -98,6 +104,9 @@ export default function CreateOrAddPackageModal({
   const [language, setLanguage] = useState('');
   const [selectedTypes, setSelectedTypes] = useState(['COMPO']);
   const [selectedCompoUrlsByTalent, setSelectedCompoUrlsByTalent] = useState({});
+  const [selectedModelsMediaByTalent, setSelectedModelsMediaByTalent] = useState({});
+  const [selectedPolaMediaByTalent, setSelectedPolaMediaByTalent] = useState({});
+  const [pickerQueue, setPickerQueue] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRefreshingMedia, setIsRefreshingMedia] = useState(false);
   const [mediaSynced, setMediaSynced] = useState(false);
@@ -169,6 +178,8 @@ export default function CreateOrAddPackageModal({
       setLanguage(normalizePackageLanguage(editingPackage.language, ''));
       setSelectedTypes(getPackageTypes(editingPackage));
       const initialCompoMap = {};
+      const initialModelsMap = {};
+      const initialPolaMap = {};
       (Array.isArray(editingPackage.talents) ? editingPackage.talents : []).forEach(
         (snap) => {
           const tid = String(snap?.talentId || '').trim();
@@ -184,9 +195,65 @@ export default function CreateOrAddPackageModal({
           ) {
             initialCompoMap[tid] = snapCompos.map((c) => c.url).filter(Boolean);
           }
+
+          const snapModels = getTalentMediaByType(snap, ['MODELS']).MODELS || [];
+          const liveModels = live
+            ? extractTalentMediaForPackage(live, 'MODELS', {
+                globalAlbums: albumOptions,
+              })
+            : [];
+          if (
+            Array.isArray(snap.selectedModelsPhotoUrls) ||
+            (snapModels.length > 0 &&
+              (liveModels.length === 0 ||
+                snapModels.length < liveModels.length))
+          ) {
+            const urls = Array.isArray(snap.selectedModelsPhotoUrls)
+              ? snap.selectedModelsPhotoUrls.filter(Boolean)
+              : snapModels.map((m) => m.url).filter(Boolean);
+            const folderIds = Array.isArray(snap.selectedModelsFolders)
+              ? snap.selectedModelsFolders.map((f) => f.id).filter(Boolean)
+              : Array.from(
+                  new Set(snapModels.map((m) => m.folderId).filter(Boolean))
+                );
+            const folderNames = Array.isArray(snap.selectedModelsFolders)
+              ? snap.selectedModelsFolders.map((f) => f.name).filter(Boolean)
+              : Array.from(
+                  new Set(snapModels.map((m) => m.folderName).filter(Boolean))
+                );
+            initialModelsMap[tid] = { urls, folderIds, folderNames };
+          }
+
+          const snapPolas = getTalentMediaByType(snap, ['POLA']).POLA || [];
+          const livePolas = live
+            ? extractTalentMediaForPackage(live, 'POLA')
+            : [];
+          if (
+            Array.isArray(snap.selectedPolaPhotoUrls) ||
+            (snapPolas.length > 0 &&
+              (livePolas.length === 0 || snapPolas.length < livePolas.length))
+          ) {
+            const urls = Array.isArray(snap.selectedPolaPhotoUrls)
+              ? snap.selectedPolaPhotoUrls.filter(Boolean)
+              : snapPolas.map((m) => m.url).filter(Boolean);
+            const folderIds = Array.isArray(snap.selectedPolaFolders)
+              ? snap.selectedPolaFolders.map((f) => f.id).filter(Boolean)
+              : Array.from(
+                  new Set(snapPolas.map((m) => m.folderId).filter(Boolean))
+                );
+            const folderNames = Array.isArray(snap.selectedPolaFolders)
+              ? snap.selectedPolaFolders.map((f) => f.name).filter(Boolean)
+              : Array.from(
+                  new Set(snapPolas.map((m) => m.folderName).filter(Boolean))
+                );
+            initialPolaMap[tid] = { urls, folderIds, folderNames };
+          }
         }
       );
       setSelectedCompoUrlsByTalent(initialCompoMap);
+      setSelectedModelsMediaByTalent(initialModelsMap);
+      setSelectedPolaMediaByTalent(initialPolaMap);
+      setPickerQueue([]);
       setErrorMsg('');
       setCreatedResult(null);
       setCopiedLink(false);
@@ -213,6 +280,9 @@ export default function CreateOrAddPackageModal({
     setLanguage('');
     setSelectedTypes(['COMPO']);
     setSelectedCompoUrlsByTalent({});
+    setSelectedModelsMediaByTalent({});
+    setSelectedPolaMediaByTalent({});
+    setPickerQueue([]);
     setErrorMsg('');
     setCreatedResult(null);
     setCopiedLink(false);
@@ -260,6 +330,56 @@ export default function CreateOrAddPackageModal({
         ? new Set(selectedCompoUrlsByTalent[tid] || [])
         : new Set(compoItems.map((c) => c.url));
 
+      const { folders: modelsFolders, allPhotos: modelsAllPhotos } =
+        collectTalentPhotoFolders(t, albumOptions);
+      const modelsTotalCount = modelsAllPhotos.length;
+      const hasExplicitModelsSelection = Boolean(
+        tid &&
+          Object.prototype.hasOwnProperty.call(selectedModelsMediaByTalent, tid)
+      );
+      const explicitModelsEntry = hasExplicitModelsSelection
+        ? selectedModelsMediaByTalent[tid]
+        : null;
+      const explicitModelsUrlSet = hasExplicitModelsSelection
+        ? new Set(
+            Array.isArray(explicitModelsEntry?.urls)
+              ? explicitModelsEntry.urls
+              : []
+          )
+        : null;
+      const modelsSelectedCount = hasExplicitModelsSelection
+        ? modelsAllPhotos.filter((p) => explicitModelsUrlSet.has(p.url)).length
+        : 0;
+      const modelsSelectedFolderNames = hasExplicitModelsSelection
+        ? Array.isArray(explicitModelsEntry?.folderNames)
+          ? explicitModelsEntry.folderNames
+          : []
+        : [];
+
+      const { folders: polaFolders, allPhotos: polaAllPhotos } =
+        collectTalentPolaFolders(t);
+      const polaTotalCount = polaAllPhotos.length;
+      const hasExplicitPolaSelection = Boolean(
+        tid &&
+          Object.prototype.hasOwnProperty.call(selectedPolaMediaByTalent, tid)
+      );
+      const explicitPolaEntry = hasExplicitPolaSelection
+        ? selectedPolaMediaByTalent[tid]
+        : null;
+      const explicitPolaUrlSet = hasExplicitPolaSelection
+        ? new Set(
+            Array.isArray(explicitPolaEntry?.urls) ? explicitPolaEntry.urls : []
+          )
+        : null;
+      const polaSelectedCount = hasExplicitPolaSelection
+        ? polaAllPhotos.filter((p) => explicitPolaUrlSet.has(p.url)).length
+        : 0;
+      const polaSelectedFolderNames = hasExplicitPolaSelection
+        ? Array.isArray(explicitPolaEntry?.folderNames)
+          ? explicitPolaEntry.folderNames
+          : []
+        : [];
+
       const byTypeCounts = activeTypes.map((typeId) => {
         const typeMeta = PACKAGE_TYPES[typeId] || PACKAGE_TYPES.MODELS;
         if (typeId === 'COMPO') {
@@ -273,6 +393,30 @@ export default function CreateOrAddPackageModal({
             totalCount: compoItems.length,
             noun:
               selectedCount === 1
+                ? typeMeta.mediaNounSingular
+                : typeMeta.mediaNounPlural,
+          };
+        }
+        if (typeId === 'MODELS') {
+          return {
+            typeId,
+            label: typeMeta.label,
+            count: modelsSelectedCount,
+            totalCount: modelsTotalCount,
+            noun:
+              modelsSelectedCount === 1
+                ? typeMeta.mediaNounSingular
+                : typeMeta.mediaNounPlural,
+          };
+        }
+        if (typeId === 'POLA') {
+          return {
+            typeId,
+            label: typeMeta.label,
+            count: polaSelectedCount,
+            totalCount: polaTotalCount,
+            noun:
+              polaSelectedCount === 1
                 ? typeMeta.mediaNounSingular
                 : typeMeta.mediaNounPlural,
           };
@@ -293,24 +437,86 @@ export default function CreateOrAddPackageModal({
         };
       });
       const totalCount = byTypeCounts.reduce((acc, c) => acc + c.count, 0);
+      const totalAvailableCount = byTypeCounts.reduce(
+        (acc, c) => acc + c.totalCount,
+        0
+      );
       return {
         talent: t,
         compoItems,
         selectedCompoUrlSet,
+        modelsTotalCount,
+        modelsSelectedCount,
+        modelsSelectedFolderNames,
+        hasExplicitModelsSelection,
+        polaTotalCount,
+        polaSelectedCount,
+        polaSelectedFolderNames,
+        hasExplicitPolaSelection,
         byTypeCounts,
         totalCount,
+        totalAvailableCount,
       };
     });
-  }, [selectedTalents, selectedTypes, selectedCompoUrlsByTalent]);
+  }, [
+    selectedTalents,
+    selectedTypes,
+    selectedCompoUrlsByTalent,
+    selectedModelsMediaByTalent,
+    selectedPolaMediaByTalent,
+    albumOptions,
+  ]);
 
   const emptyMediaCount = useMemo(
-    () => perTalentMediaInfo.filter((entry) => entry.totalCount === 0).length,
+    () =>
+      perTalentMediaInfo.filter((entry) => entry.totalAvailableCount === 0)
+        .length,
     [perTalentMediaInfo]
   );
 
+  const hasExistingModelsPackage = useMemo(
+    () =>
+      activeExistingPackages.some((pkg) =>
+        getPackageTypes(pkg).includes('MODELS')
+      ),
+    [activeExistingPackages]
+  );
+
+  const hasExistingPolaPackage = useMemo(
+    () =>
+      activeExistingPackages.some((pkg) =>
+        getPackageTypes(pkg).includes('POLA')
+      ),
+    [activeExistingPackages]
+  );
+
+  const activePickerStep = pickerQueue[0] || null;
+
   if (!isOpen) return null;
 
+  const enqueuePickerSteps = (steps = []) => {
+    if (!Array.isArray(steps) || steps.length === 0) return;
+    setPickerQueue((prev) => {
+      const seen = new Set(
+        prev.map((item) => `${String(item?.talent?.id || '')}::${item?.kind}`)
+      );
+      const additions = [];
+      steps.forEach((step) => {
+        const tid = String(step?.talent?.id || '');
+        const kind = step?.kind;
+        if (!tid || !kind) return;
+        const key = `${tid}::${kind}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          additions.push({ talent: step.talent, kind });
+        }
+      });
+      return additions.length > 0 ? [...prev, ...additions] : prev;
+    });
+  };
+
   const handleTogglePackageType = (typeId) => {
+    const isEnabling = !selectedTypes.includes(typeId);
     setSelectedTypes((prev) => {
       const exists = prev.includes(typeId);
       const nextRaw = exists
@@ -318,19 +524,93 @@ export default function CreateOrAddPackageModal({
         : [...prev, typeId];
       return normalizePackageTypes(nextRaw, []);
     });
+    if (
+      isEnabling &&
+      mode === 'create' &&
+      (typeId === 'MODELS' || typeId === 'POLA') &&
+      selectedTalents.length > 0
+    ) {
+      const stepsToEnqueue = [];
+      selectedTalents.forEach((talent) => {
+        const tid = String(talent?.id || '');
+        if (!tid) return;
+        if (typeId === 'MODELS') {
+          const hasExplicit = Object.prototype.hasOwnProperty.call(
+            selectedModelsMediaByTalent,
+            tid
+          );
+          if (!hasExplicit) {
+            const { allPhotos } = collectTalentPhotoFolders(
+              talent,
+              albumOptions
+            );
+            if (allPhotos.length > 0) {
+              stepsToEnqueue.push({ talent, kind: 'MODELS' });
+            }
+          }
+        } else if (typeId === 'POLA') {
+          const hasExplicit = Object.prototype.hasOwnProperty.call(
+            selectedPolaMediaByTalent,
+            tid
+          );
+          if (!hasExplicit) {
+            const { allPhotos } = collectTalentPolaFolders(talent);
+            if (allPhotos.length > 0) {
+              stepsToEnqueue.push({ talent, kind: 'POLA' });
+            }
+          }
+        }
+      });
+      enqueuePickerSteps(stepsToEnqueue);
+    }
     if (errorMsg) setErrorMsg('');
   };
 
   const handleAddTalentToSelection = (talent) => {
     if (!talent?.id || selectedIdSet.has(String(talent.id))) return;
+    const tid = String(talent.id);
     setSelectedTalents((prev) => [...prev, talent]);
     setErrorMsg('');
+    if (mode === 'create') {
+      const stepsToEnqueue = [];
+      if (
+        selectedTypes.includes('MODELS') &&
+        !Object.prototype.hasOwnProperty.call(selectedModelsMediaByTalent, tid)
+      ) {
+        const { allPhotos } = collectTalentPhotoFolders(talent, albumOptions);
+        if (allPhotos.length > 0) {
+          stepsToEnqueue.push({ talent, kind: 'MODELS' });
+        }
+      }
+      if (
+        selectedTypes.includes('POLA') &&
+        !Object.prototype.hasOwnProperty.call(selectedPolaMediaByTalent, tid)
+      ) {
+        const { allPhotos } = collectTalentPolaFolders(talent);
+        if (allPhotos.length > 0) {
+          stepsToEnqueue.push({ talent, kind: 'POLA' });
+        }
+      }
+      enqueuePickerSteps(stepsToEnqueue);
+    }
   };
 
   const handleRemoveTalentFromSelection = (talentId) => {
     const tid = String(talentId);
     setSelectedTalents((prev) => prev.filter((t) => String(t.id) !== tid));
     setSelectedCompoUrlsByTalent((prev) => {
+      if (!Object.prototype.hasOwnProperty.call(prev, tid)) return prev;
+      const next = { ...prev };
+      delete next[tid];
+      return next;
+    });
+    setSelectedModelsMediaByTalent((prev) => {
+      if (!Object.prototype.hasOwnProperty.call(prev, tid)) return prev;
+      const next = { ...prev };
+      delete next[tid];
+      return next;
+    });
+    setSelectedPolaMediaByTalent((prev) => {
       if (!Object.prototype.hasOwnProperty.call(prev, tid)) return prev;
       const next = { ...prev };
       delete next[tid];
@@ -363,7 +643,7 @@ export default function CreateOrAddPackageModal({
     setIsRefreshingMedia(true);
     setErrorMsg('');
     try {
-      await refreshPackageMedia(token, activeTalentPool);
+      await refreshPackageMedia(token, activeTalentPool, albumOptions);
       const liveById = new Map(activeTalentPool.map((t) => [String(t.id), t]));
       setSelectedTalents((prev) =>
         prev.map((t) => liveById.get(String(t.id)) || t)
@@ -416,6 +696,33 @@ export default function CreateOrAddPackageModal({
     }
 
     setIsSubmitting(true);
+    const effectiveModelsByTalent = { ...selectedModelsMediaByTalent };
+    const effectivePolaByTalent = { ...selectedPolaMediaByTalent };
+    selectedTalents.forEach((t) => {
+      const tid = String(t?.id || '');
+      if (!tid) return;
+      if (
+        selectedTypes.includes('MODELS') &&
+        !Object.prototype.hasOwnProperty.call(effectiveModelsByTalent, tid)
+      ) {
+        effectiveModelsByTalent[tid] = {
+          urls: [],
+          folderIds: [],
+          folderNames: [],
+        };
+      }
+      if (
+        selectedTypes.includes('POLA') &&
+        !Object.prototype.hasOwnProperty.call(effectivePolaByTalent, tid)
+      ) {
+        effectivePolaByTalent[tid] = {
+          urls: [],
+          folderIds: [],
+          folderNames: [],
+        };
+      }
+    });
+
     try {
       if (isEditMode) {
         const token = editingPackage.token || editingPackage.id;
@@ -431,6 +738,9 @@ export default function CreateOrAddPackageModal({
             liveTalents: activeTalentPool,
             refreshMedia: shouldRefreshMedia,
             selectedCompositeUrlsByTalent: selectedCompoUrlsByTalent,
+            selectedModelsMediaByTalent: effectiveModelsByTalent,
+            selectedPolaMediaByTalent: effectivePolaByTalent,
+            globalAlbums: albumOptions,
           },
           user
         );
@@ -447,6 +757,9 @@ export default function CreateOrAddPackageModal({
           agencyUnit,
           user,
           selectedCompositeUrlsByTalent: selectedCompoUrlsByTalent,
+          selectedModelsMediaByTalent: effectiveModelsByTalent,
+          selectedPolaMediaByTalent: effectivePolaByTalent,
+          globalAlbums: albumOptions,
         });
         setCreatedResult(res);
         onPackageCreated?.(res);
@@ -484,8 +797,42 @@ export default function CreateOrAddPackageModal({
 
     setAddingToToken(token);
     setErrorMsg('');
+    const pkgTypes = getPackageTypes(pkg);
+    const effectiveModelsByTalent = { ...selectedModelsMediaByTalent };
+    const effectivePolaByTalent = { ...selectedPolaMediaByTalent };
+    selectedTalents.forEach((t) => {
+      const tid = String(t?.id || '');
+      if (!tid) return;
+      if (
+        pkgTypes.includes('MODELS') &&
+        !Object.prototype.hasOwnProperty.call(effectiveModelsByTalent, tid)
+      ) {
+        effectiveModelsByTalent[tid] = {
+          urls: [],
+          folderIds: [],
+          folderNames: [],
+        };
+      }
+      if (
+        pkgTypes.includes('POLA') &&
+        !Object.prototype.hasOwnProperty.call(effectivePolaByTalent, tid)
+      ) {
+        effectivePolaByTalent[tid] = {
+          urls: [],
+          folderIds: [],
+          folderNames: [],
+        };
+      }
+    });
+
     try {
-      const result = await addTalentsToPackage(token, selectedTalents, user);
+      const result = await addTalentsToPackage(token, selectedTalents, {
+        user,
+        selectedCompositeUrlsByTalent: selectedCompoUrlsByTalent,
+        selectedModelsMediaByTalent: effectiveModelsByTalent,
+        selectedPolaMediaByTalent: effectivePolaByTalent,
+        globalAlbums: albumOptions,
+      });
       setAddedFeedback({
         token,
         title: pkg.title,
@@ -692,18 +1039,96 @@ export default function CreateOrAddPackageModal({
             </div>
           ) : mode === 'add' ? (
             <div className="space-y-4">
-              <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-3 flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-medium text-[#A1A1AA]">
-                  Talentos selecionados ({selectedTalents.length}):
-                </span>
-                {selectedTalents.map((t) => (
-                  <span
-                    key={t.id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#141417] border border-[#27272A] text-xs text-[#F4F4F5]"
-                  >
-                    <span>{getTalentName(t)}</span>
+              <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[#A1A1AA]">
+                    Talentos selecionados ({selectedTalents.length}):
                   </span>
-                ))}
+                  {(hasExistingModelsPackage || hasExistingPolaPackage) &&
+                    selectedTalents.length > 0 && (
+                      <span className="text-[10px] text-[#71717A]">
+                        Selecione fotos ou polas por talento
+                      </span>
+                    )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedTalents.map((t) => {
+                    const tid = String(t.id);
+                    const { allPhotos } = collectTalentPhotoFolders(
+                      t,
+                      albumOptions
+                    );
+                    const totalPhotos = allPhotos.length;
+                    const explicitEntry = selectedModelsMediaByTalent[tid];
+                    const selectedPhotosCount = explicitEntry
+                      ? allPhotos.filter((p) =>
+                          (explicitEntry.urls || []).includes(p.url)
+                        ).length
+                      : 0;
+                    const isPartial =
+                      Boolean(explicitEntry) &&
+                      selectedPhotosCount < totalPhotos;
+
+                    const { allPhotos: allPolas } = collectTalentPolaFolders(t);
+                    const totalPolas = allPolas.length;
+                    const explicitPolaEntry = selectedPolaMediaByTalent[tid];
+                    const selectedPolasCount = explicitPolaEntry
+                      ? allPolas.filter((p) =>
+                          (explicitPolaEntry.urls || []).includes(p.url)
+                        ).length
+                      : 0;
+                    const isPartialPola =
+                      Boolean(explicitPolaEntry) &&
+                      selectedPolasCount < totalPolas;
+
+                    return (
+                      <div
+                        key={t.id}
+                        className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#141417] border border-[#27272A] text-xs text-[#F4F4F5]"
+                      >
+                        <span className="font-medium mr-0.5">
+                          {getTalentName(t)}
+                        </span>
+                        {hasExistingModelsPackage && totalPhotos > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPickerQueue([{ talent: t, kind: 'MODELS' }])
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[10px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+                          >
+                            <FolderOpen className="w-3 h-3" />
+                            <span>
+                              {explicitEntry
+                                ? isPartial
+                                  ? `${selectedPhotosCount}/${totalPhotos} fotos`
+                                  : `${selectedPhotosCount} fotos`
+                                : 'Selecionar fotos/pastas'}
+                            </span>
+                          </button>
+                        )}
+                        {hasExistingPolaPackage && totalPolas > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPickerQueue([{ talent: t, kind: 'POLA' }])
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-[10px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+                          >
+                            <Camera className="w-3 h-3" />
+                            <span>
+                              {explicitPolaEntry
+                                ? isPartialPola
+                                  ? `${selectedPolasCount}/${totalPolas} polas`
+                                  : `${selectedPolasCount} polas`
+                                : 'Selecionar polas/pastas'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               {addedFeedback && (
@@ -1012,12 +1437,24 @@ export default function CreateOrAddPackageModal({
                         talent,
                         compoItems,
                         selectedCompoUrlSet,
+                        modelsTotalCount,
+                        modelsSelectedCount,
+                        modelsSelectedFolderNames,
+                        hasExplicitModelsSelection,
+                        polaTotalCount,
+                        polaSelectedCount,
+                        polaSelectedFolderNames,
+                        hasExplicitPolaSelection,
                         byTypeCounts,
                       }) => {
                         const avatar = talent.photoUrl || talent.coverUrl;
                         const showCompoSelector =
                           selectedTypes.includes('COMPO') &&
                           compoItems.length > 0;
+                        const showModelsSelector =
+                          selectedTypes.includes('MODELS');
+                        const showPolaSelector =
+                          selectedTypes.includes('POLA');
                         const allCompoUrls = compoItems.map((c) => c.url);
 
                         return (
@@ -1047,26 +1484,28 @@ export default function CreateOrAddPackageModal({
 
                               <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
                                 {byTypeCounts.map((entry) => {
-                                  const isPartialCompo =
-                                    entry.typeId === 'COMPO' &&
-                                    entry.totalCount > 1 &&
+                                  const isPartial =
+                                    (entry.typeId === 'COMPO' ||
+                                      entry.typeId === 'MODELS' ||
+                                      entry.typeId === 'POLA') &&
+                                    entry.totalCount > 0 &&
                                     entry.count < entry.totalCount;
                                   return (
                                     <span
                                       key={entry.typeId}
                                       className={`px-2 py-0.5 rounded-full text-[10px] font-medium tabular-nums ${
-                                        entry.count === 0
+                                        entry.totalCount === 0
                                           ? 'bg-amber-500/10 text-amber-400 border border-amber-500/35'
                                           : 'bg-[#141417] text-[#A1A1AA] border border-[#27272A]'
                                       }`}
                                     >
                                       {byTypeCounts.length > 1
                                         ? `${entry.label}: ${
-                                            isPartialCompo
+                                            isPartial
                                               ? `${entry.count}/${entry.totalCount}`
                                               : entry.count
                                           }`
-                                        : isPartialCompo
+                                        : isPartial
                                         ? `${entry.count}/${entry.totalCount} ${entry.noun}`
                                         : `${entry.count} ${entry.noun}`}
                                     </span>
@@ -1085,6 +1524,78 @@ export default function CreateOrAddPackageModal({
                                 </button>
                               </div>
                             </div>
+
+                            {showModelsSelector && (
+                              <div className="pt-1.5 border-t border-[#27272A]/80 flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0 flex flex-wrap items-center gap-1.5 text-[11px] text-[#A1A1AA]">
+                                  <span>
+                                    {modelsTotalCount === 0
+                                      ? 'Sem fotos de portfólio'
+                                      : modelsSelectedCount === 0
+                                      ? 'Selecionar fotos'
+                                      : `${modelsSelectedCount} de ${modelsTotalCount} ${
+                                          modelsSelectedCount === 1
+                                            ? 'foto selecionada'
+                                            : 'fotos selecionadas'
+                                        }`}
+                                  </span>
+                                  {modelsSelectedFolderNames.length > 0 &&
+                                    modelsSelectedCount > 0 && (
+                                      <span className="text-[10px] text-[#71717A] truncate max-w-[200px]">
+                                        • {modelsSelectedFolderNames.join(', ')}
+                                      </span>
+                                    )}
+                                </div>
+
+                                <button
+                                  type="button"
+                                  disabled={modelsTotalCount === 0}
+                                  onClick={() =>
+                                    setPickerQueue([{ talent, kind: 'MODELS' }])
+                                  }
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#141417] border border-[#27272A] hover:border-zinc-500 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer shrink-0"
+                                >
+                                  <FolderOpen className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                                  <span>Selecionar fotos/pastas</span>
+                                </button>
+                              </div>
+                            )}
+
+                            {showPolaSelector && (
+                              <div className="pt-1.5 border-t border-[#27272A]/80 flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0 flex flex-wrap items-center gap-1.5 text-[11px] text-[#A1A1AA]">
+                                  <span>
+                                    {polaTotalCount === 0
+                                      ? 'Sem polas cadastradas'
+                                      : polaSelectedCount === 0
+                                      ? 'Selecionar polas'
+                                      : `${polaSelectedCount} de ${polaTotalCount} ${
+                                          polaSelectedCount === 1
+                                            ? 'pola selecionada'
+                                            : 'polas selecionadas'
+                                        }`}
+                                  </span>
+                                  {polaSelectedFolderNames.length > 0 &&
+                                    polaSelectedCount > 0 && (
+                                      <span className="text-[10px] text-[#71717A] truncate max-w-[200px]">
+                                        • {polaSelectedFolderNames.join(', ')}
+                                      </span>
+                                    )}
+                                </div>
+
+                                <button
+                                  type="button"
+                                  disabled={polaTotalCount === 0}
+                                  onClick={() =>
+                                    setPickerQueue([{ talent, kind: 'POLA' }])
+                                  }
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#141417] border border-[#27272A] hover:border-zinc-500 disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-medium text-[#F4F4F5] transition-colors cursor-pointer shrink-0"
+                                >
+                                  <Camera className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                                  <span>Selecionar polas/pastas</span>
+                                </button>
+                              </div>
+                            )}
 
                             {showCompoSelector && (
                               <div className="pt-1.5 border-t border-[#27272A]/80 space-y-1.5">
@@ -1273,6 +1784,41 @@ export default function CreateOrAddPackageModal({
           )}
         </div>
       </div>
+
+      <TalentModelsPhotoPickerModal
+        isOpen={Boolean(activePickerStep?.talent)}
+        onClose={() => setPickerQueue([])}
+        talent={activePickerStep?.talent || null}
+        mediaKind={activePickerStep?.kind || 'MODELS'}
+        globalAlbums={albumOptions}
+        initialSelection={
+          activePickerStep?.talent
+            ? (activePickerStep.kind === 'POLA'
+                ? selectedPolaMediaByTalent
+                : selectedModelsMediaByTalent)[
+                String(activePickerStep.talent.id)
+              ] || null
+            : null
+        }
+        onConfirm={(selection) => {
+          const tid = String(activePickerStep?.talent?.id || '');
+          const kind = activePickerStep?.kind;
+          if (tid) {
+            if (kind === 'POLA') {
+              setSelectedPolaMediaByTalent((prev) => ({
+                ...prev,
+                [tid]: selection,
+              }));
+            } else {
+              setSelectedModelsMediaByTalent((prev) => ({
+                ...prev,
+                [tid]: selection,
+              }));
+            }
+          }
+          setPickerQueue((prev) => prev.slice(1));
+        }}
+      />
     </div>
   );
 }
