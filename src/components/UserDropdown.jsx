@@ -1,11 +1,21 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Monitor, BookOpen, Settings, Power } from 'lucide-react';
+import {
+  User,
+  Smartphone,
+  BookOpen,
+  Settings,
+  Power,
+  Headphones,
+  Trash2,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useMediaTrash } from '../context/MediaTrashContext';
 
 export default function UserDropdown({ onClose }) {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const { trashCount, openTrash } = useMediaTrash();
 
   const displayName =
     user?.displayName?.trim() ||
@@ -76,24 +86,55 @@ export default function UserDropdown({ onClose }) {
       {/* Separador */}
       <div className="border-t border-[#27272A] my-1.5" />
 
-      {/* Segunda secção (links): Website, Tutoriais e Configurações */}
+      {/* Segunda secção (links): Desktop (Aplicativo, Tutoriais, Configurações) | Mobile (Suporte, Lixeira, Configurações) */}
       <div className="space-y-0.5">
         <button
           type="button"
-          onClick={() => handleNavigate('#')}
-          className="w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] flex items-center gap-2.5 text-xs text-[#F4F4F5] hover:text-white transition-colors cursor-pointer"
+          onClick={() => handleNavigate('/aplicativo')}
+          className="hidden md:flex w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] items-center gap-2.5 text-xs text-[#F4F4F5] hover:text-white transition-colors cursor-pointer"
         >
-          <Monitor className="w-3.5 h-3.5 text-[#F4F4F5] stroke-[2.2] shrink-0" />
-          <span>Website</span>
+          <Smartphone className="w-3.5 h-3.5 text-[#F4F4F5] shrink-0" />
+          <span>Aplicativo</span>
         </button>
 
         <button
           type="button"
           onClick={() => handleNavigate('#')}
-          className="w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] flex items-center gap-2.5 text-xs text-[#F4F4F5] hover:text-white transition-colors cursor-pointer"
+          className="hidden md:flex w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] items-center gap-2.5 text-xs text-[#F4F4F5] hover:text-white transition-colors cursor-pointer"
         >
           <BookOpen className="w-3.5 h-3.5 text-[#F4F4F5] shrink-0" />
           <span>Tutoriais</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleNavigate('/suporte')}
+          className="flex md:hidden w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] items-center gap-2.5 text-xs text-[#F4F4F5] hover:text-white transition-colors cursor-pointer"
+        >
+          <Headphones className="w-3.5 h-3.5 text-[#F4F4F5] shrink-0" />
+          <span>Suporte</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (onClose) onClose();
+            openTrash();
+          }}
+          className="flex md:hidden w-full px-3.5 py-1.5 text-left hover:bg-[#27272A] items-center justify-between gap-2 text-xs text-[#F4F4F5] hover:text-white transition-colors cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-2.5">
+            <Trash2 className="w-3.5 h-3.5 text-[#F4F4F5] shrink-0" />
+            <span>Lixeira</span>
+          </span>
+          {trashCount > 0 && (
+            <span
+              data-trash-count-badge="true"
+              className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#27272A] text-[#F4F4F5] text-[10px] font-semibold leading-none tabular-nums"
+            >
+              {trashCount}
+            </span>
+          )}
         </button>
 
         <button

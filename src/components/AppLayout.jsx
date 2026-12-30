@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ErrorBoundary from './ErrorBoundary';
 import {
@@ -12,10 +13,12 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import Header from './Header';
+import MobileBottomNav from './MobileBottomNav';
 import FilterSidebar from './FilterSidebar';
 import CompoMakeModal from './CompoMakeModal';
 import { TalentCardSkeleton, TableRowSkeleton } from './ui/Skeleton';
 import { stripEmojis } from '../utils/fichaValidation';
+import { useMobileTabSwipe } from '../hooks/useMobileTabSwipe';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
@@ -90,10 +93,39 @@ export default function AppLayout({
     }
   };
 
+  const navigateWithTransition = useCallback(
+    (path) => {
+      if (!path || location.pathname === path) return;
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (
+        !prefersReducedMotion &&
+        typeof document !== 'undefined' &&
+        typeof document.startViewTransition === 'function'
+      ) {
+        document.startViewTransition(() => {
+          flushSync(() => {
+            navigate(path);
+          });
+        });
+      } else {
+        navigate(path);
+      }
+    },
+    [location.pathname, navigate]
+  );
+
+  const { swipeHandlers, swipeStyle } = useMobileTabSwipe({
+    pathname: location.pathname,
+    onNavigate: navigateWithTransition,
+  });
+
   return (
     <div
       data-calendar-page={calendarLightMode ? 'true' : undefined}
-      className="min-h-screen bg-[#09090B] text-white flex flex-col font-sans overflow-x-clip"
+      className="min-h-screen bg-[#09090B] text-white flex flex-col font-sans overflow-x-clip pb-32 md:pb-0"
     >
       {/* 1. CABEÇALHO SUPERIOR (Header.jsx com Link para "/" no logótipo Pose Manager) */}
       <Header
@@ -195,7 +227,11 @@ export default function AppLayout({
           </div>
         )}
 
-        <section className="flex-1 w-full min-w-0">
+        <section
+          className="flex-1 w-full min-w-0"
+          style={swipeStyle}
+          {...swipeHandlers}
+        >
           <ErrorBoundary
             variant="route"
             resetKey={`${location.pathname}${location.search}`}
@@ -465,6 +501,8 @@ export default function AppLayout({
           </ErrorBoundary>
         </section>
       </main>
+
+      <MobileBottomNav />
 
       {/* Toast Visual quando o CompoMake cria um composite */}
       {compoToast && (
