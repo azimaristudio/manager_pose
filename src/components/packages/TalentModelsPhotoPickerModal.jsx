@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckSquare,
@@ -55,9 +55,20 @@ export default function TalentModelsPhotoPickerModal({
 
   const [activeFolderId, setActiveFolderId] = useState('ALL');
   const [selectedUrlSet, setSelectedUrlSet] = useState(() => new Set());
+  const lastSessionKeyRef = useRef(null);
 
   useEffect(() => {
-    if (!isOpen || !talent) return;
+    if (!isOpen || !talent) {
+      lastSessionKeyRef.current = null;
+      return;
+    }
+
+    const sessionKey = `${String(talent.id || '')}::${mediaKind}`;
+    if (lastSessionKeyRef.current === sessionKey) {
+      return;
+    }
+    lastSessionKeyRef.current = sessionKey;
+
     const allUrls = allPhotos.map((p) => p.url).filter(Boolean);
     const allSet = new Set(allUrls);
 
@@ -151,14 +162,25 @@ export default function TalentModelsPhotoPickerModal({
     });
   };
 
-  const handleToggleFolderAll = (folder) => {
-    if (!folder || !Array.isArray(folder.photos) || folder.photos.length === 0) {
-      return;
-    }
-    const folderUrls = folder.photos.map((p) => p.url).filter(Boolean);
-    const allInFolderSelected = folderUrls.every((u) => selectedUrlSet.has(u));
+  const handleToggleFolderAll = (folderOrId) => {
+    const folderId =
+      typeof folderOrId === 'string'
+        ? folderOrId
+        : String(folderOrId?.id || '');
+    if (!folderId) return;
+
+    const folderItems =
+      Array.isArray(photosByFolder[folderId]) &&
+      photosByFolder[folderId].length > 0
+        ? photosByFolder[folderId]
+        : allPhotos.filter((p) => String(p.folderId || '') === folderId);
+    const folderUrls = Array.from(
+      new Set(folderItems.map((p) => p.url).filter(Boolean))
+    );
+    if (folderUrls.length === 0) return;
 
     setSelectedUrlSet((prev) => {
+      const allInFolderSelected = folderUrls.every((u) => prev.has(u));
       const next = new Set(prev);
       if (allInFolderSelected) {
         folderUrls.forEach((u) => next.delete(u));
@@ -274,7 +296,7 @@ export default function TalentModelsPhotoPickerModal({
               {activeFolder && (
                 <button
                   type="button"
-                  onClick={() => handleToggleFolderAll(activeFolder)}
+                  onClick={() => handleToggleFolderAll(activeFolder.id)}
                   className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg bg-[#09090B] border border-[#27272A] hover:border-zinc-500 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
                 >
                   {activeFolderAllSelected ? (
@@ -372,7 +394,10 @@ export default function TalentModelsPhotoPickerModal({
                   >
                     <button
                       type="button"
-                      onClick={() => handleToggleFolderAll(folder)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleFolderAll(folder.id);
+                      }}
                       aria-label={`Alternar seleção da pasta ${folder.name}`}
                       className="pl-2.5 pr-1.5 py-2 flex items-center justify-center cursor-pointer"
                     >
@@ -465,7 +490,10 @@ export default function TalentModelsPhotoPickerModal({
                     >
                       <button
                         type="button"
-                        onClick={() => handleToggleFolderAll(folder)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleFolderAll(folder.id);
+                        }}
                         title={
                           isAll
                             ? `Desmarcar todas de ${folder.name}`
