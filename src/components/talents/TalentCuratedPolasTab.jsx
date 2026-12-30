@@ -77,6 +77,79 @@ export function extractCuratedPolas(
   return normalized;
 }
 
+/**
+ * Groups a talent's curated Polas into folders (supporting both live talent docs
+ * and `_snapshotFallback` objects) with the same shape as `collectTalentPhotoFolders`.
+ */
+export function collectTalentPolaFolders(talent) {
+  const rawPolas = extractCuratedPolas(talent);
+  const items =
+    rawPolas.length > 0
+      ? rawPolas
+      : talent?._snapshotFallback
+      ? Array.isArray(talent._snapshotFallback?.mediaByType?.POLA)
+        ? talent._snapshotFallback.mediaByType.POLA
+        : Array.isArray(talent._snapshotFallback?.mediaItems)
+        ? talent._snapshotFallback.mediaItems.filter(
+            (m) => m && String(m.type || '').trim().toUpperCase() === 'POLA'
+          )
+        : []
+      : [];
+
+  const folderMapById = new Map();
+  const folders = [];
+  const photosByFolder = {};
+  const allPhotos = [];
+
+  items.forEach((item, idx) => {
+    const url =
+      typeof item === 'string'
+        ? item.trim()
+        : String(item?.url || item?.src || '').trim();
+    if (!url) return;
+
+    const source = String(item?.source || '').trim().toLowerCase();
+    const defaultFolderId = source === 'registro' ? 'registro' : 'studio';
+    const defaultFolderName =
+      source === 'registro' ? 'Registro' : 'Polas (Estúdio)';
+
+    const folderId = String(item?.folderId || defaultFolderId).trim();
+    const folderName = String(item?.folderName || defaultFolderName).trim();
+
+    if (!folderMapById.has(folderId)) {
+      const folderEntry = {
+        id: folderId,
+        name: folderName,
+        isDefault: true,
+        photos: [],
+      };
+      folderMapById.set(folderId, folderEntry);
+      folders.push(folderEntry);
+      photosByFolder[folderId] = folderEntry.photos;
+    }
+
+    const enriched = {
+      id: item?.id || `pola-${idx}-${url.slice(-10)}`,
+      url,
+      tag: item?.tag || folderName,
+      label: item?.label || `${folderName} #${idx + 1}`,
+      name: item?.name || item?.label || `${folderName} #${idx + 1}`,
+      source: source || 'upload',
+      folderId,
+      folderName,
+    };
+
+    folderMapById.get(folderId).photos.push(enriched);
+    allPhotos.push(enriched);
+  });
+
+  return {
+    folders,
+    photosByFolder,
+    allPhotos,
+  };
+}
+
 export default function TalentCuratedPolasTab({
   talent,
   curatedPolas,

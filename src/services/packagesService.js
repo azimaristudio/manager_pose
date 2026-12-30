@@ -19,8 +19,14 @@ import { stripEmojis } from '../utils/fichaValidation';
 import { verifyCurrentUserIsAdmin } from '../utils/roleUtils';
 import { toBrazilianTitleCase } from '../utils/textFormatters';
 import { resolveCompositeName } from '../utils/compositeNaming';
-import { collectTalentPhotos } from '../components/talents/TalentPhotosManager';
-import { extractCuratedPolas } from '../components/talents/TalentCuratedPolasTab';
+import {
+  collectTalentPhotoFolders,
+  collectTalentPhotos,
+} from '../components/talents/TalentPhotosManager';
+import {
+  collectTalentPolaFolders,
+  extractCuratedPolas,
+} from '../components/talents/TalentCuratedPolasTab';
 
 export const PACKAGE_TRASH_RETENTION_DAYS = 15;
 export const PACKAGE_TRASH_RETENTION_MS =
@@ -65,7 +71,7 @@ export const PACKAGE_TYPES = {
     id: 'MODELS',
     label: 'MODELS',
     title: 'MODELS',
-    description: 'Pastas com o portfólio completo de fotos de cada modelo',
+    description: 'Seleção de fotos ou pastas do portfólio de cada modelo',
     emptyWarning: 'não possui fotos de portfólio cadastradas',
     mediaNounSingular: 'foto',
     mediaNounPlural: 'fotos',
@@ -74,7 +80,7 @@ export const PACKAGE_TYPES = {
     id: 'POLA',
     label: 'POLA',
     title: 'POLA',
-    description: 'Pastas com as Polas (Estúdio) de cada modelo',
+    description: 'Seleção de fotos ou pastas de Polas de cada modelo',
     emptyWarning: 'não possui Polas (Estúdio) cadastradas',
     mediaNounSingular: 'pola',
     mediaNounPlural: 'polas',
@@ -383,10 +389,49 @@ function extractCompositesForPackage(talent) {
   return list;
 }
 
+function normalizeSelectedModelsEntry(entry) {
+  if (!entry) return null;
+  if (Array.isArray(entry)) {
+    const urls = Array.from(
+      new Set(entry.map((u) => String(u || '').trim()).filter(Boolean))
+    );
+    return { urls, folderIds: [], folderNames: [] };
+  }
+  if (typeof entry === 'object') {
+    const urls = Array.from(
+      new Set(
+        (Array.isArray(entry.urls) ? entry.urls : [])
+          .map((u) => String(u || '').trim())
+          .filter(Boolean)
+      )
+    );
+    const folderIds = Array.from(
+      new Set(
+        (Array.isArray(entry.folderIds) ? entry.folderIds : [])
+          .map((id) => String(id || '').trim())
+          .filter(Boolean)
+      )
+    );
+    const folderNames = Array.from(
+      new Set(
+        (Array.isArray(entry.folderNames) ? entry.folderNames : [])
+          .map((n) => String(n || '').trim())
+          .filter(Boolean)
+      )
+    );
+    return { urls, folderIds, folderNames };
+  }
+  return null;
+}
+
 /**
  * Extracts strictly the media matching packageType ('COMPO' | 'MODELS' | 'POLA').
  */
-export function extractTalentMediaForPackage(talent, packageType = 'MODELS') {
+export function extractTalentMediaForPackage(
+  talent,
+  packageType = 'MODELS',
+  options = {}
+) {
   if (!talent || typeof talent !== 'object') return [];
 
   if (packageType === 'COMPO') {
@@ -394,20 +439,48 @@ export function extractTalentMediaForPackage(talent, packageType = 'MODELS') {
   }
 
   if (packageType === 'POLA') {
+    const { allPhotos } = collectTalentPolaFolders(talent);
+    if (allPhotos.length > 0) {
+      return allPhotos.map((item, idx) => ({
+        url: item.url,
+        label: item.label || `Pola Estúdio #${idx + 1}`,
+        type: 'POLA',
+        folderId: item.folderId || 'studio',
+        folderName: item.folderName || 'Polas (Estúdio)',
+      }));
+    }
     const curated = extractCuratedPolas(talent);
     return curated.map((item, idx) => ({
       url: item.url,
       label: item.label || `Pola Estúdio #${idx + 1}`,
       type: 'POLA',
+      folderId: item.source === 'registro' ? 'registro' : 'studio',
+      folderName: item.source === 'registro' ? 'Registro' : 'Polas (Estúdio)',
     }));
   }
 
-  // MODELS: full non-trashed portfolio photos (Fotos tab)
+  // MODELS: non-trashed portfolio photos grouped with folder metadata (Fotos tab)
+  const { allPhotos } = collectTalentPhotoFolders(
+    talent,
+    options?.globalAlbums || []
+  );
+  if (allPhotos.length > 0) {
+    return allPhotos.map((item, idx) => ({
+      url: item.url,
+      label: item.name || item.label || item.folderName || `Foto #${idx + 1}`,
+      type: 'MODELS',
+      folderId: item.folderId || 'portfolio',
+      folderName: item.folderName || 'Portfolio',
+    }));
+  }
+
   const portfolio = collectTalentPhotos(talent);
   return portfolio.map((item, idx) => ({
     url: item.url,
     label: item.name || item.folderName || `Foto #${idx + 1}`,
     type: 'MODELS',
+    folderId: 'portfolio',
+    folderName: 'Portfolio',
   }));
 }
 
@@ -446,10 +519,77 @@ export function buildTalentPackageSnapshot(
       )
     : null;
 
+  const selectedModelsMap =
+    options?.selectedModelsMediaByTalent &&
+    typeof options.selectedModelsMediaByTalent === 'object'
+      ? options.selectedModelsMediaByTalent
+      : null;
+  const hasExplicitModelsSelection = Boolean(
+    selectedModelsMap &&
+      talentIdKey &&
+      Object.prototype.hasOwnProperty.call(selectedModelsMap, talentIdKey)
+  );
+  const normalizedModelsEntry = hasExplicitModelsSelection
+    ? normalizeSelectedModelsEntry(selectedModelsMap[talentIdKey])
+    : null;
+  const allowedModelsUrlSet = normalizedModelsEntry
+    ? new Set(normalizedModelsEntry.urls)
+    : null;
+
+  const selectedPolaMap =
+    options?.selectedPolaMediaByTalent &&
+    typeof options.selectedPolaMediaByTalent === 'object'
+      ? options.selectedPolaMediaByTalent
+      : null;
+  const hasExplicitPolaSelection = Boolean(
+    selectedPolaMap &&
+      talentIdKey &&
+      Object.prototype.hasOwnProperty.call(selectedPolaMap, talentIdKey)
+  );
+  const normalizedPolaEntry = hasExplicitPolaSelection
+    ? normalizeSelectedModelsEntry(selectedPolaMap[talentIdKey])
+    : null;
+  const allowedPolaUrlSet = normalizedPolaEntry
+    ? new Set(normalizedPolaEntry.urls)
+    : null;
+
+  let curatedModelsPhotoUrls = null;
+  let curatedModelsFolders = null;
+  let curatedPolaPhotoUrls = null;
+  let curatedPolaFolders = null;
+
   types.forEach((pkgType) => {
-    let items = extractTalentMediaForPackage(talent, pkgType);
+    let items = extractTalentMediaForPackage(talent, pkgType, {
+      globalAlbums: options?.globalAlbums || [],
+    });
     if (pkgType === 'COMPO' && allowedCompoUrlSet !== null) {
       items = items.filter((item) => allowedCompoUrlSet.has(item.url));
+    }
+    if (pkgType === 'MODELS' && allowedModelsUrlSet !== null) {
+      items = items.filter((item) => allowedModelsUrlSet.has(item.url));
+      curatedModelsPhotoUrls = items.map((item) => item.url);
+      const folderById = new Map();
+      items.forEach((item) => {
+        const fid = String(item.folderId || 'portfolio');
+        const fname = String(item.folderName || 'Portfolio');
+        if (!folderById.has(fid)) {
+          folderById.set(fid, { id: fid, name: fname });
+        }
+      });
+      curatedModelsFolders = Array.from(folderById.values());
+    }
+    if (pkgType === 'POLA' && allowedPolaUrlSet !== null) {
+      items = items.filter((item) => allowedPolaUrlSet.has(item.url));
+      curatedPolaPhotoUrls = items.map((item) => item.url);
+      const folderById = new Map();
+      items.forEach((item) => {
+        const fid = String(item.folderId || 'studio');
+        const fname = String(item.folderName || 'Polas (Estúdio)');
+        if (!folderById.has(fid)) {
+          folderById.set(fid, { id: fid, name: fname });
+        }
+      });
+      curatedPolaFolders = Array.from(folderById.values());
     }
     mediaByType[pkgType] = items;
     mediaItems.push(...items);
@@ -523,6 +663,18 @@ export function buildTalentPackageSnapshot(
     },
     mediaItems,
     mediaByType,
+    ...(curatedModelsPhotoUrls !== null
+      ? {
+          selectedModelsPhotoUrls: curatedModelsPhotoUrls,
+          selectedModelsFolders: curatedModelsFolders || [],
+        }
+      : {}),
+    ...(curatedPolaPhotoUrls !== null
+      ? {
+          selectedPolaPhotoUrls: curatedPolaPhotoUrls,
+          selectedPolaFolders: curatedPolaFolders || [],
+        }
+      : {}),
   };
 }
 
@@ -536,6 +688,9 @@ export async function createPackage({
   agencyUnit = 'ÉVORA MODELS',
   user = null,
   selectedCompositeUrlsByTalent = null,
+  selectedModelsMediaByTalent = null,
+  selectedPolaMediaByTalent = null,
+  globalAlbums = [],
 }) {
   const cleanTitle = stripEmojis(title).trim();
   const cleanClient = stripEmojis(clientName).trim();
@@ -570,7 +725,12 @@ export async function createPackage({
   const createdByUid = actor?.uid || '';
 
   const snapshots = talents.map((t) =>
-    buildTalentPackageSnapshot(t, validTypes, { selectedCompositeUrlsByTalent })
+    buildTalentPackageSnapshot(t, validTypes, {
+      selectedCompositeUrlsByTalent,
+      selectedModelsMediaByTalent,
+      selectedPolaMediaByTalent,
+      globalAlbums,
+    })
   );
   const typesLabel = formatPackageTypesLabel(validTypes);
 
@@ -660,6 +820,24 @@ export async function addTalentsToPackage(
     userOrOptions.selectedCompositeUrlsByTalent
       ? userOrOptions.selectedCompositeUrlsByTalent
       : null;
+  const selectedModelsMediaByTalent =
+    userOrOptions &&
+    typeof userOrOptions === 'object' &&
+    userOrOptions.selectedModelsMediaByTalent
+      ? userOrOptions.selectedModelsMediaByTalent
+      : null;
+  const selectedPolaMediaByTalent =
+    userOrOptions &&
+    typeof userOrOptions === 'object' &&
+    userOrOptions.selectedPolaMediaByTalent
+      ? userOrOptions.selectedPolaMediaByTalent
+      : null;
+  const globalAlbums =
+    userOrOptions &&
+    typeof userOrOptions === 'object' &&
+    Array.isArray(userOrOptions.globalAlbums)
+      ? userOrOptions.globalAlbums
+      : [];
 
   newTalents.forEach((talent) => {
     const tid = String(talent?.id || '');
@@ -671,6 +849,9 @@ export async function addTalentsToPackage(
     additions.push(
       buildTalentPackageSnapshot(talent, pkgTypes, {
         selectedCompositeUrlsByTalent,
+        selectedModelsMediaByTalent,
+        selectedPolaMediaByTalent,
+        globalAlbums,
       })
     );
   });
@@ -722,7 +903,11 @@ export async function removeTalentFromPackage(token, talentId) {
   });
 }
 
-export async function refreshPackageMedia(token, latestTalents = []) {
+export async function refreshPackageMedia(
+  token,
+  latestTalents = [],
+  globalAlbums = []
+) {
   const cleanToken = String(token || '').trim();
   if (!cleanToken) return;
 
@@ -759,8 +944,49 @@ export async function refreshPackageMedia(token, latestTalents = []) {
       preservedCompoUrls.length < freshCompoUrls.size
         ? { [String(item.talentId)]: preservedCompoUrls }
         : null;
+
+    const prevModelsUrls = Array.isArray(item.selectedModelsPhotoUrls)
+      ? item.selectedModelsPhotoUrls.filter(Boolean)
+      : (getTalentMediaByType(item, ['MODELS']).MODELS || [])
+          .map((m) => m?.url)
+          .filter(Boolean);
+    const freshModelsUrls = new Set(
+      extractTalentMediaForPackage(fresh, 'MODELS', { globalAlbums }).map(
+        (m) => m.url
+      )
+    );
+    const preservedModelsUrls = prevModelsUrls.filter((u) =>
+      freshModelsUrls.has(u)
+    );
+    const hadExplicitModels =
+      Array.isArray(item.selectedModelsPhotoUrls) ||
+      (prevModelsUrls.length > 0 &&
+        prevModelsUrls.length < freshModelsUrls.size);
+    const selectedModelsMediaByTalent = hadExplicitModels
+      ? { [String(item.talentId)]: { urls: preservedModelsUrls } }
+      : null;
+
+    const prevPolaUrls = Array.isArray(item.selectedPolaPhotoUrls)
+      ? item.selectedPolaPhotoUrls.filter(Boolean)
+      : (getTalentMediaByType(item, ['POLA']).POLA || [])
+          .map((m) => m?.url)
+          .filter(Boolean);
+    const freshPolaUrls = new Set(
+      extractTalentMediaForPackage(fresh, 'POLA').map((m) => m.url)
+    );
+    const preservedPolaUrls = prevPolaUrls.filter((u) => freshPolaUrls.has(u));
+    const hadExplicitPola =
+      Array.isArray(item.selectedPolaPhotoUrls) ||
+      (prevPolaUrls.length > 0 && prevPolaUrls.length < freshPolaUrls.size);
+    const selectedPolaMediaByTalent = hadExplicitPola
+      ? { [String(item.talentId)]: { urls: preservedPolaUrls } }
+      : null;
+
     return buildTalentPackageSnapshot(fresh, pkgTypes, {
       selectedCompositeUrlsByTalent,
+      selectedModelsMediaByTalent,
+      selectedPolaMediaByTalent,
+      globalAlbums,
     });
   });
 
@@ -849,13 +1075,36 @@ export async function updatePackage(token, updates = {}, user = null) {
       typeof updates.selectedCompositeUrlsByTalent === 'object'
         ? updates.selectedCompositeUrlsByTalent
         : null;
+    const selectedModelsMediaByTalent =
+      updates.selectedModelsMediaByTalent &&
+      typeof updates.selectedModelsMediaByTalent === 'object'
+        ? updates.selectedModelsMediaByTalent
+        : null;
+    const selectedPolaMediaByTalent =
+      updates.selectedPolaMediaByTalent &&
+      typeof updates.selectedPolaMediaByTalent === 'object'
+        ? updates.selectedPolaMediaByTalent
+        : null;
+    const globalAlbums = Array.isArray(updates.globalAlbums)
+      ? updates.globalAlbums
+      : [];
 
     if (
       typesChanged ||
       updates.refreshMedia ||
       !isSnapshot ||
       (selectedCompositeUrlsByTalent &&
-        Object.prototype.hasOwnProperty.call(selectedCompositeUrlsByTalent, tid))
+        Object.prototype.hasOwnProperty.call(
+          selectedCompositeUrlsByTalent,
+          tid
+        )) ||
+      (selectedModelsMediaByTalent &&
+        Object.prototype.hasOwnProperty.call(
+          selectedModelsMediaByTalent,
+          tid
+        )) ||
+      (selectedPolaMediaByTalent &&
+        Object.prototype.hasOwnProperty.call(selectedPolaMediaByTalent, tid))
     ) {
       const liveTalent =
         liveById.get(tid) || (!isSnapshot && item?.id ? item : null);
@@ -863,6 +1112,9 @@ export async function updatePackage(token, updates = {}, user = null) {
         nextTalents.push(
           buildTalentPackageSnapshot(liveTalent, nextTypes, {
             selectedCompositeUrlsByTalent,
+            selectedModelsMediaByTalent,
+            selectedPolaMediaByTalent,
+            globalAlbums,
           })
         );
         return;
@@ -873,13 +1125,88 @@ export async function updatePackage(token, updates = {}, user = null) {
         const preservedByType = getTalentMediaByType(fallbackSnap, nextTypes);
         if (
           selectedCompositeUrlsByTalent &&
-          Object.prototype.hasOwnProperty.call(selectedCompositeUrlsByTalent, tid) &&
+          Object.prototype.hasOwnProperty.call(
+            selectedCompositeUrlsByTalent,
+            tid
+          ) &&
           Array.isArray(preservedByType.COMPO)
         ) {
           const allowed = new Set(selectedCompositeUrlsByTalent[tid] || []);
           preservedByType.COMPO = preservedByType.COMPO.filter((c) =>
             allowed.has(c.url)
           );
+        }
+        let curatedModelsPhotoUrls = Array.isArray(
+          fallbackSnap.selectedModelsPhotoUrls
+        )
+          ? fallbackSnap.selectedModelsPhotoUrls
+          : null;
+        let curatedModelsFolders = Array.isArray(
+          fallbackSnap.selectedModelsFolders
+        )
+          ? fallbackSnap.selectedModelsFolders
+          : null;
+        if (
+          selectedModelsMediaByTalent &&
+          Object.prototype.hasOwnProperty.call(
+            selectedModelsMediaByTalent,
+            tid
+          ) &&
+          Array.isArray(preservedByType.MODELS)
+        ) {
+          const normalizedEntry = normalizeSelectedModelsEntry(
+            selectedModelsMediaByTalent[tid]
+          );
+          const allowedModels = new Set(normalizedEntry?.urls || []);
+          preservedByType.MODELS = preservedByType.MODELS.filter((m) =>
+            allowedModels.has(m.url)
+          );
+          curatedModelsPhotoUrls = preservedByType.MODELS.map((m) => m.url);
+          const folderMap = new Map();
+          preservedByType.MODELS.forEach((m) => {
+            const fid = String(m.folderId || 'portfolio');
+            const fname = String(m.folderName || 'Portfolio');
+            if (!folderMap.has(fid)) {
+              folderMap.set(fid, { id: fid, name: fname });
+            }
+          });
+          curatedModelsFolders = Array.from(folderMap.values());
+        }
+        let curatedPolaPhotoUrls = Array.isArray(
+          fallbackSnap.selectedPolaPhotoUrls
+        )
+          ? fallbackSnap.selectedPolaPhotoUrls
+          : null;
+        let curatedPolaFolders = Array.isArray(
+          fallbackSnap.selectedPolaFolders
+        )
+          ? fallbackSnap.selectedPolaFolders
+          : null;
+        if (
+          selectedPolaMediaByTalent &&
+          Object.prototype.hasOwnProperty.call(
+            selectedPolaMediaByTalent,
+            tid
+          ) &&
+          Array.isArray(preservedByType.POLA)
+        ) {
+          const normalizedPola = normalizeSelectedModelsEntry(
+            selectedPolaMediaByTalent[tid]
+          );
+          const allowedPola = new Set(normalizedPola?.urls || []);
+          preservedByType.POLA = preservedByType.POLA.filter((m) =>
+            allowedPola.has(m.url)
+          );
+          curatedPolaPhotoUrls = preservedByType.POLA.map((m) => m.url);
+          const folderMap = new Map();
+          preservedByType.POLA.forEach((m) => {
+            const fid = String(m.folderId || 'studio');
+            const fname = String(m.folderName || 'Polas (Estúdio)');
+            if (!folderMap.has(fid)) {
+              folderMap.set(fid, { id: fid, name: fname });
+            }
+          });
+          curatedPolaFolders = Array.from(folderMap.values());
         }
         const preservedFlat = nextTypes.flatMap(
           (t) => preservedByType[t] || []
@@ -889,6 +1216,18 @@ export async function updatePackage(token, updates = {}, user = null) {
           talentId: String(fallbackSnap.talentId || tid),
           mediaByType: preservedByType,
           mediaItems: preservedFlat,
+          ...(curatedModelsPhotoUrls !== null
+            ? {
+                selectedModelsPhotoUrls: curatedModelsPhotoUrls,
+                selectedModelsFolders: curatedModelsFolders || [],
+              }
+            : {}),
+          ...(curatedPolaPhotoUrls !== null
+            ? {
+                selectedPolaPhotoUrls: curatedPolaPhotoUrls,
+                selectedPolaFolders: curatedPolaFolders || [],
+              }
+            : {}),
         });
       }
       return;
