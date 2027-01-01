@@ -68,11 +68,11 @@ export default function NotificationsDropdown({ onClose }) {
 
   return (
     <div
-      className="absolute -right-12 sm:right-0 top-full mt-2.5 w-[calc(100vw-1.5rem)] max-w-[360px] sm:max-w-none sm:w-[400px] bg-[#141417] border border-[#27272A] rounded-xl shadow-2xl z-50 text-[#F4F4F5] select-none overflow-hidden animate-content-fade"
+      className="fixed inset-x-3 top-[68px] w-auto max-w-[calc(100vw-1.5rem)] md:absolute md:inset-x-auto md:right-0 md:top-full md:mt-2.5 md:w-[400px] md:max-w-none bg-[#141417] border border-[#27272A] rounded-xl shadow-2xl z-50 text-[#F4F4F5] select-none overflow-hidden animate-content-fade"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="px-4 py-3 bg-[#09090B]/70 border-b border-[#27272A] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="px-3 md:px-4 py-2.5 md:py-3 bg-[#09090B]/70 border-b border-[#27272A] flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 md:gap-2 min-w-0 flex-1">
           <Bell className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
           <span className="text-xs font-semibold text-[#F4F4F5] truncate">
             Notificações da Agência
@@ -89,7 +89,7 @@ export default function NotificationsDropdown({ onClose }) {
           <button
             type="button"
             onClick={() => markAllNotificationsRead?.()}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             title="Marcar todas como lidas"
           >
             <CheckCheck className="w-3.5 h-3.5" />
@@ -121,7 +121,7 @@ export default function NotificationsDropdown({ onClose }) {
                 type="button"
                 onClick={() => handleItemClick(item)}
                 data-notification-read={item.isRead ? 'true' : 'false'}
-                className={`w-full px-4 py-3 text-left hover:bg-white/[0.03] transition-colors flex items-start gap-3 cursor-pointer ${
+                className={`w-full px-3 md:px-4 py-2.5 md:py-3 text-left hover:bg-white/[0.03] transition-colors flex items-start gap-3 cursor-pointer ${
                   item.isRead ? 'opacity-60' : ''
                 }`}
               >
@@ -135,9 +135,9 @@ export default function NotificationsDropdown({ onClose }) {
                   )}
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${item.badgeClass}`}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-medium max-w-full truncate ${item.badgeClass}`}
                     >
                       {item.badge}
                     </span>
@@ -158,12 +158,12 @@ export default function NotificationsDropdown({ onClose }) {
         </div>
       )}
 
-      <div className="px-4 py-2.5 bg-[#09090B]/60 border-t border-[#27272A] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
+      <div className="px-3 md:px-4 py-2.5 bg-[#09090B]/60 border-t border-[#27272A] flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
           <button
             type="button"
             onClick={() => handleNavigate('/calendario')}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[11px] md:text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer whitespace-nowrap"
           >
             <Calendar className="w-3 h-3" />
             <span>Calendário</span>
@@ -172,7 +172,7 @@ export default function NotificationsDropdown({ onClose }) {
           <button
             type="button"
             onClick={() => handleNavigate('/webmail')}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[11px] md:text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer whitespace-nowrap"
           >
             <Send className="w-3 h-3" />
             <span>Envios</span>
@@ -182,7 +182,7 @@ export default function NotificationsDropdown({ onClose }) {
         <button
           type="button"
           onClick={() => handleNavigate('/dashboard')}
-          className="text-xs text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+          className="text-[11px] md:text-xs text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer whitespace-nowrap"
         >
           Ir ao Dashboard
         </button>
